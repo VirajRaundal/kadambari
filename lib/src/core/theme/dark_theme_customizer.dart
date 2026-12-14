@@ -25,7 +25,7 @@ class _AppearanceThemeSheet extends ConsumerWidget {
 
     return Container(
       decoration: BoxDecoration(
-        color: palette.hudSurface,
+        color: palette.hudSurface.withValues(alpha: 1.0),
         borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
       ),
       child: SafeArea(
@@ -79,6 +79,7 @@ class _AppearanceThemeSheet extends ConsumerWidget {
               const SizedBox(height: 18),
               DarkThemeCustomizerCard(
                 config: settings.darkTheme,
+                titleColor: palette.foreground,
                 onChanged: notifier.setDarkTheme,
               ),
             ],
@@ -154,11 +155,13 @@ class _ModeChoiceCard extends StatelessWidget {
 /// hex color pills, and an expandable live preview.
 class DarkThemeCustomizerCard extends StatefulWidget {
   final DarkThemeConfig config;
+  final Color? titleColor;
   final ValueChanged<DarkThemeConfig> onChanged;
 
   const DarkThemeCustomizerCard({
     super.key,
     required this.config,
+    this.titleColor,
     required this.onChanged,
   });
 
@@ -196,12 +199,12 @@ class _DarkThemeCustomizerCardState extends State<DarkThemeCustomizerCard> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        const Padding(
-          padding: EdgeInsets.only(left: 2, bottom: 8),
+        Padding(
+          padding: const EdgeInsets.only(left: 2, bottom: 8),
           child: Text(
             'Dark Theme',
             style: TextStyle(
-              color: textCol,
+              color: widget.titleColor ?? textCol,
               fontSize: 14,
               fontWeight: FontWeight.w700,
             ),
