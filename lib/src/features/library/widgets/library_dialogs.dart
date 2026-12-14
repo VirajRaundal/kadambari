@@ -256,8 +256,9 @@ Future<void> showBookActionsSheet(
   BuildContext context,
   WidgetRef ref,
   BookCatalogItem book,
-  VellumThemePalette palette,
-) {
+  VellumThemePalette palette, {
+  VoidCallback? onOpenNotesFolder,
+}) {
   final controller = ref.read(libraryControllerProvider.notifier);
   final root = ref.read(libraryControllerProvider).valueOrNull?.booksRootDir;
   final pdfSubtitle = () {
@@ -308,6 +309,19 @@ Future<void> showBookActionsSheet(
             ),
           ),
           Divider(color: palette.mutedForeground.withValues(alpha: 0.16)),
+          if (onOpenNotesFolder != null)
+            ListTile(
+              key: const ValueKey('book_action_open_notes'),
+              leading: Icon(Icons.bookmarks_outlined, color: palette.accent),
+              title: Text(
+                'Book Notes Folder',
+                style: TextStyle(color: palette.foreground),
+              ),
+              onTap: () {
+                Navigator.of(ctx).pop();
+                onOpenNotesFolder();
+              },
+            ),
           ListTile(
             key: const ValueKey('book_action_shelves'),
             leading: Icon(Icons.folder_copy_outlined, color: palette.accent),

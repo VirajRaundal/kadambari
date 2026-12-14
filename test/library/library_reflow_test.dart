@@ -261,6 +261,7 @@ void main() {
     await tester.pump();
     await tester.longPress(cardTitle);
     await tester.pumpAndSettle();
+    expect(find.text('Book Notes Folder'), findsOneWidget);
     expect(find.text('Shelves & Folders'), findsOneWidget);
     expect(find.text('Edit Title & Author'), findsOneWidget);
     expect(find.text('Compact Original PDF'), findsOneWidget);
@@ -294,12 +295,12 @@ void main() {
     Navigator.of(tester.element(find.text('Dark Theme'))).pop();
     await tester.pumpAndSettle();
 
-    // Switch to Notes & Highlights tab and verify no count badge is rendered.
+    // Switch to Notes tab: verify book folders view without count badges.
     await tester.tap(find.text('Notes'));
     await tester.pumpAndSettle();
     expect(find.text('Notes & Highlights'), findsOneWidget);
-    expect(find.text('Fields are operator-valued distributions.'), findsOneWidget);
-    expect(find.text('Key concept for Chapter 1'), findsOneWidget);
+    expect(find.byKey(const ValueKey('notes_folder_b1')), findsOneWidget);
+    expect(find.text('Quantum Field Theory'), findsOneWidget);
     expect(
       find.descendant(
         of: find.byType(SliverAppBar),
@@ -307,6 +308,26 @@ void main() {
       ),
       findsNothing,
     );
+
+    // Open book folder -> dedicated book notes screen -> back to folders.
+    await tester.tap(find.byKey(const ValueKey('notes_folder_b1')));
+    await tester.pumpAndSettle();
+    expect(find.text('Chapter 1'), findsOneWidget);
+    expect(find.text('Fields are operator-valued distributions.'), findsOneWidget);
+    expect(find.text('Key concept for Chapter 1'), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('notes_folder_back')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('notes_folder_b1')), findsOneWidget);
+
+    // Return to Library and tap direct per-book notes button on b1.
+    await tester.tap(find.text('Library'));
+    await tester.pumpAndSettle();
+    await tester.drag(find.byType(CustomScrollView).first, const Offset(0, -160));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('book_notes_btn_b1')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('notes_folder_back')), findsOneWidget);
+    expect(find.text('Fields are operator-valued distributions.'), findsOneWidget);
   });
 
   testWidgets('PdfMarginCropCanvas drags edge handle and clamps crop rectangle', (

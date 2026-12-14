@@ -25,6 +25,14 @@ class BookshelfLibraryScreen extends ConsumerStatefulWidget {
 class _BookshelfLibraryScreenState
     extends ConsumerState<BookshelfLibraryScreen> {
   int _selectedTabIndex = 0;
+  String? _selectedNotesBookId;
+
+  void _openBookNotesFolder(String bookId) {
+    setState(() {
+      _selectedTabIndex = 1;
+      _selectedNotesBookId = bookId;
+    });
+  }
 
   Future<void> _pickAndImportPdfs() async {
     final result = await FilePicker.platform.pickFiles(
@@ -79,7 +87,12 @@ class _BookshelfLibraryScreenState
         selectedIndex: _selectedTabIndex,
         backgroundColor: palette.hudSurface,
         indicatorColor: palette.accent.withValues(alpha: 0.16),
-        onDestinationSelected: (idx) => setState(() => _selectedTabIndex = idx),
+        onDestinationSelected: (idx) => setState(() {
+          _selectedTabIndex = idx;
+          if (idx == 1) {
+            _selectedNotesBookId = null;
+          }
+        }),
         destinations: [
           NavigationDestination(
             icon: Icon(
@@ -118,6 +131,10 @@ class _BookshelfLibraryScreenState
             return HighlightsLibraryView(
               annotations: state.annotations,
               books: state.books,
+              booksRootDir: state.booksRootDir,
+              selectedBookId: _selectedNotesBookId,
+              onSelectedBookChanged: (bookId) =>
+                  setState(() => _selectedNotesBookId = bookId),
               palette: palette,
               onOpenAnnotation: (bookId, anchor) =>
                   _openBook(context, bookId, anchor: anchor),
@@ -144,6 +161,9 @@ class _BookshelfLibraryScreenState
             : 2;
     final readingNow = state.readingNowBooks;
     final otherBooks = state.bookshelfOtherBooks;
+    final annotatedBookIds = {
+      for (final a in state.annotations) a.bookId,
+    };
     final shelves = state.effectiveShelves;
     final activeShelf = switch (state.shelfFilter) {
       AllBooksFilter() => null,
@@ -362,6 +382,7 @@ class _BookshelfLibraryScreenState
             crossAxisCount: crossAxisCount,
             books: readingNow,
             activeImports: const [],
+            annotatedBookIds: annotatedBookIds,
             bottomPadding: totalOtherGridCount > 0 ? 8 : 96,
           ),
         ],
@@ -406,6 +427,7 @@ class _BookshelfLibraryScreenState
             books: otherBooks,
             activeImports:
                 activeShelf != null ? const [] : state.activeImports,
+            annotatedBookIds: annotatedBookIds,
             bottomPadding: 96,
           )
         else
@@ -421,6 +443,7 @@ class _BookshelfLibraryScreenState
     required int crossAxisCount,
     required List<BookCatalogItem> books,
     required List<ActiveImportJob> activeImports,
+    required Set<String> annotatedBookIds,
     required double bottomPadding,
   }) {
     final totalCount = activeImports.length + books.length;
@@ -446,9 +469,16 @@ class _BookshelfLibraryScreenState
               book: book,
               booksRootDir: booksRootDir,
               palette: palette,
+              hasNotes: annotatedBookIds.contains(book.bookId),
+              onOpenNotes: () => _openBookNotesFolder(book.bookId),
               onTap: () => _openBook(context, book.bookId),
-              onLongPress: () =>
-                  showBookActionsSheet(context, ref, book, palette),
+              onLongPress: () => showBookActionsSheet(
+                context,
+                ref,
+                book,
+                palette,
+                onOpenNotesFolder: () => _openBookNotesFolder(book.bookId),
+              ),
             );
           },
           childCount: totalCount,
@@ -846,6 +876,8 @@ class _BookGridCard extends StatelessWidget {
   final BookCatalogItem book;
   final String booksRootDir;
   final VellumThemePalette palette;
+  final bool hasNotes;
+  final VoidCallback onOpenNotes;
   final VoidCallback onTap;
   final VoidCallback onLongPress;
 
@@ -853,6 +885,8 @@ class _BookGridCard extends StatelessWidget {
     required this.book,
     required this.booksRootDir,
     required this.palette,
+    required this.hasNotes,
+    required this.onOpenNotes,
     required this.onTap,
     required this.onLongPress,
   });
@@ -941,24 +975,56 @@ class _BookGridCard extends StatelessWidget {
             ),
           ),
           const SizedBox(height: 7),
-          Text(
-            book.title,
-            maxLines: 2,
-            overflow: TextOverflow.ellipsis,
-            style: TextStyle(
-              color: palette.foreground,
-              fontSize: 13,
-              fontWeight: FontWeight.w700,
-              height: 1.2,
-            ),
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      book.title,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        color: palette.foreground,
+                        fontSize: 13,
+                        fontWeight: FontWeight.w700,
+                        height: 1.2,
+                      ),
+                    ),
+                    if (book.author != null && book.author!.isNotEmpty)
+                      Text(
+                        book.author!,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          color: palette.mutedForeground,
+                          fontSize: 11,
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+              IconButton(
+                key: ValueKey('book_notes_btn_${book.bookId}'),
+                onPressed: onOpenNotes,
+                tooltip: 'Book Notes Folder',
+                visualDensity: VisualDensity.compact,
+                padding: const EdgeInsets.only(left: 4, top: 2),
+                constraints: const BoxConstraints(minWidth: 32, minHeight: 32),
+                icon: Icon(
+                  hasNotes
+                      ? Icons.bookmarks_rounded
+                      : Icons.bookmarks_outlined,
+                  size: 18,
+                  color: hasNotes
+                      ? palette.accent
+                      : palette.mutedForeground.withValues(alpha: 0.78),
+                ),
+              ),
+            ],
           ),
-          if (book.author != null && book.author!.isNotEmpty)
-            Text(
-              book.author!,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: TextStyle(color: palette.mutedForeground, fontSize: 11),
-            ),
         ],
       ),
     );
