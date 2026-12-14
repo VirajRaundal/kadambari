@@ -41,16 +41,54 @@ flutter:
   uses-material-design: true
   assets:
     - assets/dictionaries/
-  # Uncomment font assets once bundled into assets/fonts/:
-  # fonts:
-  #   - family: Literata
-  #     fonts:
-  #       - asset: assets/fonts/Literata-VariableFont_opsz,wght.ttf
-  #       - asset: assets/fonts/Literata-Italic-VariableFont_opsz,wght.ttf
-  #         style: italic
-  #   - family: Inter
-  #     fonts:
-  #       - asset: assets/fonts/Inter-VariableFont_opsz,wght.ttf
-  #   - family: JetBrainsMono
-  #     fonts:
-  #       - asset: assets/fonts/JetBrainsMono-VariableFont_wght.ttf
+  fonts:
+    - family: Literata
+      fonts:
+        - asset: assets/fonts/Literata.ttf
+        - asset: assets/fonts/Literata-Italic.ttf
+          style: italic
+    - family: Bitter
+      fonts:
+        - asset: assets/fonts/Bitter.ttf
+        - asset: assets/fonts/Bitter-Italic.ttf
+          style: italic
+    - family: NotoSerif
+      fonts:
+        - asset: assets/fonts/NotoSerif.ttf
+        - asset: assets/fonts/NotoSerif-Italic.ttf
+          style: italic
+    - family: Lora
+      fonts:
+        - asset: assets/fonts/Lora.ttf
+        - asset: assets/fonts/Lora-Italic.ttf
+          style: italic
+    - family: CrimsonPro
+      fonts:
+        - asset: assets/fonts/CrimsonPro.ttf
+        - asset: assets/fonts/CrimsonPro-Italic.ttf
+          style: italic
+    - family: EBGaramond
+      fonts:
+        - asset: assets/fonts/EBGaramond.ttf
+        - asset: assets/fonts/EBGaramond-Italic.ttf
+          style: italic
+    - family: Inter
+      fonts:
+        - asset: assets/fonts/Inter.ttf
+    - family: AtkinsonHyperlegible
+      fonts:
+        - asset: assets/fonts/AtkinsonHyperlegible-Regular.ttf
+        - asset: assets/fonts/AtkinsonHyperlegible-Bold.ttf
+          weight: 700
+        - asset: assets/fonts/AtkinsonHyperlegible-Italic.ttf
+          style: italic
+    - family: OpenDyslexic
+      fonts:
+        - asset: assets/fonts/OpenDyslexic-Regular.otf
+        - asset: assets/fonts/OpenDyslexic-Bold.otf
+          weight: 700
+        - asset: assets/fonts/OpenDyslexic-Italic.otf
+          style: italic
+    - family: JetBrainsMono
+      fonts:
+        - asset: assets/fonts/JetBrainsMono.ttf

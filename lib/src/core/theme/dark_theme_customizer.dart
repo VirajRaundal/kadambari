@@ -61,11 +61,11 @@ class _AppearanceThemeSheet extends ConsumerWidget {
                   for (final id in VellumThemeId.values)
                     Expanded(
                       child: Padding(
-                        padding: const EdgeInsets.symmetric(horizontal: 4),
+                        padding: const EdgeInsets.symmetric(horizontal: 3),
                         child: _ModeChoiceCard(
                           palette: VellumThemePalette.fromId(
                             id,
-                            darkTheme: settings.darkTheme,
+                            customTheme: settings.customTheme,
                           ),
                           selected: settings.themeId == id,
                           activeAccent: palette.accent,
@@ -77,10 +77,10 @@ class _AppearanceThemeSheet extends ConsumerWidget {
                 ],
               ),
               const SizedBox(height: 18),
-              DarkThemeCustomizerCard(
-                config: settings.darkTheme,
-                titleColor: palette.foreground,
-                onChanged: notifier.setDarkTheme,
+              CustomThemeCustomizerCard(
+                config: settings.customTheme,
+                sheetPalette: palette,
+                onChanged: notifier.setCustomTheme,
               ),
             ],
           ),
@@ -114,10 +114,10 @@ class _ModeChoiceCard extends StatelessWidget {
         children: [
           AnimatedContainer(
             duration: const Duration(milliseconds: 140),
-            height: 44,
+            height: 42,
             decoration: BoxDecoration(
               color: palette.background,
-              borderRadius: BorderRadius.circular(12),
+              borderRadius: BorderRadius.circular(11),
               border: Border.all(
                 color: selected
                     ? activeAccent
@@ -127,20 +127,24 @@ class _ModeChoiceCard extends StatelessWidget {
             ),
             child: Center(
               child: Text(
-                'Aa',
+                palette.id == VellumThemeId.custom ? '✦' : 'Aa',
                 style: TextStyle(
-                  color: palette.foreground,
+                  color: palette.id == VellumThemeId.custom
+                      ? palette.accent
+                      : palette.foreground,
                   fontSize: 15,
                   fontWeight: FontWeight.w700,
                 ),
               ),
             ),
           ),
-          const SizedBox(height: 6),
+          const SizedBox(height: 5),
           Text(
             palette.label,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
             style: TextStyle(
-              fontSize: 11.5,
+              fontSize: 11,
               fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
               color: selected ? activeAccent : labelColor,
             ),
@@ -151,26 +155,26 @@ class _ModeChoiceCard extends StatelessWidget {
   }
 }
 
-/// Antigravity-inspired Dark Theme card with Preset dropdown, Background/Foreground/Accent
-/// hex color pills, and an expandable live preview.
-class DarkThemeCustomizerCard extends StatefulWidget {
-  final DarkThemeConfig config;
-  final Color? titleColor;
-  final ValueChanged<DarkThemeConfig> onChanged;
+/// Customizable Theme card supporting both Light (Paper/Cream/Sepia) and Dark/OLED
+/// presets, custom Background/Foreground/Accent hex/RGB pickers, and a live preview.
+class CustomThemeCustomizerCard extends StatefulWidget {
+  final CustomThemeConfig config;
+  final VellumThemePalette? sheetPalette;
+  final ValueChanged<CustomThemeConfig> onChanged;
 
-  const DarkThemeCustomizerCard({
+  const CustomThemeCustomizerCard({
     super.key,
     required this.config,
-    this.titleColor,
+    this.sheetPalette,
     required this.onChanged,
   });
 
   @override
-  State<DarkThemeCustomizerCard> createState() =>
-      _DarkThemeCustomizerCardState();
+  State<CustomThemeCustomizerCard> createState() =>
+      _CustomThemeCustomizerCardState();
 }
 
-class _DarkThemeCustomizerCardState extends State<DarkThemeCustomizerCard> {
+class _CustomThemeCustomizerCardState extends State<CustomThemeCustomizerCard> {
   bool _showPreview = false;
 
   Future<void> _pickColor({
@@ -189,11 +193,17 @@ class _DarkThemeCustomizerCardState extends State<DarkThemeCustomizerCard> {
 
   @override
   Widget build(BuildContext context) {
-    const cardBg = Color(0xFF0D0E12);
-    const borderCol = Color(0xFF23252C);
-    const pillBg = Color(0xFF171920);
-    const textCol = Color(0xFFF3F4F6);
-    const mutedCol = Color(0xFF9CA3AF);
+    final active = widget.sheetPalette;
+    final isDarkCard = active?.isDark ?? true;
+    final cardBg = isDarkCard ? const Color(0xFF0D0E12) : active!.background;
+    final borderCol = isDarkCard
+        ? const Color(0xFF23252C)
+        : active!.mutedForeground.withValues(alpha: 0.22);
+    final pillBg = isDarkCard ? const Color(0xFF171920) : active!.hudSurface;
+    final textCol = isDarkCard ? const Color(0xFFF3F4F6) : active!.foreground;
+    final mutedCol =
+        isDarkCard ? const Color(0xFF9CA3AF) : active!.mutedForeground;
+    final headingCol = active?.foreground ?? const Color(0xFFF3F4F6);
 
     final config = widget.config;
     return Column(
@@ -202,9 +212,9 @@ class _DarkThemeCustomizerCardState extends State<DarkThemeCustomizerCard> {
         Padding(
           padding: const EdgeInsets.only(left: 2, bottom: 8),
           child: Text(
-            'Dark Theme',
+            'Custom Theme',
             style: TextStyle(
-              color: widget.titleColor ?? textCol,
+              color: headingCol,
               fontSize: 14,
               fontWeight: FontWeight.w700,
             ),
@@ -220,34 +230,38 @@ class _DarkThemeCustomizerCardState extends State<DarkThemeCustomizerCard> {
             children: [
               _SettingsRow(
                 label: 'Preset',
-                trailing: PopupMenuButton<DarkThemePreset>(
-                  key: const ValueKey('dark_preset_dropdown'),
-                  color: const Color(0xFF16181F),
+                textCol: textCol,
+                trailing: PopupMenuButton<VellumThemePreset>(
+                  key: const ValueKey('custom_preset_dropdown'),
+                  color: pillBg,
                   initialValue: config.preset,
                   onSelected: (preset) {
-                    if (preset == DarkThemePreset.custom) return;
-                    widget.onChanged(DarkThemeConfig.fromPreset(preset));
+                    if (preset == VellumThemePreset.custom) return;
+                    widget.onChanged(CustomThemeConfig.fromPreset(preset));
                   },
                   itemBuilder: (_) => [
-                    for (final preset in DarkThemePreset.values)
-                      if (preset != DarkThemePreset.custom)
-                        PopupMenuItem<DarkThemePreset>(
+                    for (final preset in VellumThemePreset.values)
+                      if (preset != VellumThemePreset.custom)
+                        PopupMenuItem<VellumThemePreset>(
                           value: preset,
                           child: Row(
                             children: [
                               Container(
-                                width: 14,
-                                height: 14,
+                                width: 16,
+                                height: 16,
                                 decoration: BoxDecoration(
                                   color: preset.background,
                                   borderRadius: BorderRadius.circular(4),
-                                  border: Border.all(color: preset.accent),
+                                  border: Border.all(
+                                    color: preset.accent,
+                                    width: 1.5,
+                                  ),
                                 ),
                               ),
                               const SizedBox(width: 10),
                               Text(
                                 preset.label,
-                                style: const TextStyle(color: textCol),
+                                style: TextStyle(color: textCol),
                               ),
                             ],
                           ),
@@ -266,14 +280,14 @@ class _DarkThemeCustomizerCardState extends State<DarkThemeCustomizerCard> {
                       children: [
                         Text(
                           config.preset.label,
-                          style: const TextStyle(
+                          style: TextStyle(
                             color: textCol,
                             fontSize: 13,
                             fontWeight: FontWeight.w500,
                           ),
                         ),
                         const SizedBox(width: 6),
-                        const Icon(
+                        Icon(
                           Icons.keyboard_arrow_down_rounded,
                           size: 16,
                           color: mutedCol,
@@ -283,11 +297,14 @@ class _DarkThemeCustomizerCardState extends State<DarkThemeCustomizerCard> {
                   ),
                 ),
               ),
-              const Divider(height: 1, thickness: 1, color: borderCol),
+              Divider(height: 1, thickness: 1, color: borderCol),
               _ColorSettingRow(
-                rowKey: const ValueKey('dark_color_background'),
+                rowKey: const ValueKey('custom_color_background'),
                 label: 'Background',
                 color: config.background,
+                textCol: textCol,
+                pillBg: pillBg,
+                borderCol: borderCol,
                 onTap: () => _pickColor(
                   title: 'Background Color',
                   initial: config.background,
@@ -296,11 +313,14 @@ class _DarkThemeCustomizerCardState extends State<DarkThemeCustomizerCard> {
                   ),
                 ),
               ),
-              const Divider(height: 1, thickness: 1, color: borderCol),
+              Divider(height: 1, thickness: 1, color: borderCol),
               _ColorSettingRow(
-                rowKey: const ValueKey('dark_color_foreground'),
+                rowKey: const ValueKey('custom_color_foreground'),
                 label: 'Foreground',
                 color: config.foreground,
+                textCol: textCol,
+                pillBg: pillBg,
+                borderCol: borderCol,
                 onTap: () => _pickColor(
                   title: 'Foreground Color',
                   initial: config.foreground,
@@ -309,11 +329,14 @@ class _DarkThemeCustomizerCardState extends State<DarkThemeCustomizerCard> {
                   ),
                 ),
               ),
-              const Divider(height: 1, thickness: 1, color: borderCol),
+              Divider(height: 1, thickness: 1, color: borderCol),
               _ColorSettingRow(
-                rowKey: const ValueKey('dark_color_accent'),
+                rowKey: const ValueKey('custom_color_accent'),
                 label: 'Accent',
                 color: config.accent,
+                textCol: textCol,
+                pillBg: pillBg,
+                borderCol: borderCol,
                 onTap: () => _pickColor(
                   title: 'Accent Color',
                   initial: config.accent,
@@ -322,9 +345,9 @@ class _DarkThemeCustomizerCardState extends State<DarkThemeCustomizerCard> {
                   ),
                 ),
               ),
-              const Divider(height: 1, thickness: 1, color: borderCol),
+              Divider(height: 1, thickness: 1, color: borderCol),
               InkWell(
-                key: const ValueKey('dark_theme_preview_toggle'),
+                key: const ValueKey('custom_theme_preview_toggle'),
                 onTap: () => setState(() => _showPreview = !_showPreview),
                 borderRadius:
                     const BorderRadius.vertical(bottom: Radius.circular(14)),
@@ -333,7 +356,7 @@ class _DarkThemeCustomizerCardState extends State<DarkThemeCustomizerCard> {
                       const EdgeInsets.symmetric(horizontal: 14, vertical: 11),
                   child: Row(
                     children: [
-                      const Text(
+                      Text(
                         'Theme Preview',
                         style: TextStyle(
                           color: mutedCol,
@@ -396,9 +419,14 @@ class _DarkThemeCustomizerCardState extends State<DarkThemeCustomizerCard> {
 
 class _SettingsRow extends StatelessWidget {
   final String label;
+  final Color textCol;
   final Widget trailing;
 
-  const _SettingsRow({required this.label, required this.trailing});
+  const _SettingsRow({
+    required this.label,
+    required this.textCol,
+    required this.trailing,
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -409,8 +437,8 @@ class _SettingsRow extends StatelessWidget {
         children: [
           Text(
             label,
-            style: const TextStyle(
-              color: Color(0xFFF3F4F6),
+            style: TextStyle(
+              color: textCol,
               fontSize: 13.5,
               fontWeight: FontWeight.w500,
             ),
@@ -426,12 +454,18 @@ class _ColorSettingRow extends StatelessWidget {
   final Key rowKey;
   final String label;
   final Color color;
+  final Color textCol;
+  final Color pillBg;
+  final Color borderCol;
   final VoidCallback onTap;
 
   const _ColorSettingRow({
     required this.rowKey,
     required this.label,
     required this.color,
+    required this.textCol,
+    required this.pillBg,
+    required this.borderCol,
     required this.onTap,
   });
 
@@ -439,6 +473,7 @@ class _ColorSettingRow extends StatelessWidget {
   Widget build(BuildContext context) {
     return _SettingsRow(
       label: label,
+      textCol: textCol,
       trailing: InkWell(
         key: rowKey,
         onTap: onTap,
@@ -446,9 +481,9 @@ class _ColorSettingRow extends StatelessWidget {
         child: Container(
           padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
           decoration: BoxDecoration(
-            color: const Color(0xFF171920),
+            color: pillBg,
             borderRadius: BorderRadius.circular(16),
-            border: Border.all(color: const Color(0xFF23252C)),
+            border: Border.all(color: borderCol),
           ),
           child: Row(
             mainAxisSize: MainAxisSize.min,
@@ -459,14 +494,14 @@ class _ColorSettingRow extends StatelessWidget {
                 decoration: BoxDecoration(
                   color: color,
                   borderRadius: BorderRadius.circular(4),
-                  border: Border.all(color: const Color(0xFF3A3D47)),
+                  border: Border.all(color: borderCol),
                 ),
               ),
               const SizedBox(width: 8),
               Text(
-                DarkThemeConfig.formatHex(color),
-                style: const TextStyle(
-                  color: Color(0xFFE5E7EB),
+                CustomThemeConfig.formatHex(color),
+                style: TextStyle(
+                  color: textCol,
                   fontSize: 12.5,
                   fontFamily: 'JetBrainsMono',
                   fontWeight: FontWeight.w500,
@@ -495,20 +530,20 @@ class _HexColorPickerDialog extends StatefulWidget {
 
 class _HexColorPickerDialogState extends State<_HexColorPickerDialog> {
   static const List<Color> _swatches = [
+    Color(0xFFFAF9F6),
+    Color(0xFFFFFFFF),
+    Color(0xFFF4ECD8),
+    Color(0xFFEEF4EF),
+    Color(0xFF1C1B18),
     Color(0xFF070708),
     Color(0xFF000000),
-    Color(0xFF121418),
     Color(0xFF1A1B1E),
     Color(0xFF191724),
-    Color(0xFFFFFFFF),
-    Color(0xFFE5E7EB),
-    Color(0xFFDADCE0),
     Color(0xFF2F71E3),
     Color(0xFF38BDF8),
-    Color(0xFF10B981),
+    Color(0xFF0F766E),
     Color(0xFFF59E0B),
     Color(0xFFEB6F92),
-    Color(0xFFA78BFA),
   ];
 
   late Color _color;
@@ -519,7 +554,7 @@ class _HexColorPickerDialogState extends State<_HexColorPickerDialog> {
   void initState() {
     super.initState();
     _color = widget.initial;
-    _hexCtrl = TextEditingController(text: DarkThemeConfig.formatHex(_color));
+    _hexCtrl = TextEditingController(text: CustomThemeConfig.formatHex(_color));
   }
 
   @override
@@ -533,7 +568,7 @@ class _HexColorPickerDialogState extends State<_HexColorPickerDialog> {
       _color = c;
       _errorText = null;
       if (updateText) {
-        _hexCtrl.text = DarkThemeConfig.formatHex(c);
+        _hexCtrl.text = CustomThemeConfig.formatHex(c);
       }
     });
   }
@@ -580,7 +615,7 @@ class _HexColorPickerDialogState extends State<_HexColorPickerDialog> {
                 border: const OutlineInputBorder(),
               ),
               onChanged: (raw) {
-                final parsed = DarkThemeConfig.tryParseHex(raw);
+                final parsed = CustomThemeConfig.tryParseHex(raw);
                 if (parsed == null) {
                   setState(() => _errorText = 'Use #RRGGBB format');
                 } else {

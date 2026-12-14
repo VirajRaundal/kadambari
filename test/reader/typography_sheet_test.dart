@@ -28,18 +28,30 @@ void main() {
       ),
     );
 
-    // 1. All 4 theme swatches exist and switching theme to OLED updates callbacks.
+    // 1. All 5 theme swatches exist and switching theme to OLED updates callbacks.
     expect(find.text('Paper'), findsOneWidget);
     expect(find.text('Sepia'), findsOneWidget);
     expect(find.text('Dark'), findsOneWidget);
     expect(find.text('OLED'), findsOneWidget);
+    expect(find.text('Custom'), findsOneWidget);
 
     await tester.tap(find.byKey(const ValueKey('theme_swatch_oled')));
     await tester.pump();
     expect(liveUpdates.last.themeId, VellumThemeId.oled);
     expect(committedUpdates.last.themeId, VellumThemeId.oled);
 
-    // 2. Font family chips switch cleanly.
+    // 2. Horizontally scrolling 10-font list switches cleanly.
+    expect(find.text('OpenDyslexic'), findsNothing);
+    final fontScroll = find.descendant(
+      of: find.byKey(const ValueKey('typography_font_list')),
+      matching: find.byType(Scrollable),
+    );
+    await tester.scrollUntilVisible(
+      find.byKey(const ValueKey('font_chip_JetBrainsMono')),
+      180,
+      scrollable: fontScroll,
+    );
+    await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey('font_chip_JetBrainsMono')));
     await tester.pump();
     expect(committedUpdates.last.fontFamily, 'JetBrainsMono');
@@ -67,26 +79,32 @@ void main() {
     await tester.pumpAndSettle();
     expect(committedUpdates.last.horizontalMargin, greaterThan(22.0));
 
-    // 5. Left/Justify and Slide/Instant segmented toggles fire callbacks.
-    await tester.tap(find.text('Left'));
+    // 5. Left Align / Justify and Slide / Turn / Instant / Scroll toggles fire callbacks.
+    await tester.tap(find.text('Left Align'));
     await tester.pump();
     expect(committedUpdates.last.textAlign, TextAlign.left);
+
+    await tester.tap(find.text('Turn'));
+    await tester.pump();
+    expect(committedUpdates.last.turnMode, PageTurnMode.curl);
 
     await tester.tap(find.text('Instant'));
     await tester.pump();
     expect(committedUpdates.last.turnMode, PageTurnMode.instant);
 
-    // 6. Selecting Dark reveals Dark Theme customizer and allows switching preset.
-    await tester.tap(find.byKey(const ValueKey('theme_swatch_dark')));
+    await tester.tap(find.text('Scroll'));
+    await tester.pump();
+    expect(committedUpdates.last.turnMode, PageTurnMode.scroll);
+
+    // 6. Custom Theme customizer supports both light and dark presets independently of Dark.
+    await tester.tap(find.byKey(const ValueKey('reader_customize_theme_btn')));
     await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const ValueKey('reader_customize_dark_btn')));
+    await tester.tap(find.byKey(const ValueKey('custom_preset_dropdown')));
     await tester.pumpAndSettle();
-    expect(find.text('#070708'), findsOneWidget);
-    await tester.tap(find.byKey(const ValueKey('dark_preset_dropdown')));
+    await tester.tap(find.text('Pure White').last);
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Nordic Night').last);
-    await tester.pumpAndSettle();
-    expect(committedUpdates.last.darkTheme.preset, DarkThemePreset.nordicNight);
+    expect(committedUpdates.last.themeId, VellumThemeId.custom);
+    expect(committedUpdates.last.customTheme.preset, VellumThemePreset.pureWhite);
   });
 
   testWidgets('ReaderGestureLayer routes tap zones, HUD dismissal, and two-finger X-Ray peek', (

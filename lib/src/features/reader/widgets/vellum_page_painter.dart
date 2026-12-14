@@ -55,5 +55,8 @@ class VellumPagePainter extends CustomPainter {
 
   @override
   bool shouldRepaint(covariant VellumPagePainter old) =>
-      old.slice != slice || old.highlights != highlights;
+      old.slice != slice ||
+      old.highlights != highlights ||
+      old.highlightColor != highlightColor ||
+      old.painterPool != painterPool;
 }

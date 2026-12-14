@@ -277,13 +277,13 @@ void main() {
     await tester.tap(find.text('Cancel'));
     await tester.pumpAndSettle();
 
-    // Open Dark Theme Appearance customizer and apply custom Background hex.
+    // Open Custom Theme Appearance customizer and apply custom Background hex.
     await tester.tap(find.byKey(const ValueKey('library_theme_btn')));
     await tester.pumpAndSettle();
-    expect(find.text('Dark Theme'), findsOneWidget);
+    expect(find.text('Custom Theme'), findsOneWidget);
     expect(find.text('#070708'), findsOneWidget);
     expect(find.text('#2F71E3'), findsOneWidget);
-    await tester.tap(find.byKey(const ValueKey('dark_color_background')));
+    await tester.tap(find.byKey(const ValueKey('custom_color_background')));
     await tester.pumpAndSettle();
     await tester.enterText(
       find.byKey(const ValueKey('hex_color_input')),
@@ -292,7 +292,13 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('hex_color_apply_btn')));
     await tester.pumpAndSettle();
     expect(find.text('#101820'), findsOneWidget);
-    Navigator.of(tester.element(find.text('Dark Theme'))).pop();
+    Navigator.of(tester.element(find.text('Custom Theme'))).pop();
+    await tester.pumpAndSettle();
+
+    // Sort By menu works cleanly for Title sort.
+    await tester.tap(find.byKey(const ValueKey('library_sort_btn')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Title'));
     await tester.pumpAndSettle();
 
     // Switch to Notes tab: verify book folders view without count badges.

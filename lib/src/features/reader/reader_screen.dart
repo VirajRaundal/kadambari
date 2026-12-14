@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:math' as math;
 import 'dart:ui';
 import 'package:flutter/material.dart';
@@ -15,6 +16,7 @@ import 'package:vellum/src/features/reader/selection/text_selection_overlay.dart
 import 'package:vellum/src/features/reader/state/reader_controller.dart';
 import 'package:vellum/src/features/reader/widgets/offline_dictionary_sheet.dart';
 import 'package:vellum/src/features/reader/widgets/on_demand_figure_card.dart';
+import 'package:vellum/src/features/reader/widgets/page_scrubber_sheet.dart';
 import 'package:vellum/src/features/reader/widgets/reader_gesture_layer.dart';
 import 'package:vellum/src/features/reader/widgets/typography_sheet.dart';
 import 'package:vellum/src/features/reader/widgets/vellum_page_painter.dart';
@@ -46,10 +48,18 @@ class VellumReaderScreen extends ConsumerStatefulWidget {
 class _VellumReaderScreenState extends ConsumerState<VellumReaderScreen> {
   late ReaderOpenArgs _openArgs;
   PageController? _pageController;
+  ScrollController? _verticalScrollController;
+  final Map<int, GlobalKey> _scrollItemKeys = {};
   bool _hudVisible = false;
   bool _initializedOpenArgs = false;
   bool _isSyncingPageController = false;
+  bool _isRebasingScroll = false;
   ActiveTextSelection? _activeSelection;
+  int? _selectionVirtualIndex;
+  double? _selectionViewportTop;
+  double? _hudScrubValue;
+  ReadingAnchor? _scrubReturnAnchor;
+  int? _scrubReturnPageLabel;
 
   static const double _minTopReadingMargin = 56.0;
   static const double _minBottomNavReserve = 48.0;
@@ -97,6 +107,7 @@ class _VellumReaderScreenState extends ConsumerState<VellumReaderScreen> {
   @override
   void dispose() {
     _pageController?.dispose();
+    _verticalScrollController?.dispose();
     SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
     try {
       WakelockPlus.disable();
@@ -110,21 +121,118 @@ class _VellumReaderScreenState extends ConsumerState<VellumReaderScreen> {
     return _pageController ??= PageController(initialPage: initialPage);
   }
 
+  ScrollController _ensureScrollController(
+    List<_ScrollSliceFrame> frames,
+    int initialPage,
+  ) {
+    if (_verticalScrollController != null) return _verticalScrollController!;
+    final idx = frames.isEmpty ? 0 : initialPage.clamp(0, frames.length - 1);
+    final initialOffset = frames.isEmpty ? 0.0 : frames[idx].startOffset;
+    _verticalScrollController =
+        ScrollController(initialScrollOffset: initialOffset);
+    return _verticalScrollController!;
+  }
+
+  void _clearSelection() {
+    setState(() {
+      _activeSelection = null;
+      _selectionVirtualIndex = null;
+      _selectionViewportTop = null;
+    });
+  }
+
+  List<_ScrollSliceFrame> _computeScrollFrames(
+    ReaderState state,
+    double viewportHeight,
+  ) {
+    final pages = state.virtualPages;
+    final frames = <_ScrollSliceFrame>[];
+    var cursor = 0.0;
+    for (var i = 0; i < pages.length; i++) {
+      final slice = pages[i].slice;
+      final dividerH = (i > 0 && slice.pageIndex == 0) ? 44.0 : 0.0;
+      double minY = state.contentInsets.top;
+      double maxY = state.contentInsets.top + 48.0;
+      if (slice.elements.isNotEmpty) {
+        minY = double.infinity;
+        maxY = 0.0;
+        for (final el in slice.elements) {
+          if (el.yOffset < minY) minY = el.yOffset;
+          if (el.yOffset + el.height > maxY) maxY = el.yOffset + el.height;
+        }
+      }
+      final topTrim = math.max(0.0, minY - 6.0);
+      final slotH = math
+          .max(48.0, (maxY - topTrim) + state.committedTypography.paragraphSpacing)
+          .clamp(48.0, viewportHeight);
+      final start = cursor;
+      cursor += dividerH + slotH;
+      frames.add(
+        _ScrollSliceFrame(
+          index: i,
+          dividerHeight: dividerH,
+          topTrim: topTrim,
+          slotHeight: slotH,
+          startOffset: start,
+          endOffset: cursor,
+        ),
+      );
+    }
+    return frames;
+  }
+
   void _syncPageController(int targetIndex) {
     final controller = _pageController;
-    if (controller == null || !controller.hasClients) return;
-    final currentPage = controller.page?.round();
-    if (currentPage != targetIndex) {
-      _isSyncingPageController = true;
-      try {
-        controller.jumpToPage(targetIndex);
-      } finally {
-        _isSyncingPageController = false;
+    if (controller != null && controller.hasClients) {
+      final currentPage = controller.page?.round();
+      if (currentPage != targetIndex) {
+        _isSyncingPageController = true;
+        try {
+          controller.jumpToPage(targetIndex);
+        } finally {
+          _isSyncingPageController = false;
+        }
+      }
+    }
+
+    final sc = _verticalScrollController;
+    final current = ref.read(readerControllerProvider(_openArgs)).valueOrNull;
+    if (sc != null && sc.hasClients && current != null) {
+      final frames = _computeScrollFrames(current, current.viewportSize.height);
+      if (frames.isNotEmpty) {
+        final clamped = targetIndex.clamp(0, frames.length - 1);
+        final targetOffset = frames[clamped].startOffset.clamp(
+              sc.position.minScrollExtent,
+              sc.position.maxScrollExtent,
+            );
+        _isSyncingPageController = true;
+        try {
+          sc.jumpTo(targetOffset);
+        } finally {
+          _isSyncingPageController = false;
+        }
       }
     }
   }
 
   void _navigateRelative(int delta, ReaderState state) {
+    if (state.committedTypography.turnMode == PageTurnMode.scroll) {
+      final sc = _verticalScrollController;
+      if (sc == null || !sc.hasClients) return;
+      if (_hudVisible) setState(() => _hudVisible = false);
+      final step = state.viewportSize.height * 0.72 * delta.sign;
+      final target = (sc.offset + step).clamp(
+        sc.position.minScrollExtent,
+        sc.position.maxScrollExtent,
+      );
+      sc.animateTo(
+        target,
+        duration: const Duration(milliseconds: 240),
+        curve: Curves.easeOutCubic,
+      );
+      return;
+    }
+
     final controller = _pageController;
     if (controller == null || !controller.hasClients) return;
     final target = (state.currentVirtualIndex + delta)
@@ -133,8 +241,15 @@ class _VellumReaderScreenState extends ConsumerState<VellumReaderScreen> {
     if (_hudVisible) {
       setState(() => _hudVisible = false);
     }
-    if (state.committedTypography.turnMode == PageTurnMode.instant) {
+    final mode = state.committedTypography.turnMode;
+    if (mode == PageTurnMode.instant) {
       controller.jumpToPage(target);
+    } else if (mode == PageTurnMode.curl) {
+      controller.animateToPage(
+        target,
+        duration: const Duration(milliseconds: 360),
+        curve: Curves.easeInOutCubic,
+      );
     } else {
       controller.animateToPage(
         target,
@@ -144,20 +259,76 @@ class _VellumReaderScreenState extends ConsumerState<VellumReaderScreen> {
     }
   }
 
+  ({
+    int index,
+    VirtualPageRef pageRef,
+    Offset localInSlice,
+    double viewportTop,
+    double topTrim,
+  })? _resolveInteractionTarget(Offset localPosition, ReaderState state) {
+    if (state.committedTypography.turnMode != PageTurnMode.scroll) {
+      final pageRef = state.currentPageRef;
+      if (pageRef == null) return null;
+      return (
+        index: state.currentVirtualIndex,
+        pageRef: pageRef,
+        localInSlice: localPosition,
+        viewportTop: 0.0,
+        topTrim: 0.0,
+      );
+    }
+
+    final rootBox = context.findRenderObject() as RenderBox?;
+    if (rootBox == null) return null;
+    final globalTap = rootBox.localToGlobal(localPosition);
+    final frames = _computeScrollFrames(state, state.viewportSize.height);
+
+    for (final entry in _scrollItemKeys.entries) {
+      final ctx = entry.value.currentContext;
+      if (ctx == null) continue;
+      final box = ctx.findRenderObject() as RenderBox?;
+      if (box == null || !box.hasSize || !box.attached) continue;
+      final itemTopLeft = box.localToGlobal(Offset.zero);
+      final idx = entry.key;
+      if (idx < 0 || idx >= state.virtualPages.length || idx >= frames.length) {
+        continue;
+      }
+      final frame = frames[idx];
+      final contentTopGlobal = itemTopLeft.dy + frame.dividerHeight;
+      final contentBottomGlobal = contentTopGlobal + frame.slotHeight;
+      if (globalTap.dy >= contentTopGlobal && globalTap.dy <= contentBottomGlobal) {
+        final sliceOffsetY =
+            (globalTap.dy - contentTopGlobal) + frame.topTrim;
+        final rootLocalTop =
+            box.localToGlobal(Offset(0, frame.dividerHeight), ancestor: rootBox).dy -
+                frame.topTrim;
+        return (
+          index: idx,
+          pageRef: state.virtualPages[idx],
+          localInSlice: Offset(localPosition.dx, sliceOffsetY),
+          viewportTop: rootLocalTop,
+          topTrim: frame.topTrim,
+        );
+      }
+    }
+    return null;
+  }
+
   bool _handleContentHitTest(Offset localPosition, ReaderState state) {
     if (_activeSelection != null) {
-      setState(() => _activeSelection = null);
+      _clearSelection();
       return true;
     }
 
-    final pageRef = state.currentPageRef;
-    if (pageRef == null) return false;
+    final target = _resolveInteractionTarget(localPosition, state);
+    if (target == null) return false;
+    final pageRef = target.pageRef;
     final controller = ref.read(readerControllerProvider(_openArgs).notifier);
     final hit = hitTestPageSlice(
       slice: pageRef.slice,
       chapter: pageRef.entry.chapter,
       painterPool: controller.painterPool,
-      localPosition: localPosition,
+      localPosition: target.localInSlice,
       viewportWidth: state.viewportSize.width,
     );
     if (hit == null) return false;
@@ -186,6 +357,8 @@ class _VellumReaderScreenState extends ConsumerState<VellumReaderScreen> {
       );
       if (tapPoint.compareTo(start) >= 0 && tapPoint.compareTo(end) <= 0) {
         setState(() {
+          _selectionVirtualIndex = target.index;
+          _selectionViewportTop = target.viewportTop;
           _activeSelection = ActiveTextSelection(
             start: start,
             end: end,
@@ -202,14 +375,15 @@ class _VellumReaderScreenState extends ConsumerState<VellumReaderScreen> {
   }
 
   void _handleLongPressWord(Offset localPosition, ReaderState state) {
-    final pageRef = state.currentPageRef;
-    if (pageRef == null) return;
+    final target = _resolveInteractionTarget(localPosition, state);
+    if (target == null) return;
+    final pageRef = target.pageRef;
     final controller = ref.read(readerControllerProvider(_openArgs).notifier);
     final wordSelection = SelectionResolver.selectWordAtOffset(
       slice: pageRef.slice,
       chapter: pageRef.entry.chapter,
       painterPool: controller.painterPool,
-      localPosition: localPosition,
+      localPosition: target.localInSlice,
       viewportWidth: state.viewportSize.width,
     );
     if (wordSelection == null) return;
@@ -217,6 +391,8 @@ class _VellumReaderScreenState extends ConsumerState<VellumReaderScreen> {
     HapticFeedback.mediumImpact();
     setState(() {
       _hudVisible = false;
+      _selectionVirtualIndex = target.index;
+      _selectionViewportTop = target.viewportTop;
       _activeSelection = wordSelection;
     });
   }
@@ -475,6 +651,54 @@ class _VellumReaderScreenState extends ConsumerState<VellumReaderScreen> {
     );
   }
 
+  Future<void> _jumpToVirtualPageFromScrubber(
+    int targetVirtualIndex,
+    ReaderState state, {
+    bool recordReturnPoint = true,
+  }) async {
+    final pages = state.virtualPages;
+    if (pages.isEmpty) return;
+    final clamped = targetVirtualIndex.clamp(0, pages.length - 1);
+    if (recordReturnPoint &&
+        _scrubReturnAnchor == null &&
+        clamped != state.currentVirtualIndex) {
+      _scrubReturnAnchor = state.currentAnchor;
+      _scrubReturnPageLabel = state.currentChapterPageNumber;
+    }
+    final controller = ref.read(readerControllerProvider(_openArgs).notifier);
+    _syncPageController(clamped);
+    final rebased = await controller.onVirtualPageSettled(clamped);
+    if (rebased != null && mounted) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _syncPageController(rebased);
+      });
+    }
+  }
+
+  Future<void> _openPageOverview(ReaderState state) async {
+    final controller = ref.read(readerControllerProvider(_openArgs).notifier);
+    await showEditorialPageOverview(
+      context: context,
+      state: state,
+      painterPool: controller.painterPool,
+      palette: state.committedTypography.palette,
+      initialVirtualIndex: state.currentVirtualIndex,
+      onJumpToVirtualPage: (idx) {
+        unawaited(_jumpToVirtualPageFromScrubber(idx, state));
+        if (mounted) setState(() => _hudVisible = false);
+      },
+      onJumpToChapter: (chapterIdx) async {
+        final idx = await controller.jumpToAnchor(
+          ReadingAnchor(chapterIndex: chapterIdx, blockId: 0, utf16Offset: 0),
+        );
+        if (mounted) {
+          setState(() => _hudVisible = false);
+          _syncPageController(idx);
+        }
+      },
+    );
+  }
+
   Future<void> _openTypographySheet(ReaderState state) async {
     final notifier = ref.read(readerControllerProvider(_openArgs).notifier);
     await showModalBottomSheet<void>(
@@ -516,7 +740,9 @@ class _VellumReaderScreenState extends ConsumerState<VellumReaderScreen> {
         final prevVal = prev?.valueOrNull;
         if (prevVal == null ||
             prevVal.currentVirtualIndex != nextVal.currentVirtualIndex ||
-            prevVal.virtualPages.length != nextVal.virtualPages.length) {
+            prevVal.virtualPages.length != nextVal.virtualPages.length ||
+            prevVal.committedTypography.turnMode !=
+                nextVal.committedTypography.turnMode) {
           WidgetsBinding.instance.addPostFrameCallback((_) {
             if (mounted) _syncPageController(nextVal.currentVirtualIndex);
           });
@@ -569,9 +795,25 @@ class _VellumReaderScreenState extends ConsumerState<VellumReaderScreen> {
 
               final controller =
                   ref.read(readerControllerProvider(_openArgs).notifier);
-              final pageController =
-                  _ensurePageController(state.currentVirtualIndex);
               final palette = state.livePreviewTypography.palette;
+              final turnMode = state.committedTypography.turnMode;
+              final scrollFrames = turnMode == PageTurnMode.scroll
+                  ? _computeScrollFrames(state, size.height)
+                  : const <_ScrollSliceFrame>[];
+              final pageController = turnMode == PageTurnMode.scroll
+                  ? null
+                  : _ensurePageController(state.currentVirtualIndex);
+              final scrollController = turnMode == PageTurnMode.scroll
+                  ? _ensureScrollController(
+                      scrollFrames,
+                      state.currentVirtualIndex,
+                    )
+                  : null;
+              final selectionRef = (_selectionVirtualIndex != null &&
+                      _selectionVirtualIndex! >= 0 &&
+                      _selectionVirtualIndex! < state.virtualPages.length)
+                  ? state.virtualPages[_selectionVirtualIndex!]
+                  : state.currentPageRef;
 
               return Stack(
                 children: [
@@ -587,43 +829,60 @@ class _VellumReaderScreenState extends ConsumerState<VellumReaderScreen> {
                         _handleLongPressWord(pos, state),
                     onXRaySourcePeek: (midpoint) =>
                         _openXRayPeek(state, tapPosition: midpoint),
-                    child: PageView.builder(
-                      controller: pageController,
-                      physics: _activeSelection != null
-                          ? const NeverScrollableScrollPhysics()
-                          : (state.committedTypography.turnMode ==
-                                  PageTurnMode.instant
-                              ? const ClampingScrollPhysics()
-                              : const VellumPagePhysics()),
-                      itemCount: state.virtualPages.length,
-                      onPageChanged: (index) async {
-                        if (_isSyncingPageController) return;
-                        if (_hudVisible && mounted) {
-                          setState(() => _hudVisible = false);
-                        }
-                        final rebased =
-                            await controller.onVirtualPageSettled(index);
-                        if (rebased != null && mounted) {
-                          WidgetsBinding.instance.addPostFrameCallback((_) {
-                            if (mounted) _syncPageController(rebased);
-                          });
-                        }
-                      },
-                      itemBuilder: (context, index) {
-                        final pageRef = state.virtualPages[index];
-                        controller.painterPool.warmPage(pageRef.slice);
-                        return RepaintBoundary(
-                          child: _VellumRenderedPage(
-                            pageRef: pageRef,
-                            bookId: state.manifest.bookId,
-                            bookDir: state.bookDir,
-                            painterPool: controller.painterPool,
+                    child: turnMode == PageTurnMode.scroll
+                        ? _buildScrollReaderView(
+                            state: state,
+                            frames: scrollFrames,
+                            scrollController: scrollController!,
+                            controller: controller,
                             palette: palette,
-                            viewportWidth: size.width,
+                            viewportSize: size,
+                          )
+                        : PageView.builder(
+                            controller: pageController,
+                            physics: _activeSelection != null
+                                ? const NeverScrollableScrollPhysics()
+                                : (turnMode == PageTurnMode.instant
+                                    ? const ClampingScrollPhysics()
+                                    : const VellumPagePhysics()),
+                            itemCount: state.virtualPages.length,
+                            onPageChanged: (index) async {
+                              if (_isSyncingPageController) return;
+                              if (_hudVisible && mounted) {
+                                setState(() => _hudVisible = false);
+                              }
+                              final rebased =
+                                  await controller.onVirtualPageSettled(index);
+                              if (rebased != null && mounted) {
+                                WidgetsBinding.instance.addPostFrameCallback((_) {
+                                  if (mounted) _syncPageController(rebased);
+                                });
+                              }
+                            },
+                            itemBuilder: (context, index) {
+                              final pageRef = state.virtualPages[index];
+                              controller.painterPool.warmPage(pageRef.slice);
+                              final pageWidget = RepaintBoundary(
+                                child: _VellumRenderedPage(
+                                  pageRef: pageRef,
+                                  bookId: state.manifest.bookId,
+                                  bookDir: state.bookDir,
+                                  painterPool: controller.painterPool,
+                                  palette: palette,
+                                  viewportWidth: size.width,
+                                ),
+                              );
+                              if (turnMode == PageTurnMode.curl) {
+                                return _CurlPageFrame(
+                                  controller: pageController!,
+                                  index: index,
+                                  backgroundColor: palette.background,
+                                  child: pageWidget,
+                                );
+                              }
+                              return pageWidget;
+                            },
                           ),
-                        );
-                      },
-                    ),
                   ),
 
                   // Minimalist reading footer + always-accessible controls toggle button
@@ -725,12 +984,18 @@ class _VellumReaderScreenState extends ConsumerState<VellumReaderScreen> {
                     ),
 
                   // Text selection overlay + handles + floating highlight toolbar
-                  if (_activeSelection != null && state.currentPageRef != null)
-                    Positioned.fill(
+                  if (_activeSelection != null && selectionRef != null)
+                    Positioned(
+                      left: 0,
+                      right: 0,
+                      top: turnMode == PageTurnMode.scroll
+                          ? (_selectionViewportTop ?? 0.0)
+                          : 0.0,
+                      height: size.height,
                       child: VellumTextSelectionOverlay(
                         selection: _activeSelection!,
-                        slice: state.currentPageRef!.slice,
-                        chapter: state.currentPageRef!.entry.chapter,
+                        slice: selectionRef.slice,
+                        chapter: selectionRef.entry.chapter,
                         painterPool: controller.painterPool,
                         palette: palette,
                         viewportWidth: size.width,
@@ -744,17 +1009,22 @@ class _VellumReaderScreenState extends ConsumerState<VellumReaderScreen> {
                             selection: sel,
                             color: color,
                             noteMarkdown: sel.existingNoteMarkdown,
+                            chapterIndexOverride: selectionRef.entry.chapter.chapterIndex,
                           );
                           if (mounted) {
-                            setState(() => _activeSelection = null);
+                            _clearSelection();
                           }
                         },
                         onDeleteHighlight: _activeSelection!.isExistingHighlight
                             ? () async {
                                 final id = _activeSelection!.existingAnnotationId!;
-                                await controller.deleteHighlightAnnotation(id);
+                                await controller.deleteHighlightAnnotation(
+                                  id,
+                                  chapterIndexOverride:
+                                      selectionRef.entry.chapter.chapterIndex,
+                                );
                                 if (mounted) {
-                                  setState(() => _activeSelection = null);
+                                  _clearSelection();
                                 }
                               }
                             : null,
@@ -763,7 +1033,7 @@ class _VellumReaderScreenState extends ConsumerState<VellumReaderScreen> {
                           if (sel == null) return;
                           final payload = SelectionResolver.extractPayload(
                             selection: sel,
-                            chapter: state.currentPageRef!.entry.chapter,
+                            chapter: selectionRef.entry.chapter,
                           );
                           final noteResult = await showHighlightNoteSheet(
                             context: context,
@@ -777,9 +1047,11 @@ class _VellumReaderScreenState extends ConsumerState<VellumReaderScreen> {
                             selection: sel,
                             color: noteResult.color,
                             noteMarkdown: noteResult.noteMarkdown,
+                            chapterIndexOverride:
+                                selectionRef.entry.chapter.chapterIndex,
                           );
                           if (mounted) {
-                            setState(() => _activeSelection = null);
+                            _clearSelection();
                           }
                         },
                         onDefineWord: (word) => showOfflineDictionarySheet(
@@ -792,37 +1064,56 @@ class _VellumReaderScreenState extends ConsumerState<VellumReaderScreen> {
                           if (sel == null) return;
                           final payload = SelectionResolver.extractPayload(
                             selection: sel,
-                            chapter: state.currentPageRef!.entry.chapter,
+                            chapter: selectionRef.entry.chapter,
                           );
                           Clipboard.setData(
                             ClipboardData(text: payload.quotedText),
                           );
-                          setState(() => _activeSelection = null);
+                          _clearSelection();
                         },
                         onSourcePeek: () {
                           final sel = _activeSelection;
-                          setState(() => _activeSelection = null);
+                          _clearSelection();
                           if (sel != null) {
                             _openXRayPeek(state, selection: sel);
                           }
                         },
-                        onDismiss: () => setState(() => _activeSelection = null),
+                        onDismiss: _clearSelection,
                       ),
                     ),
 
-                  // Top & Bottom Floating Glass HUD
+                  // Top & Bottom Floating Glass HUD + Precision Scrubber
                   _FloatingGlassHud(
                     visible: _hudVisible &&
                         !state.isScrubbingTypography &&
                         _activeSelection == null,
                     state: state,
                     palette: palette,
+                    scrubValue: _hudScrubValue,
+                    returnPageLabel: _scrubReturnPageLabel,
                     onBack: () => Navigator.of(context).maybePop(),
                     onOpenToc: () => _openTocSheet(state),
                     onOpenSearch: () => _openInBookSearch(state),
+                    onOpenOverview: () => _openPageOverview(state),
                     onOpenReflow: () => _openReflowStudio(state),
                     onOpenXRay: () => _openXRayPeek(state),
                     onOpenTypography: () => _openTypographySheet(state),
+                    onScrubChanged: (v) => setState(() => _hudScrubValue = v),
+                    onScrubCommitted: (v) async {
+                      setState(() => _hudScrubValue = null);
+                      await _jumpToVirtualPageFromScrubber(v.round(), state);
+                    },
+                    onReturnToOrigin: _scrubReturnAnchor == null
+                        ? null
+                        : () async {
+                            final anchor = _scrubReturnAnchor!;
+                            setState(() {
+                              _scrubReturnAnchor = null;
+                              _scrubReturnPageLabel = null;
+                            });
+                            final idx = await controller.jumpToAnchor(anchor);
+                            if (mounted) _syncPageController(idx);
+                          },
                   ),
                 ],
               );
@@ -830,6 +1121,261 @@ class _VellumReaderScreenState extends ConsumerState<VellumReaderScreen> {
           );
         },
       ),
+    );
+  }
+
+  Widget _buildScrollReaderView({
+    required ReaderState state,
+    required List<_ScrollSliceFrame> frames,
+    required ScrollController scrollController,
+    required ReaderController controller,
+    required VellumThemePalette palette,
+    required Size viewportSize,
+  }) {
+    return NotificationListener<ScrollNotification>(
+      onNotification: (notification) {
+        if (_isSyncingPageController || _isRebasingScroll || frames.isEmpty) {
+          return false;
+        }
+        if (notification is ScrollEndNotification ||
+            notification is ScrollUpdateNotification) {
+          final visibleScrollH =
+              math.max(120.0, viewportSize.height - state.contentInsets.vertical);
+          final probe = scrollController.offset + visibleScrollH * 0.25;
+          var activeIdx = 0;
+          for (var i = 0; i < frames.length; i++) {
+            if (probe >= frames[i].startOffset) {
+              activeIdx = i;
+            } else {
+              break;
+            }
+          }
+          final nearEdge = activeIdx <= 1 || activeIdx >= frames.length - 2;
+          if (notification is ScrollEndNotification || nearEdge) {
+            final currentOffsetDelta =
+                scrollController.offset - frames[activeIdx].startOffset;
+            _isRebasingScroll = true;
+            controller.onVirtualPageSettled(activeIdx).then((rebased) {
+              _isRebasingScroll = false;
+              if (rebased != null && mounted && scrollController.hasClients) {
+                final latest =
+                    ref.read(readerControllerProvider(_openArgs)).valueOrNull;
+                if (latest != null) {
+                  final newFrames =
+                      _computeScrollFrames(latest, viewportSize.height);
+                  if (rebased < newFrames.length) {
+                    final nextOff = (newFrames[rebased].startOffset +
+                            currentOffsetDelta)
+                        .clamp(
+                      scrollController.position.minScrollExtent,
+                      scrollController.position.maxScrollExtent,
+                    );
+                    _isSyncingPageController = true;
+                    try {
+                      scrollController.jumpTo(nextOff);
+                    } finally {
+                      _isSyncingPageController = false;
+                    }
+                  }
+                }
+              }
+            });
+          }
+        }
+        return false;
+      },
+      child: Padding(
+        padding: EdgeInsets.only(
+          top: state.contentInsets.top,
+          bottom: math.max(40.0, state.contentInsets.bottom - 8.0),
+        ),
+        child: ClipRect(
+          child: ListView.builder(
+            key: const ValueKey('reader_vertical_scroll_list'),
+            controller: scrollController,
+            physics: _activeSelection != null
+                ? const NeverScrollableScrollPhysics()
+                : const BouncingScrollPhysics(),
+            padding: const EdgeInsets.only(top: 4, bottom: 28),
+        itemCount: state.virtualPages.length,
+        itemBuilder: (context, index) {
+          final pageRef = state.virtualPages[index];
+          final frame = frames[index];
+          controller.painterPool.warmPage(pageRef.slice);
+          final itemKey = _scrollItemKeys.putIfAbsent(index, GlobalKey.new);
+
+          return KeyedSubtree(
+            key: itemKey,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                if (frame.dividerHeight > 0)
+                  Container(
+                    height: frame.dividerHeight,
+                    padding: EdgeInsets.symmetric(
+                      horizontal: state.committedTypography.horizontalMargin,
+                    ),
+                    alignment: Alignment.centerLeft,
+                    child: Row(
+                      children: [
+                        Expanded(
+                          child: Divider(
+                            color: palette.mutedForeground.withValues(alpha: 0.2),
+                          ),
+                        ),
+                        Padding(
+                          padding: const EdgeInsets.symmetric(horizontal: 10),
+                          child: Text(
+                            pageRef.entry.chapter.title,
+                            style: TextStyle(
+                              color: palette.accent,
+                              fontSize: 11,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                        ),
+                        Expanded(
+                          child: Divider(
+                            color: palette.mutedForeground.withValues(alpha: 0.2),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                SizedBox(
+                  height: frame.slotHeight,
+                  child: ClipRect(
+                    child: OverflowBox(
+                      alignment: Alignment.topCenter,
+                      minHeight: viewportSize.height,
+                      maxHeight: viewportSize.height,
+                      child: Transform.translate(
+                        offset: Offset(0, -frame.topTrim),
+                        child: SizedBox(
+                          width: viewportSize.width,
+                          height: viewportSize.height,
+                          child: RepaintBoundary(
+                            child: _VellumRenderedPage(
+                              pageRef: pageRef,
+                              bookId: state.manifest.bookId,
+                              bookDir: state.bookDir,
+                              painterPool: controller.painterPool,
+                              palette: palette,
+                              viewportWidth: viewportSize.width,
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          );
+        },
+      ),
+        ),
+      ),
+    );
+  }
+}
+
+@immutable
+class _ScrollSliceFrame {
+  final int index;
+  final double dividerHeight;
+  final double topTrim;
+  final double slotHeight;
+  final double startOffset;
+  final double endOffset;
+
+  const _ScrollSliceFrame({
+    required this.index,
+    required this.dividerHeight,
+    required this.topTrim,
+    required this.slotHeight,
+    required this.startOffset,
+    required this.endOffset,
+  });
+}
+
+class _CurlPageFrame extends StatelessWidget {
+  final PageController controller;
+  final int index;
+  final Color backgroundColor;
+  final Widget child;
+
+  const _CurlPageFrame({
+    required this.controller,
+    required this.index,
+    required this.backgroundColor,
+    required this.child,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return AnimatedBuilder(
+      animation: controller,
+      builder: (context, builtChild) {
+        final page = controller.hasClients && controller.position.haveDimensions
+            ? (controller.page ?? controller.initialPage.toDouble())
+            : controller.initialPage.toDouble();
+        final delta = page - index;
+
+        if (delta <= -1.0 || delta >= 1.0) {
+          return const SizedBox.shrink();
+        }
+        if (delta > 0) {
+          final depth = delta.clamp(0.0, 1.0);
+          return Transform.scale(
+            scale: 0.96 + 0.04 * (1.0 - depth),
+            child: Stack(
+              fit: StackFit.expand,
+              children: [
+                builtChild!,
+                IgnorePointer(
+                  child: Container(
+                    color: Colors.black.withValues(alpha: depth * 0.24),
+                  ),
+                ),
+              ],
+            ),
+          );
+        }
+
+        // Turning page lifts & folds away around the left spine edge.
+        final fold = (-delta).clamp(0.0, 1.0);
+        final angle = -fold * (math.pi * 0.46);
+        return Transform(
+          alignment: Alignment.centerLeft,
+          transform: Matrix4.identity()
+            ..setEntry(3, 2, 0.0014)
+            ..rotateY(angle),
+          child: Stack(
+            fit: StackFit.expand,
+            children: [
+              builtChild!,
+              IgnorePointer(
+                child: DecoratedBox(
+                  decoration: BoxDecoration(
+                    gradient: LinearGradient(
+                      begin: Alignment.centerLeft,
+                      end: Alignment.centerRight,
+                      colors: [
+                        Colors.black.withValues(alpha: fold * 0.14),
+                        Colors.transparent,
+                        Colors.black.withValues(alpha: fold * 0.36),
+                      ],
+                      stops: const [0.0, 0.72, 1.0],
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          ),
+        );
+      },
+      child: child,
     );
   }
 }
@@ -970,27 +1516,47 @@ class _FloatingGlassHud extends StatelessWidget {
   final bool visible;
   final ReaderState state;
   final VellumThemePalette palette;
+  final double? scrubValue;
+  final int? returnPageLabel;
   final VoidCallback onBack;
   final VoidCallback? onOpenToc;
   final VoidCallback? onOpenSearch;
+  final VoidCallback onOpenOverview;
   final VoidCallback onOpenReflow;
   final VoidCallback onOpenXRay;
   final VoidCallback onOpenTypography;
+  final ValueChanged<double> onScrubChanged;
+  final ValueChanged<double> onScrubCommitted;
+  final VoidCallback? onReturnToOrigin;
 
   const _FloatingGlassHud({
     required this.visible,
     required this.state,
     required this.palette,
+    required this.scrubValue,
+    required this.returnPageLabel,
     required this.onBack,
     required this.onOpenToc,
     required this.onOpenSearch,
+    required this.onOpenOverview,
     required this.onOpenReflow,
     required this.onOpenXRay,
     required this.onOpenTypography,
+    required this.onScrubChanged,
+    required this.onScrubCommitted,
+    this.onReturnToOrigin,
   });
 
   @override
   Widget build(BuildContext context) {
+    final pages = state.virtualPages;
+    final maxIdx = math.max(0, pages.length - 1);
+    final activeScrubIdx = (scrubValue ?? state.currentVirtualIndex.toDouble())
+        .round()
+        .clamp(0, maxIdx);
+    final previewRef = pages.isEmpty ? null : pages[activeScrubIdx];
+    final bottomReserve = math.max(48.0, state.contentInsets.bottom - 2.0);
+
     return Stack(
       children: [
         _HudGlassBar(
@@ -1007,10 +1573,12 @@ class _FloatingGlassHud extends StatelessWidget {
           child: Row(
             children: [
               IconButton(
+                constraints: const BoxConstraints(minWidth: 36, minHeight: 40),
+                padding: EdgeInsets.zero,
                 icon: Icon(
                   Icons.arrow_back_ios_new_rounded,
                   color: palette.foreground,
-                  size: 20,
+                  size: 19,
                 ),
                 onPressed: onBack,
               ),
@@ -1042,72 +1610,215 @@ class _FloatingGlassHud extends StatelessWidget {
                 ),
               ),
               IconButton(
-                icon: Icon(Icons.toc_rounded, color: palette.foreground),
+                constraints: const BoxConstraints(minWidth: 38, minHeight: 40),
+                padding: EdgeInsets.zero,
+                icon: Icon(Icons.toc_rounded, color: palette.foreground, size: 22),
                 tooltip: 'Table of Contents',
                 onPressed: onOpenToc,
               ),
               IconButton(
-                icon: Icon(Icons.search_rounded, color: palette.foreground),
+                key: const ValueKey('hud_overview_btn'),
+                constraints: const BoxConstraints(minWidth: 38, minHeight: 40),
+                padding: EdgeInsets.zero,
+                icon: Icon(
+                  Icons.auto_stories_outlined,
+                  color: palette.foreground,
+                  size: 21,
+                ),
+                tooltip: 'Page Overview',
+                onPressed: onOpenOverview,
+              ),
+              IconButton(
+                constraints: const BoxConstraints(minWidth: 38, minHeight: 40),
+                padding: EdgeInsets.zero,
+                icon: Icon(Icons.search_rounded, color: palette.foreground, size: 22),
                 tooltip: 'Search Book',
                 onPressed: onOpenSearch,
               ),
               IconButton(
                 key: const ValueKey('hud_reflow_btn'),
-                icon: Icon(Icons.tune_rounded, color: palette.foreground),
+                constraints: const BoxConstraints(minWidth: 38, minHeight: 40),
+                padding: EdgeInsets.zero,
+                icon: Icon(Icons.tune_rounded, color: palette.foreground, size: 21),
                 tooltip: 'Reflow Studio',
                 onPressed: onOpenReflow,
               ),
               IconButton(
-                icon: Icon(Icons.layers_outlined, color: palette.accent),
+                constraints: const BoxConstraints(minWidth: 38, minHeight: 40),
+                padding: EdgeInsets.zero,
+                icon: Icon(Icons.layers_outlined, color: palette.accent, size: 21),
                 tooltip: 'X-Ray Source Peek',
                 onPressed: onOpenXRay,
               ),
             ],
           ),
         ),
+        if (visible && scrubValue != null && previewRef != null)
+          Positioned(
+            left: 16,
+            right: 16,
+            bottom: bottomReserve + 96,
+            child: IgnorePointer(
+              child: Container(
+                padding: const EdgeInsets.all(14),
+                decoration: BoxDecoration(
+                  color: palette.hudSurface.withValues(alpha: 0.98),
+                  borderRadius: BorderRadius.circular(16),
+                  border: Border.all(
+                    color: palette.accent.withValues(alpha: 0.35),
+                  ),
+                  boxShadow: [
+                    BoxShadow(
+                      color: Colors.black.withValues(alpha: 0.22),
+                      blurRadius: 18,
+                      offset: const Offset(0, 6),
+                    ),
+                  ],
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        Expanded(
+                          child: Text(
+                            previewRef.entry.chapter.title,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              color: palette.accent,
+                              fontSize: 12,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        Text(
+                          'Page ${previewRef.slice.pageIndex + 1} / ${previewRef.entry.pages.length}',
+                          style: TextStyle(
+                            color: palette.foreground,
+                            fontSize: 12,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 6),
+                    Text(
+                      buildPageSliceExcerpt(previewRef),
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        color: palette.mutedForeground,
+                        fontSize: 12.5,
+                        height: 1.4,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
         _HudGlassBar(
           visible: visible,
           isTop: false,
-          height: 58,
+          height: pages.length > 1 ? 86 : 58,
           palette: palette,
-          padding: EdgeInsets.fromLTRB(
-            12,
-            0,
-            12,
-            math.max(48.0, state.contentInsets.bottom - 2.0),
-          ),
-          child: Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          padding: EdgeInsets.fromLTRB(12, 0, 12, bottomReserve),
+          child: Column(
+            mainAxisAlignment: MainAxisAlignment.center,
             children: [
-              Column(
-                mainAxisAlignment: MainAxisAlignment.center,
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    'Chapter ${state.currentChapterIndex + 1} of ${state.manifest.chapters.length}',
-                    style: TextStyle(
-                      color: palette.foreground,
-                      fontSize: 12,
-                      fontWeight: FontWeight.w600,
+              if (pages.length > 1)
+                SizedBox(
+                  height: 28,
+                  child: SliderTheme(
+                    data: SliderTheme.of(context).copyWith(
+                      trackHeight: 2.5,
+                      thumbShape:
+                          const RoundSliderThumbShape(enabledThumbRadius: 6),
+                      overlayShape:
+                          const RoundSliderOverlayShape(overlayRadius: 14),
+                      activeTrackColor: palette.accent,
+                      inactiveTrackColor:
+                          palette.mutedForeground.withValues(alpha: 0.24),
+                      thumbColor: palette.accent,
+                    ),
+                    child: Slider(
+                      key: const ValueKey('hud_page_scrubber'),
+                      value: (scrubValue ?? state.currentVirtualIndex.toDouble())
+                          .clamp(0.0, maxIdx.toDouble()),
+                      min: 0.0,
+                      max: maxIdx.toDouble(),
+                      onChanged: onScrubChanged,
+                      onChangeEnd: onScrubCommitted,
                     ),
                   ),
-                  Text(
-                    '${(state.bookProgressRatio * 100).round()}% read · ${state.minutesLeftInChapter} min left',
-                    style: TextStyle(
-                      color: palette.mutedForeground,
-                      fontSize: 11,
+                ),
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  Expanded(
+                    child: Column(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          'Chapter ${state.currentChapterIndex + 1} of ${state.manifest.chapters.length}',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            color: palette.foreground,
+                            fontSize: 12,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                        Text(
+                          '${(state.bookProgressRatio * 100).round()}% read · ${state.minutesLeftInChapter} min left',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            color: palette.mutedForeground,
+                            fontSize: 11,
+                          ),
+                        ),
+                      ],
                     ),
+                  ),
+                  if (onReturnToOrigin != null && returnPageLabel != null)
+                    Padding(
+                      padding: const EdgeInsets.only(right: 6),
+                      child: ActionChip(
+                        key: const ValueKey('hud_return_origin_chip'),
+                        visualDensity: VisualDensity.compact,
+                        avatar: Icon(
+                          Icons.undo_rounded,
+                          size: 14,
+                          color: palette.accent,
+                        ),
+                        label: Text(
+                          'p. $returnPageLabel',
+                          style: TextStyle(
+                            color: palette.accent,
+                            fontSize: 11.5,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                        onPressed: onReturnToOrigin,
+                      ),
+                    ),
+                  FilledButton.tonalIcon(
+                    onPressed: onOpenTypography,
+                    style: FilledButton.styleFrom(
+                      backgroundColor: palette.accent.withValues(alpha: 0.16),
+                      foregroundColor: palette.accent,
+                      visualDensity: VisualDensity.compact,
+                    ),
+                    icon: const Icon(Icons.text_fields_rounded, size: 17),
+                    label: const Text('Aa'),
                   ),
                 ],
-              ),
-              FilledButton.tonalIcon(
-                onPressed: onOpenTypography,
-                style: FilledButton.styleFrom(
-                  backgroundColor: palette.accent.withValues(alpha: 0.16),
-                  foregroundColor: palette.accent,
-                ),
-                icon: const Icon(Icons.text_fields_rounded, size: 18),
-                label: const Text('Aa'),
               ),
             ],
           ),

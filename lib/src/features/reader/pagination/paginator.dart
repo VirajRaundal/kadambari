@@ -75,7 +75,7 @@ class TextPainterPool {
     final changed = existing == null ||
         existing.viewportWidth != viewportWidth ||
         existing.settings.requiresRepagination(settings) ||
-        existing.settings.themeId != settings.themeId;
+        existing.settings.paletteSignature != settings.paletteSignature;
     if (changed) {
       evictChapter(chapter.chapterIndex);
       _recipes[chapter.chapterIndex] = _ChapterLayoutRecipe(

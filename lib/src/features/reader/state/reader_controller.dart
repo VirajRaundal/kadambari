@@ -675,29 +675,46 @@ class ReaderController
     _applyCurrentAnnotations(current, raw);
   }
 
+  ChapterWindowEntry? _windowEntryForChapter(ReaderState s, int chapterIndex) {
+    if (s.currentChapter.chapter.chapterIndex == chapterIndex) {
+      return s.currentChapter;
+    }
+    if (s.prevChapter?.chapter.chapterIndex == chapterIndex) {
+      return s.prevChapter;
+    }
+    if (s.nextChapter?.chapter.chapterIndex == chapterIndex) {
+      return s.nextChapter;
+    }
+    return null;
+  }
+
   Future<void> saveHighlightAnnotation({
     required ActiveTextSelection selection,
     required HighlightColorToken color,
     String? noteMarkdown,
+    int? chapterIndexOverride,
   }) async {
     final current = state.valueOrNull;
     if (current == null) return;
+    final targetChapter = chapterIndexOverride ?? current.currentChapterIndex;
+    final entry = _windowEntryForChapter(current, targetChapter) ??
+        current.currentChapter;
     final norm = selection.normalized;
     final payload = SelectionResolver.extractPayload(
       selection: norm,
-      chapter: current.currentChapter.chapter,
+      chapter: entry.chapter,
     );
     if (payload.quotedText.isEmpty) return;
 
     final nowMs = DateTime.now().millisecondsSinceEpoch;
     final annotationId = norm.existingAnnotationId ??
-        'hl_${current.currentChapterIndex}_${norm.start.blockId}_${norm.start.utf16Offset}_$nowMs';
+        'hl_${targetChapter}_${norm.start.blockId}_${norm.start.utf16Offset}_$nowMs';
 
     final newStored = StoredHighlight(
       annotationId: annotationId,
       bookId: current.manifest.bookId,
       kind: AnnotationKind.highlight,
-      chapterIndex: current.currentChapterIndex,
+      chapterIndex: targetChapter,
       startBlockId: norm.start.blockId,
       startUtf16: norm.start.utf16Offset,
       endBlockId: norm.end.blockId,
@@ -710,8 +727,8 @@ class ReaderController
       updatedAtHlc: '',
     );
 
-    _applyCurrentAnnotations(current, [
-      for (final existing in current.currentChapter.rawAnnotations)
+    _applyChapterAnnotations(current, targetChapter, [
+      for (final existing in entry.rawAnnotations)
         if (existing.annotationId != annotationId) existing,
       newStored,
     ]);
@@ -722,7 +739,7 @@ class ReaderController
           annotationId: annotationId,
           bookId: current.manifest.bookId,
           kind: AnnotationKind.highlight,
-          chapterIndex: current.currentChapterIndex,
+          chapterIndex: targetChapter,
           startBlockId: norm.start.blockId,
           startUtf16: norm.start.utf16Offset,
           endBlockId: norm.end.blockId,
@@ -737,12 +754,19 @@ class ReaderController
     } catch (_) {}
   }
 
-  Future<void> deleteHighlightAnnotation(String annotationId) async {
+  Future<void> deleteHighlightAnnotation(
+    String annotationId, {
+    int? chapterIndexOverride,
+  }) async {
     final current = state.valueOrNull;
     if (current == null) return;
-    _applyCurrentAnnotations(
+    final targetChapter = chapterIndexOverride ?? current.currentChapterIndex;
+    final entry = _windowEntryForChapter(current, targetChapter) ??
+        current.currentChapter;
+    _applyChapterAnnotations(
       current,
-      current.currentChapter.rawAnnotations
+      targetChapter,
+      entry.rawAnnotations
           .where((h) => h.annotationId != annotationId)
           .toList(growable: false),
     );
@@ -754,23 +778,42 @@ class ReaderController
   void _applyCurrentAnnotations(
     ReaderState current,
     List<StoredHighlight> updatedRaw,
+  ) =>
+      _applyChapterAnnotations(current, current.currentChapterIndex, updatedRaw);
+
+  void _applyChapterAnnotations(
+    ReaderState current,
+    int chapterIndex,
+    List<StoredHighlight> updatedRaw,
   ) {
-    final updatedCurrent = current.currentChapter.copyWith(
-      rawAnnotations: updatedRaw,
-      highlights: _expandHighlights(
-        current.currentChapter.chapter,
-        updatedRaw,
-        current.committedTypography.palette.isDark,
-      ),
-    );
+    final isDark = current.committedTypography.palette.isDark;
+    ChapterWindowEntry? prev = current.prevChapter;
+    ChapterWindowEntry cur = current.currentChapter;
+    ChapterWindowEntry? next = current.nextChapter;
+
+    if (cur.chapter.chapterIndex == chapterIndex) {
+      cur = cur.copyWith(
+        rawAnnotations: updatedRaw,
+        highlights: _expandHighlights(cur.chapter, updatedRaw, isDark),
+      );
+    } else if (prev != null && prev.chapter.chapterIndex == chapterIndex) {
+      prev = prev.copyWith(
+        rawAnnotations: updatedRaw,
+        highlights: _expandHighlights(prev.chapter, updatedRaw, isDark),
+      );
+    } else if (next != null && next.chapter.chapterIndex == chapterIndex) {
+      next = next.copyWith(
+        rawAnnotations: updatedRaw,
+        highlights: _expandHighlights(next.chapter, updatedRaw, isDark),
+      );
+    }
+
     state = AsyncData(
       current.copyWith(
-        currentChapter: updatedCurrent,
-        virtualPages: _flattenWindow(
-          current.prevChapter,
-          updatedCurrent,
-          current.nextChapter,
-        ),
+        prevChapter: prev,
+        currentChapter: cur,
+        nextChapter: next,
+        virtualPages: _flattenWindow(prev, cur, next),
       ),
     );
   }

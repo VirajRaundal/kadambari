@@ -21,14 +21,8 @@ class VellumTypographySheet extends StatefulWidget {
 }
 
 class _VellumTypographySheetState extends State<VellumTypographySheet> {
-  static const List<String> _fontFamilies = [
-    'Literata',
-    'Inter',
-    'JetBrainsMono',
-  ];
-
   late TypographySettings _draft;
-  bool _showDarkCustomizer = false;
+  bool _showCustomTheme = false;
 
   @override
   void initState() {
@@ -86,7 +80,7 @@ class _VellumTypographySheetState extends State<VellumTypographySheet> {
               ),
               const SizedBox(height: 16),
 
-              // 4 Theme Swatches: Paper, Sepia, Dark, OLED
+              // 5 Theme Swatches: Paper, Sepia, Dark, OLED, Custom
               Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
@@ -95,7 +89,7 @@ class _VellumTypographySheetState extends State<VellumTypographySheet> {
                       child: _ThemeSwatchButton(
                         palette: VellumThemePalette.fromId(
                           id,
-                          darkTheme: _draft.darkTheme,
+                          customTheme: _draft.customTheme,
                         ),
                         selected: _draft.themeId == id,
                         activeAccent: palette.accent,
@@ -106,85 +100,83 @@ class _VellumTypographySheetState extends State<VellumTypographySheet> {
                     ),
                 ],
               ),
-              if (_draft.themeId == VellumThemeId.dark) ...[
-                const SizedBox(height: 10),
-                Align(
-                  alignment: Alignment.centerRight,
-                  child: TextButton.icon(
-                    key: const ValueKey('reader_customize_dark_btn'),
-                    style: TextButton.styleFrom(
-                      foregroundColor: palette.accent,
-                      visualDensity: VisualDensity.compact,
-                    ),
-                    onPressed: () => setState(
-                      () => _showDarkCustomizer = !_showDarkCustomizer,
-                    ),
-                    icon: const Icon(Icons.tune_rounded, size: 16),
-                    label: Text(
-                      _showDarkCustomizer
-                          ? 'Hide Dark Theme Controls'
-                          : 'Customize Dark Theme',
-                      style: const TextStyle(
-                        fontSize: 12.5,
-                        fontWeight: FontWeight.w600,
-                      ),
+              const SizedBox(height: 8),
+              Align(
+                alignment: Alignment.centerRight,
+                child: TextButton.icon(
+                  key: const ValueKey('reader_customize_theme_btn'),
+                  style: TextButton.styleFrom(
+                    foregroundColor: palette.accent,
+                    visualDensity: VisualDensity.compact,
+                  ),
+                  onPressed: () => setState(
+                    () => _showCustomTheme = !_showCustomTheme,
+                  ),
+                  icon: const Icon(Icons.tune_rounded, size: 16),
+                  label: Text(
+                    _showCustomTheme
+                        ? 'Hide Custom Theme'
+                        : 'Customize Theme',
+                    style: const TextStyle(
+                      fontSize: 12.5,
+                      fontWeight: FontWeight.w600,
                     ),
                   ),
                 ),
-                if (_showDarkCustomizer) ...[
-                  const SizedBox(height: 6),
-                  DarkThemeCustomizerCard(
-                    config: _draft.darkTheme,
-                    onChanged: (cfg) => _applyImmediate(
-                      _draft.copyWith(
-                        darkTheme: cfg,
-                        themeId: VellumThemeId.dark,
-                      ),
+              ),
+              if (_showCustomTheme) ...[
+                const SizedBox(height: 6),
+                CustomThemeCustomizerCard(
+                  config: _draft.customTheme,
+                  sheetPalette: palette,
+                  onChanged: (cfg) => _applyImmediate(
+                    _draft.copyWith(
+                      customTheme: cfg,
+                      themeId: VellumThemeId.custom,
                     ),
                   ),
-                ],
+                ),
               ],
-              const SizedBox(height: 16),
+              const SizedBox(height: 12),
 
-              // Font family chips
-              Row(
-                children: [
-                  for (final family in _fontFamilies) ...[
-                    Expanded(
-                      child: ChoiceChip(
-                        key: ValueKey('font_chip_$family'),
-                        label: Center(
-                          child: Text(
-                            family == 'JetBrainsMono' ? 'Mono' : family,
-                            overflow: TextOverflow.ellipsis,
-                            style: TextStyle(
-                              fontFamily: family,
-                              fontSize: 13,
-                              fontWeight: FontWeight.w600,
-                              color: _draft.fontFamily == family
-                                  ? palette.accent
-                                  : palette.foreground,
-                            ),
-                          ),
-                        ),
-                        selected: _draft.fontFamily == family,
-                        showCheckmark: false,
-                        backgroundColor:
-                            palette.background.withValues(alpha: 0.55),
-                        selectedColor: palette.accent.withValues(alpha: 0.16),
-                        side: BorderSide(
-                          color: _draft.fontFamily == family
-                              ? palette.accent
-                              : palette.mutedForeground.withValues(alpha: 0.25),
-                        ),
-                        onSelected: (_) => _applyImmediate(
-                          _draft.copyWith(fontFamily: family),
+              // Horizontally scrollable 10-font list rendered in each font's own typeface
+              SizedBox(
+                height: 44,
+                child: ListView.separated(
+                  key: const ValueKey('typography_font_list'),
+                  scrollDirection: Axis.horizontal,
+                  itemCount: kVellumFonts.length,
+                  separatorBuilder: (_, __) => const SizedBox(width: 8),
+                  itemBuilder: (context, index) {
+                    final opt = kVellumFonts[index];
+                    final selected = _draft.fontFamily == opt.family;
+                    return ChoiceChip(
+                      key: ValueKey('font_chip_${opt.family}'),
+                      label: Text(
+                        opt.label,
+                        style: TextStyle(
+                          fontFamily: opt.family,
+                          fontSize: 13.5,
+                          fontWeight: FontWeight.w600,
+                          color: selected ? palette.accent : palette.foreground,
                         ),
                       ),
-                    ),
-                    if (family != _fontFamilies.last) const SizedBox(width: 8),
-                  ],
-                ],
+                      selected: selected,
+                      showCheckmark: false,
+                      backgroundColor:
+                          palette.background.withValues(alpha: 0.55),
+                      selectedColor: palette.accent.withValues(alpha: 0.16),
+                      side: BorderSide(
+                        color: selected
+                            ? palette.accent
+                            : palette.mutedForeground.withValues(alpha: 0.25),
+                      ),
+                      onSelected: (_) => _applyImmediate(
+                        _draft.copyWith(fontFamily: opt.family),
+                      ),
+                    );
+                  },
+                ),
               ),
               const SizedBox(height: 14),
 
@@ -258,59 +250,63 @@ class _VellumTypographySheetState extends State<VellumTypographySheet> {
               ),
               const SizedBox(height: 12),
 
-              // Alignment & Page Turn toggles
-              Row(
-                children: [
-                  Expanded(
-                    child: SegmentedButton<TextAlign>(
-                      key: const ValueKey('toggle_text_align'),
-                      showSelectedIcon: false,
-                      segments: const [
-                        ButtonSegment(
-                          value: TextAlign.left,
-                          label: Text('Left'),
-                        ),
-                        ButtonSegment(
-                          value: TextAlign.justify,
-                          label: Text('Justify'),
-                        ),
-                      ],
-                      selected: {
-                        _draft.textAlign == TextAlign.left
-                            ? TextAlign.left
-                            : TextAlign.justify,
-                      },
-                      onSelectionChanged: (sel) => _applyImmediate(
-                        _draft.copyWith(textAlign: sel.first),
-                      ),
-                    ),
+              // Alignment & Reading Motion toggles (Slide / Curl / Instant / Scroll)
+              SegmentedButton<TextAlign>(
+                key: const ValueKey('toggle_text_align'),
+                showSelectedIcon: false,
+                style: ButtonStyle(
+                  visualDensity: VisualDensity.compact,
+                  foregroundColor: WidgetStatePropertyAll(palette.foreground),
+                ),
+                segments: const [
+                  ButtonSegment(
+                    value: TextAlign.left,
+                    label: Text('Left Align'),
                   ),
-                  const SizedBox(width: 10),
-                  Expanded(
-                    child: SegmentedButton<PageTurnMode>(
-                      key: const ValueKey('toggle_turn_mode'),
-                      showSelectedIcon: false,
-                      segments: const [
-                        ButtonSegment(
-                          value: PageTurnMode.slide,
-                          label: Text('Slide'),
-                        ),
-                        ButtonSegment(
-                          value: PageTurnMode.instant,
-                          label: Text('Instant'),
-                        ),
-                      ],
-                      selected: {
-                        _draft.turnMode == PageTurnMode.instant
-                            ? PageTurnMode.instant
-                            : PageTurnMode.slide,
-                      },
-                      onSelectionChanged: (sel) => _applyImmediate(
-                        _draft.copyWith(turnMode: sel.first),
-                      ),
-                    ),
+                  ButtonSegment(
+                    value: TextAlign.justify,
+                    label: Text('Justify'),
                   ),
                 ],
+                selected: {
+                  _draft.textAlign == TextAlign.left
+                      ? TextAlign.left
+                      : TextAlign.justify,
+                },
+                onSelectionChanged: (sel) => _applyImmediate(
+                  _draft.copyWith(textAlign: sel.first),
+                ),
+              ),
+              const SizedBox(height: 10),
+              SegmentedButton<PageTurnMode>(
+                key: const ValueKey('toggle_turn_mode'),
+                showSelectedIcon: false,
+                style: ButtonStyle(
+                  visualDensity: VisualDensity.compact,
+                  foregroundColor: WidgetStatePropertyAll(palette.foreground),
+                ),
+                segments: const [
+                  ButtonSegment(
+                    value: PageTurnMode.slide,
+                    label: Text('Slide'),
+                  ),
+                  ButtonSegment(
+                    value: PageTurnMode.curl,
+                    label: Text('Turn'),
+                  ),
+                  ButtonSegment(
+                    value: PageTurnMode.instant,
+                    label: Text('Instant'),
+                  ),
+                  ButtonSegment(
+                    value: PageTurnMode.scroll,
+                    label: Text('Scroll'),
+                  ),
+                ],
+                selected: {_draft.turnMode},
+                onSelectionChanged: (sel) => _applyImmediate(
+                  _draft.copyWith(turnMode: sel.first),
+                ),
               ),
             ],
           ),

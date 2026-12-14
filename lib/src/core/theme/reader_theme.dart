@@ -6,16 +6,61 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 
-enum VellumThemeId { paper, sepia, dark, oled }
+enum VellumThemeId { paper, sepia, dark, oled, custom }
 
-enum PageTurnMode { slide, instant, scroll }
+enum PageTurnMode { slide, curl, instant, scroll }
 
-enum DarkThemePreset {
-  defaultDark(
-    'Default Dark',
-    Color(0xFF070708),
+@immutable
+class VellumFontOption {
+  final String family;
+  final String label;
+
+  const VellumFontOption({required this.family, required this.label});
+}
+
+const List<VellumFontOption> kVellumFonts = [
+  VellumFontOption(family: 'Literata', label: 'Literata'),
+  VellumFontOption(family: 'Bitter', label: 'Bitter'),
+  VellumFontOption(family: 'NotoSerif', label: 'Noto Serif'),
+  VellumFontOption(family: 'Lora', label: 'Lora'),
+  VellumFontOption(family: 'CrimsonPro', label: 'Crimson Pro'),
+  VellumFontOption(family: 'EBGaramond', label: 'EB Garamond'),
+  VellumFontOption(family: 'Inter', label: 'Inter'),
+  VellumFontOption(family: 'AtkinsonHyperlegible', label: 'Atkinson'),
+  VellumFontOption(family: 'OpenDyslexic', label: 'OpenDyslexic'),
+  VellumFontOption(family: 'JetBrainsMono', label: 'Mono'),
+];
+
+enum VellumThemePreset {
+  crispPaper(
+    'Paper White',
+    Color(0xFFFAF9F6),
+    Color(0xFF1C1B18),
+    Color(0xFFB45309),
+  ),
+  pureWhite(
+    'Pure White',
     Color(0xFFFFFFFF),
-    Color(0xFF2F71E3),
+    Color(0xFF111318),
+    Color(0xFF2563EB),
+  ),
+  softCream(
+    'Warm Cream',
+    Color(0xFFFBF5E8),
+    Color(0xFF2E261C),
+    Color(0xFFB45309),
+  ),
+  classicSepia(
+    'Classic Sepia',
+    Color(0xFFF4ECD8),
+    Color(0xFF33291E),
+    Color(0xFF9A3412),
+  ),
+  mintPaper(
+    'Soft Mint',
+    Color(0xFFEEF4EF),
+    Color(0xFF1D2B22),
+    Color(0xFF0F766E),
   ),
   warmSlate(
     'Warm Slate',
@@ -23,11 +68,11 @@ enum DarkThemePreset {
     Color(0xFFDADCE0),
     Color(0xFFF59E0B),
   ),
-  pureOled(
-    'Pure OLED',
-    Color(0xFF000000),
-    Color(0xFFCFCFCF),
-    Color(0xFFF59E0B),
+  defaultDark(
+    'Default Dark',
+    Color(0xFF070708),
+    Color(0xFFFFFFFF),
+    Color(0xFF2F71E3),
   ),
   nordicNight(
     'Nordic Night',
@@ -41,6 +86,18 @@ enum DarkThemePreset {
     Color(0xFFE0DEF4),
     Color(0xFFEB6F92),
   ),
+  pureOled(
+    'Pure OLED',
+    Color(0xFF000000),
+    Color(0xFFCFCFCF),
+    Color(0xFFF59E0B),
+  ),
+  cobaltOled(
+    'Cobalt OLED',
+    Color(0xFF000000),
+    Color(0xFFF3F4F6),
+    Color(0xFF3B82F6),
+  ),
   custom(
     'Custom',
     Color(0xFF070708),
@@ -53,7 +110,7 @@ enum DarkThemePreset {
   final Color foreground;
   final Color accent;
 
-  const DarkThemePreset(
+  const VellumThemePreset(
     this.label,
     this.background,
     this.foreground,
@@ -62,23 +119,23 @@ enum DarkThemePreset {
 }
 
 @immutable
-class DarkThemeConfig {
-  final DarkThemePreset preset;
+class CustomThemeConfig {
+  final VellumThemePreset preset;
   final Color background;
   final Color foreground;
   final Color accent;
 
-  const DarkThemeConfig({
-    this.preset = DarkThemePreset.defaultDark,
+  const CustomThemeConfig({
+    this.preset = VellumThemePreset.defaultDark,
     this.background = const Color(0xFF070708),
     this.foreground = const Color(0xFFFFFFFF),
     this.accent = const Color(0xFF2F71E3),
   });
 
-  static const defaultDark = DarkThemeConfig();
+  static const defaultConfig = CustomThemeConfig();
 
-  factory DarkThemeConfig.fromPreset(DarkThemePreset preset) {
-    return DarkThemeConfig(
+  factory CustomThemeConfig.fromPreset(VellumThemePreset preset) {
+    return CustomThemeConfig(
       preset: preset,
       background: preset.background,
       foreground: preset.foreground,
@@ -86,7 +143,7 @@ class DarkThemeConfig {
     );
   }
 
-  DarkThemeConfig withCustomColors({
+  CustomThemeConfig withCustomColors({
     Color? background,
     Color? foreground,
     Color? accent,
@@ -94,12 +151,12 @@ class DarkThemeConfig {
     final bg = background ?? this.background;
     final fg = foreground ?? this.foreground;
     final ac = accent ?? this.accent;
-    for (final pItem in DarkThemePreset.values) {
-      if (pItem == DarkThemePreset.custom) continue;
+    for (final pItem in VellumThemePreset.values) {
+      if (pItem == VellumThemePreset.custom) continue;
       if (pItem.background.toARGB32() == bg.toARGB32() &&
           pItem.foreground.toARGB32() == fg.toARGB32() &&
           pItem.accent.toARGB32() == ac.toARGB32()) {
-        return DarkThemeConfig(
+        return CustomThemeConfig(
           preset: pItem,
           background: bg,
           foreground: fg,
@@ -107,8 +164,8 @@ class DarkThemeConfig {
         );
       }
     }
-    return DarkThemeConfig(
-      preset: DarkThemePreset.custom,
+    return CustomThemeConfig(
+      preset: VellumThemePreset.custom,
       background: bg,
       foreground: fg,
       accent: ac,
@@ -138,11 +195,11 @@ class DarkThemeConfig {
         'accent': accent.toARGB32(),
       };
 
-  factory DarkThemeConfig.fromJson(Map<String, dynamic> json) {
+  factory CustomThemeConfig.fromJson(Map<String, dynamic> json) {
     final presetName = json['preset'] as String?;
-    final preset = DarkThemePreset.values.firstWhere(
+    final preset = VellumThemePreset.values.firstWhere(
       (e) => e.name == presetName,
-      orElse: () => DarkThemePreset.defaultDark,
+      orElse: () => VellumThemePreset.defaultDark,
     );
     final bg = json['background'] is int
         ? Color(json['background'] as int)
@@ -152,7 +209,7 @@ class DarkThemeConfig {
         : preset.foreground;
     final ac =
         json['accent'] is int ? Color(json['accent'] as int) : preset.accent;
-    return DarkThemeConfig(
+    return CustomThemeConfig(
       preset: preset,
       background: bg,
       foreground: fg,
@@ -163,7 +220,7 @@ class DarkThemeConfig {
   @override
   bool operator ==(Object other) =>
       identical(this, other) ||
-      other is DarkThemeConfig &&
+      other is CustomThemeConfig &&
           preset == other.preset &&
           background.toARGB32() == other.background.toARGB32() &&
           foreground.toARGB32() == other.foreground.toARGB32() &&
@@ -231,12 +288,12 @@ class VellumThemePalette {
   static const dark = VellumThemePalette(
     id: VellumThemeId.dark,
     label: 'Dark',
-    background: Color(0xFF070708),
-    foreground: Color(0xFFFFFFFF),
-    mutedForeground: Color(0xFF9CA3AF),
-    hudSurface: Color(0xF2141519),
-    accent: Color(0xFF2F71E3),
-    footnotePill: Color(0xFF1F222A),
+    background: Color(0xFF1A1B1E),
+    foreground: Color(0xFFDADCE0),
+    mutedForeground: Color(0xFF8E929B),
+    hudSurface: Color(0xF225272C),
+    accent: Color(0xFFF59E0B),
+    footnotePill: Color(0xFF2E3138),
     brightness: Brightness.dark,
   );
 
@@ -252,21 +309,23 @@ class VellumThemePalette {
     brightness: Brightness.dark,
   );
 
-  static VellumThemePalette darkFromConfig(DarkThemeConfig config) {
+  static VellumThemePalette fromCustomConfig(CustomThemeConfig config) {
     final bg = config.background;
     final fg = config.foreground;
     final isDark = bg.computeLuminance() < 0.35;
     final surfaceTarget =
-        isDark ? const Color(0xFF20232B) : const Color(0xFFE5E7EB);
+        isDark ? const Color(0xFF20232B) : const Color(0xFFEAE8E1);
     final hudSurface = Color.lerp(
       bg,
       surfaceTarget,
-      bg.computeLuminance() < 0.02 ? 0.38 : 0.28,
+      isDark
+          ? (bg.computeLuminance() < 0.02 ? 0.38 : 0.28)
+          : (bg.computeLuminance() > 0.92 ? 0.35 : 0.22),
     )!
         .withValues(alpha: 0.95);
     return VellumThemePalette(
-      id: VellumThemeId.dark,
-      label: 'Dark',
+      id: VellumThemeId.custom,
+      label: 'Custom',
       background: bg,
       foreground: fg,
       mutedForeground: Color.lerp(fg, bg, 0.38)!,
@@ -279,20 +338,21 @@ class VellumThemePalette {
 
   static VellumThemePalette fromId(
     VellumThemeId id, {
-    DarkThemeConfig darkTheme = DarkThemeConfig.defaultDark,
+    CustomThemeConfig customTheme = CustomThemeConfig.defaultConfig,
   }) =>
       switch (id) {
         VellumThemeId.paper => paper,
         VellumThemeId.sepia => sepia,
-        VellumThemeId.dark => darkFromConfig(darkTheme),
+        VellumThemeId.dark => dark,
         VellumThemeId.oled => oled,
+        VellumThemeId.custom => fromCustomConfig(customTheme),
       };
 }
 
 @immutable
 class TypographySettings {
   final VellumThemeId themeId;
-  final DarkThemeConfig darkTheme;
+  final CustomThemeConfig customTheme;
   final String fontFamily;
   final double fontSize;
   final double lineHeight;
@@ -304,7 +364,7 @@ class TypographySettings {
 
   const TypographySettings({
     this.themeId = VellumThemeId.sepia,
-    this.darkTheme = DarkThemeConfig.defaultDark,
+    this.customTheme = CustomThemeConfig.defaultConfig,
     this.fontFamily = 'Literata',
     this.fontSize = 18.0,
     this.lineHeight = 1.50,
@@ -316,11 +376,18 @@ class TypographySettings {
   });
 
   VellumThemePalette get palette =>
-      VellumThemePalette.fromId(themeId, darkTheme: darkTheme);
+      VellumThemePalette.fromId(themeId, customTheme: customTheme);
+
+  int get paletteSignature => Object.hash(
+        themeId,
+        palette.background.toARGB32(),
+        palette.foreground.toARGB32(),
+        palette.accent.toARGB32(),
+      );
 
   TypographySettings copyWith({
     VellumThemeId? themeId,
-    DarkThemeConfig? darkTheme,
+    CustomThemeConfig? customTheme,
     String? fontFamily,
     double? fontSize,
     double? lineHeight,
@@ -332,7 +399,7 @@ class TypographySettings {
   }) {
     return TypographySettings(
       themeId: themeId ?? this.themeId,
-      darkTheme: darkTheme ?? this.darkTheme,
+      customTheme: customTheme ?? this.customTheme,
       fontFamily: fontFamily ?? this.fontFamily,
       fontSize: fontSize ?? this.fontSize,
       lineHeight: lineHeight ?? this.lineHeight,
@@ -346,7 +413,7 @@ class TypographySettings {
 
   Map<String, dynamic> toJson() => {
         'theme_id': themeId.name,
-        'dark_theme': darkTheme.toJson(),
+        'custom_theme': customTheme.toJson(),
         'font_family': fontFamily,
         'font_size': fontSize,
         'line_height': lineHeight,
@@ -372,11 +439,12 @@ class TypographySettings {
       (e) => e.name == turnName,
       orElse: () => PageTurnMode.slide,
     );
+    final rawCustom = json['custom_theme'] ?? json['dark_theme'];
     return TypographySettings(
       themeId: themeId,
-      darkTheme: json['dark_theme'] is Map<String, dynamic>
-          ? DarkThemeConfig.fromJson(json['dark_theme'] as Map<String, dynamic>)
-          : DarkThemeConfig.defaultDark,
+      customTheme: rawCustom is Map<String, dynamic>
+          ? CustomThemeConfig.fromJson(rawCustom)
+          : CustomThemeConfig.defaultConfig,
       fontFamily: json['font_family'] as String? ?? 'Literata',
       fontSize: (json['font_size'] as num? ?? 18.0).toDouble().clamp(12.0, 34.0),
       lineHeight:
@@ -405,7 +473,7 @@ class TypographySettings {
       identical(this, other) ||
       other is TypographySettings &&
           themeId == other.themeId &&
-          darkTheme == other.darkTheme &&
+          customTheme == other.customTheme &&
           fontFamily == other.fontFamily &&
           fontSize == other.fontSize &&
           lineHeight == other.lineHeight &&
@@ -418,7 +486,7 @@ class TypographySettings {
   @override
   int get hashCode => Object.hash(
         themeId,
-        darkTheme,
+        customTheme,
         fontFamily,
         fontSize,
         lineHeight,
@@ -445,10 +513,10 @@ class TypographyNotifier extends Notifier<TypographySettings> {
 
   void setTheme(VellumThemeId id) => update(state.copyWith(themeId: id));
 
-  void setDarkTheme(DarkThemeConfig config) => update(
+  void setCustomTheme(CustomThemeConfig config) => update(
         state.copyWith(
-          darkTheme: config,
-          themeId: VellumThemeId.dark,
+          customTheme: config,
+          themeId: VellumThemeId.custom,
         ),
       );
 

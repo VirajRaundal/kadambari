@@ -149,9 +149,34 @@ class LibraryState {
     return books.first;
   }
 
+  List<BookCatalogItem> _sortBookList(List<BookCatalogItem> items) {
+    final copy = List<BookCatalogItem>.from(items);
+    switch (sortMode) {
+      case LibrarySortMode.recent:
+        copy.sort((a, b) {
+          final aMs = (a.lastOpenedAtMs ?? a.importedAtMs).toInt();
+          final bMs = (b.lastOpenedAtMs ?? b.importedAtMs).toInt();
+          return bMs.compareTo(aMs);
+        });
+      case LibrarySortMode.title:
+        copy.sort(
+          (a, b) => a.title.toLowerCase().compareTo(b.title.toLowerCase()),
+        );
+      case LibrarySortMode.progress:
+        copy.sort((a, b) {
+          final cmp = b.progressRatio.compareTo(a.progressRatio);
+          if (cmp != 0) return cmp;
+          final aMs = (a.lastOpenedAtMs ?? a.importedAtMs).toInt();
+          final bMs = (b.lastOpenedAtMs ?? b.importedAtMs).toInt();
+          return bMs.compareTo(aMs);
+        });
+    }
+    return copy;
+  }
+
   List<BookCatalogItem> get filteredBooks {
     final base = selectedTag == null
-        ? List<BookCatalogItem>.from(books)
+        ? books
         : books
             .where(
               (b) => b.tags.any(
@@ -159,22 +184,7 @@ class LibraryState {
               ),
             )
             .toList();
-
-    switch (sortMode) {
-      case LibrarySortMode.recent:
-        base.sort((a, b) {
-          final aMs = (a.lastOpenedAtMs ?? a.importedAtMs).toInt();
-          final bMs = (b.lastOpenedAtMs ?? b.importedAtMs).toInt();
-          return bMs.compareTo(aMs);
-        });
-      case LibrarySortMode.title:
-        base.sort(
-          (a, b) => a.title.toLowerCase().compareTo(b.title.toLowerCase()),
-        );
-      case LibrarySortMode.progress:
-        base.sort((a, b) => b.progressRatio.compareTo(a.progressRatio));
-    }
-    return base;
+    return _sortBookList(base);
   }
 
   /// Books actively being read (progress strictly between 0% and 99%).
@@ -183,12 +193,7 @@ class LibraryState {
     final active = books
         .where((b) => b.progressRatio > 0.0 && b.progressRatio < 0.99)
         .toList();
-    active.sort((a, b) {
-      final aMs = (a.lastOpenedAtMs ?? a.importedAtMs).toInt();
-      final bMs = (b.lastOpenedAtMs ?? b.importedAtMs).toInt();
-      return bMs.compareTo(aMs);
-    });
-    return active;
+    return _sortBookList(active);
   }
 
   /// Books shown in the main bookshelf grid (excluding Reading Now when in All Books).

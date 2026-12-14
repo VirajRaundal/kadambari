@@ -206,23 +206,36 @@ class _BookshelfLibraryScreenState
               ),
             ),
             PopupMenuButton<LibrarySortMode>(
+              key: const ValueKey('library_sort_btn'),
               icon: const Icon(Icons.sort_rounded),
+              tooltip: 'Sort Library',
               initialValue: state.sortMode,
               onSelected:
                   ref.read(libraryControllerProvider.notifier).setSortMode,
-              itemBuilder: (_) => const [
-                PopupMenuItem(
-                  value: LibrarySortMode.recent,
-                  child: Text('Recent'),
-                ),
-                PopupMenuItem(
-                  value: LibrarySortMode.title,
-                  child: Text('Title'),
-                ),
-                PopupMenuItem(
-                  value: LibrarySortMode.progress,
-                  child: Text('Progress'),
-                ),
+              itemBuilder: (_) => [
+                for (final entry in const [
+                  (LibrarySortMode.recent, 'Recent'),
+                  (LibrarySortMode.title, 'Title'),
+                  (LibrarySortMode.progress, 'Progress'),
+                ])
+                  PopupMenuItem(
+                    value: entry.$1,
+                    child: Row(
+                      children: [
+                        SizedBox(
+                          width: 22,
+                          child: state.sortMode == entry.$1
+                              ? Icon(
+                                  Icons.check_rounded,
+                                  size: 18,
+                                  color: palette.accent,
+                                )
+                              : null,
+                        ),
+                        Text(entry.$2),
+                      ],
+                    ),
+                  ),
               ],
             ),
           ],
