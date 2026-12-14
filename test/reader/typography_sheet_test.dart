@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:vellum/src/core/theme/reader_theme.dart';
+import 'package:vellum/src/features/reader/physics/vellum_page_physics.dart';
+import 'package:vellum/src/features/reader/widgets/curl_page_deck.dart';
 import 'package:vellum/src/features/reader/widgets/reader_gesture_layer.dart';
 import 'package:vellum/src/features/reader/widgets/typography_sheet.dart';
 
@@ -192,5 +194,51 @@ void main() {
     await tester.longPressAt(const Offset(220, 280));
     await tester.pump();
     expect(longPressPos, const Offset(220, 280));
+  });
+
+  testWidgets('CurlPageDeck layers stationary next page under curled active page', (
+    WidgetTester tester,
+  ) async {
+    final controller = PageController();
+    addTearDown(controller.dispose);
+    var settledPage = 0;
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: SizedBox(
+            width: 400,
+            height: 700,
+            child: CurlPageDeck(
+              controller: controller,
+              itemCount: 3,
+              physics: const VellumPagePhysics(),
+              palette: VellumThemePalette.fromId(VellumThemeId.paper),
+              onPageChanged: (index) => settledPage = index,
+              pageBuilder: (_, index) => ColoredBox(
+                color: VellumThemePalette.fromId(VellumThemeId.paper).background,
+                child: Center(child: Text('Page ${index + 1}')),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+
+    expect(find.text('Page 1'), findsOneWidget);
+    expect(find.text('Page 2'), findsNothing);
+
+    // Mid-curl drag renders under-page + curled top-page + mirror bleed-through.
+    final drag = await tester.startGesture(const Offset(360, 420));
+    await drag.moveBy(const Offset(-160, 0));
+    await tester.pump();
+    expect(find.text('Page 2'), findsOneWidget);
+    expect(find.text('Page 1'), findsWidgets);
+
+    await drag.moveBy(const Offset(-140, 0));
+    await drag.up();
+    await tester.pumpAndSettle();
+    expect(settledPage, 1);
+    expect(find.text('Page 2'), findsOneWidget);
   });
 }

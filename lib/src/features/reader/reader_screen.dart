@@ -14,6 +14,7 @@ import 'package:vellum/src/features/reader/selection/selection_resolver.dart';
 import 'package:vellum/src/features/reader/selection/selection_toolbar.dart';
 import 'package:vellum/src/features/reader/selection/text_selection_overlay.dart';
 import 'package:vellum/src/features/reader/state/reader_controller.dart';
+import 'package:vellum/src/features/reader/widgets/curl_page_deck.dart';
 import 'package:vellum/src/features/reader/widgets/offline_dictionary_sheet.dart';
 import 'package:vellum/src/features/reader/widgets/on_demand_figure_card.dart';
 import 'package:vellum/src/features/reader/widgets/page_scrubber_sheet.dart';
@@ -247,8 +248,8 @@ class _VellumReaderScreenState extends ConsumerState<VellumReaderScreen> {
     } else if (mode == PageTurnMode.curl) {
       controller.animateToPage(
         target,
-        duration: const Duration(milliseconds: 360),
-        curve: Curves.easeInOutCubic,
+        duration: const Duration(milliseconds: 420),
+        curve: Curves.easeOutCubic,
       );
     } else {
       controller.animateToPage(
@@ -675,30 +676,6 @@ class _VellumReaderScreenState extends ConsumerState<VellumReaderScreen> {
     }
   }
 
-  Future<void> _openPageOverview(ReaderState state) async {
-    final controller = ref.read(readerControllerProvider(_openArgs).notifier);
-    await showEditorialPageOverview(
-      context: context,
-      state: state,
-      painterPool: controller.painterPool,
-      palette: state.committedTypography.palette,
-      initialVirtualIndex: state.currentVirtualIndex,
-      onJumpToVirtualPage: (idx) {
-        unawaited(_jumpToVirtualPageFromScrubber(idx, state));
-        if (mounted) setState(() => _hudVisible = false);
-      },
-      onJumpToChapter: (chapterIdx) async {
-        final idx = await controller.jumpToAnchor(
-          ReadingAnchor(chapterIndex: chapterIdx, blockId: 0, utf16Offset: 0),
-        );
-        if (mounted) {
-          setState(() => _hudVisible = false);
-          _syncPageController(idx);
-        }
-      },
-    );
-  }
-
   Future<void> _openTypographySheet(ReaderState state) async {
     final notifier = ref.read(readerControllerProvider(_openArgs).notifier);
     await showModalBottomSheet<void>(
@@ -838,51 +815,78 @@ class _VellumReaderScreenState extends ConsumerState<VellumReaderScreen> {
                             palette: palette,
                             viewportSize: size,
                           )
-                        : PageView.builder(
-                            controller: pageController,
-                            physics: _activeSelection != null
-                                ? const NeverScrollableScrollPhysics()
-                                : (turnMode == PageTurnMode.instant
-                                    ? const ClampingScrollPhysics()
-                                    : const VellumPagePhysics()),
-                            itemCount: state.virtualPages.length,
-                            onPageChanged: (index) async {
-                              if (_isSyncingPageController) return;
-                              if (_hudVisible && mounted) {
-                                setState(() => _hudVisible = false);
-                              }
-                              final rebased =
-                                  await controller.onVirtualPageSettled(index);
-                              if (rebased != null && mounted) {
-                                WidgetsBinding.instance.addPostFrameCallback((_) {
-                                  if (mounted) _syncPageController(rebased);
-                                });
-                              }
-                            },
-                            itemBuilder: (context, index) {
-                              final pageRef = state.virtualPages[index];
-                              controller.painterPool.warmPage(pageRef.slice);
-                              final pageWidget = RepaintBoundary(
-                                child: _VellumRenderedPage(
-                                  pageRef: pageRef,
-                                  bookId: state.manifest.bookId,
-                                  bookDir: state.bookDir,
-                                  painterPool: controller.painterPool,
-                                  palette: palette,
-                                  viewportWidth: size.width,
-                                ),
-                              );
-                              if (turnMode == PageTurnMode.curl) {
-                                return _CurlPageFrame(
-                                  controller: pageController!,
-                                  index: index,
-                                  backgroundColor: palette.background,
-                                  child: pageWidget,
-                                );
-                              }
-                              return pageWidget;
-                            },
-                          ),
+                        : turnMode == PageTurnMode.curl
+                            ? CurlPageDeck(
+                                controller: pageController!,
+                                itemCount: state.virtualPages.length,
+                                physics: _activeSelection != null
+                                    ? const NeverScrollableScrollPhysics()
+                                    : const VellumPagePhysics(),
+                                palette: palette,
+                                onPageChanged: (index) async {
+                                  if (_isSyncingPageController) return;
+                                  if (_hudVisible && mounted) {
+                                    setState(() => _hudVisible = false);
+                                  }
+                                  final rebased = await controller
+                                      .onVirtualPageSettled(index);
+                                  if (rebased != null && mounted) {
+                                    WidgetsBinding.instance
+                                        .addPostFrameCallback((_) {
+                                      if (mounted) _syncPageController(rebased);
+                                    });
+                                  }
+                                },
+                                pageBuilder: (context, index) {
+                                  final pageRef = state.virtualPages[index];
+                                  controller.painterPool.warmPage(pageRef.slice);
+                                  return _VellumRenderedPage(
+                                    pageRef: pageRef,
+                                    bookId: state.manifest.bookId,
+                                    bookDir: state.bookDir,
+                                    painterPool: controller.painterPool,
+                                    palette: palette,
+                                    viewportWidth: size.width,
+                                  );
+                                },
+                              )
+                            : PageView.builder(
+                                controller: pageController,
+                                physics: _activeSelection != null
+                                    ? const NeverScrollableScrollPhysics()
+                                    : (turnMode == PageTurnMode.instant
+                                        ? const ClampingScrollPhysics()
+                                        : const VellumPagePhysics()),
+                                itemCount: state.virtualPages.length,
+                                onPageChanged: (index) async {
+                                  if (_isSyncingPageController) return;
+                                  if (_hudVisible && mounted) {
+                                    setState(() => _hudVisible = false);
+                                  }
+                                  final rebased = await controller
+                                      .onVirtualPageSettled(index);
+                                  if (rebased != null && mounted) {
+                                    WidgetsBinding.instance
+                                        .addPostFrameCallback((_) {
+                                      if (mounted) _syncPageController(rebased);
+                                    });
+                                  }
+                                },
+                                itemBuilder: (context, index) {
+                                  final pageRef = state.virtualPages[index];
+                                  controller.painterPool.warmPage(pageRef.slice);
+                                  return RepaintBoundary(
+                                    child: _VellumRenderedPage(
+                                      pageRef: pageRef,
+                                      bookId: state.manifest.bookId,
+                                      bookDir: state.bookDir,
+                                      painterPool: controller.painterPool,
+                                      palette: palette,
+                                      viewportWidth: size.width,
+                                    ),
+                                  );
+                                },
+                              ),
                   ),
 
                   // Minimalist reading footer + always-accessible controls toggle button
@@ -1094,7 +1098,6 @@ class _VellumReaderScreenState extends ConsumerState<VellumReaderScreen> {
                     onBack: () => Navigator.of(context).maybePop(),
                     onOpenToc: () => _openTocSheet(state),
                     onOpenSearch: () => _openInBookSearch(state),
-                    onOpenOverview: () => _openPageOverview(state),
                     onOpenReflow: () => _openReflowStudio(state),
                     onOpenXRay: () => _openXRayPeek(state),
                     onOpenTypography: () => _openTypographySheet(state),
@@ -1299,87 +1302,6 @@ class _ScrollSliceFrame {
   });
 }
 
-class _CurlPageFrame extends StatelessWidget {
-  final PageController controller;
-  final int index;
-  final Color backgroundColor;
-  final Widget child;
-
-  const _CurlPageFrame({
-    required this.controller,
-    required this.index,
-    required this.backgroundColor,
-    required this.child,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    return AnimatedBuilder(
-      animation: controller,
-      builder: (context, builtChild) {
-        final page = controller.hasClients && controller.position.haveDimensions
-            ? (controller.page ?? controller.initialPage.toDouble())
-            : controller.initialPage.toDouble();
-        final delta = page - index;
-
-        if (delta <= -1.0 || delta >= 1.0) {
-          return const SizedBox.shrink();
-        }
-        if (delta > 0) {
-          final depth = delta.clamp(0.0, 1.0);
-          return Transform.scale(
-            scale: 0.96 + 0.04 * (1.0 - depth),
-            child: Stack(
-              fit: StackFit.expand,
-              children: [
-                builtChild!,
-                IgnorePointer(
-                  child: Container(
-                    color: Colors.black.withValues(alpha: depth * 0.24),
-                  ),
-                ),
-              ],
-            ),
-          );
-        }
-
-        // Turning page lifts & folds away around the left spine edge.
-        final fold = (-delta).clamp(0.0, 1.0);
-        final angle = -fold * (math.pi * 0.46);
-        return Transform(
-          alignment: Alignment.centerLeft,
-          transform: Matrix4.identity()
-            ..setEntry(3, 2, 0.0014)
-            ..rotateY(angle),
-          child: Stack(
-            fit: StackFit.expand,
-            children: [
-              builtChild!,
-              IgnorePointer(
-                child: DecoratedBox(
-                  decoration: BoxDecoration(
-                    gradient: LinearGradient(
-                      begin: Alignment.centerLeft,
-                      end: Alignment.centerRight,
-                      colors: [
-                        Colors.black.withValues(alpha: fold * 0.14),
-                        Colors.transparent,
-                        Colors.black.withValues(alpha: fold * 0.36),
-                      ],
-                      stops: const [0.0, 0.72, 1.0],
-                    ),
-                  ),
-                ),
-              ),
-            ],
-          ),
-        );
-      },
-      child: child,
-    );
-  }
-}
-
 class _VellumRenderedPage extends StatelessWidget {
   final VirtualPageRef pageRef;
   final String bookId;
@@ -1521,7 +1443,6 @@ class _FloatingGlassHud extends StatelessWidget {
   final VoidCallback onBack;
   final VoidCallback? onOpenToc;
   final VoidCallback? onOpenSearch;
-  final VoidCallback onOpenOverview;
   final VoidCallback onOpenReflow;
   final VoidCallback onOpenXRay;
   final VoidCallback onOpenTypography;
@@ -1538,7 +1459,6 @@ class _FloatingGlassHud extends StatelessWidget {
     required this.onBack,
     required this.onOpenToc,
     required this.onOpenSearch,
-    required this.onOpenOverview,
     required this.onOpenReflow,
     required this.onOpenXRay,
     required this.onOpenTypography,
@@ -1615,18 +1535,6 @@ class _FloatingGlassHud extends StatelessWidget {
                 icon: Icon(Icons.toc_rounded, color: palette.foreground, size: 22),
                 tooltip: 'Table of Contents',
                 onPressed: onOpenToc,
-              ),
-              IconButton(
-                key: const ValueKey('hud_overview_btn'),
-                constraints: const BoxConstraints(minWidth: 38, minHeight: 40),
-                padding: EdgeInsets.zero,
-                icon: Icon(
-                  Icons.auto_stories_outlined,
-                  color: palette.foreground,
-                  size: 21,
-                ),
-                tooltip: 'Page Overview',
-                onPressed: onOpenOverview,
               ),
               IconButton(
                 constraints: const BoxConstraints(minWidth: 38, minHeight: 40),
