@@ -62,8 +62,8 @@ enum HighlightColorToken {
     required this.darkWash,
   });
 
-  Color swatch(bool isDark) => isDark ? darkSwatch : lightSwatch;
-  Color wash(bool isDark) => isDark ? darkWash : lightWash;
+  Color swatch({required bool isDark}) => isDark ? darkSwatch : lightSwatch;
+  Color wash({required bool isDark}) => isDark ? darkWash : lightWash;
 
   static HighlightColorToken fromToken(String raw) {
     return switch (raw.toLowerCase()) {
@@ -388,7 +388,7 @@ class SelectionResolver {
       if (block.id < norm.start.blockId || block.id > norm.end.blockId) {
         continue;
       }
-      final text = _extractTextForBlock(block);
+      final text = block.plainText;
       if (text.isNotEmpty) {
         final s = (block.id == norm.start.blockId ? norm.start.utf16Offset : 0)
             .clamp(0, text.length);
@@ -445,19 +445,6 @@ class SelectionResolver {
     return cleaned.isEmpty ? null : cleaned;
   }
 
-  static String _extractBlockText(ChapterDoc chapter, int blockId) {
-    for (final b in chapter.blocks) {
-      if (b.id == blockId) return _extractTextForBlock(b);
-    }
-    return '';
-  }
-
-  static String _extractTextForBlock(SemanticBlock block) => switch (block) {
-        HeadingBlock(:final text) => text,
-        ParagraphBlock(:final text) => text,
-        BlockquoteBlock(:final text) => text,
-        CodeBlock(:final text) => text,
-        HybridFigureBlock(:final caption) => caption ?? '',
-        SceneBreakBlock(:final glyph) => glyph ?? '',
-      };
+  static String _extractBlockText(ChapterDoc chapter, int blockId) =>
+      chapter.blockById(blockId)?.plainText ?? '';
 }

@@ -47,7 +47,12 @@ pub fn init_offline_dictionary(dict_db_path: String) -> Result<()> {
         OpenFlags::SQLITE_OPEN_READ_ONLY | OpenFlags::SQLITE_OPEN_NO_MUTEX,
     )
     .context("Failed to open bundled offline dictionary DB")?;
-    conn.execute_batch("PRAGMA query_only = ON; PRAGMA mmap_size = 33554432;")?;
+    conn.execute_batch(
+        "PRAGMA query_only = ON;
+         PRAGMA cache_size = -16384;
+         PRAGMA temp_store = MEMORY;
+         PRAGMA mmap_size = 67108864;",
+    )?;
     let _ = DICT_CONN.set(Mutex::new(conn));
     Ok(())
 }
@@ -80,11 +85,9 @@ pub fn lookup_offline_word(raw_word: String) -> Result<Option<DictionaryEntry>> 
         return Ok(None);
     };
 
-    let (headword, ipa, etymology): (String, Option<String>, Option<String>) = conn.query_row(
-        "SELECT word, ipa, etymology FROM lemmas WHERE lemma_id = ?1",
-        params![id],
-        |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
-    )?;
+    let (headword, ipa, etymology): (String, Option<String>, Option<String>) = conn
+        .prepare_cached("SELECT word, ipa, etymology FROM lemmas WHERE lemma_id = ?1")?
+        .query_row(params![id], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))?;
 
     let mut stmt = conn.prepare_cached(
         "SELECT pos, definition, example, synonyms FROM senses WHERE lemma_id = ?1 ORDER BY sense_id ASC LIMIT 12",
@@ -124,13 +127,13 @@ fn normalize_lookup_word(raw_word: &str) -> String {
             '\u{00AD}' | '\u{200B}' | '\u{200C}' | '\u{200D}' | '\u{FEFF}' => {}
             '\u{2018}' | '\u{2019}' | '\u{02BC}' => out.push('\''),
             '\u{2010}' | '\u{2011}' | '\u{2012}' | '\u{2013}' | '\u{2014}' => out.push('-'),
-            '\u{FB00}' => out.push_str("ff"),
-            '\u{FB01}' => out.push_str("fi"),
-            '\u{FB02}' => out.push_str("fl"),
-            '\u{FB03}' => out.push_str("ffi"),
-            '\u{FB04}' => out.push_str("ffl"),
-            '\u{FB05}' | '\u{FB06}' => out.push_str("st"),
-            _ => out.push(ch),
+            _ => {
+                if let Some(lig) = crate::model::expand_ligature(ch) {
+                    out.push_str(lig);
+                } else {
+                    out.push(ch);
+                }
+            }
         }
     }
     out.trim_matches(|c: char| !c.is_alphabetic() && c != '-' && c != '\'')
@@ -148,21 +151,17 @@ fn lookup_lemma_with_variants(conn: &Connection, cleaned: &str) -> Option<i64> {
 }
 
 fn find_lemma_id(conn: &Connection, word: &str) -> Option<i64> {
-    conn.query_row(
-        "SELECT lemma_id FROM lemmas WHERE word = ?1 LIMIT 1",
-        params![word],
-        |r| r.get(0),
-    )
-    .ok()
+    conn.prepare_cached("SELECT lemma_id FROM lemmas WHERE word = ?1 LIMIT 1")
+        .ok()?
+        .query_row(params![word], |r| r.get(0))
+        .ok()
 }
 
 fn find_inflection_lemma(conn: &Connection, form: &str) -> Option<i64> {
-    conn.query_row(
-        "SELECT lemma_id FROM inflections WHERE form = ?1 LIMIT 1",
-        params![form],
-        |r| r.get(0),
-    )
-    .ok()
+    conn.prepare_cached("SELECT lemma_id FROM inflections WHERE form = ?1 LIMIT 1")
+        .ok()?
+        .query_row(params![form], |r| r.get(0))
+        .ok()
 }
 
 fn candidate_english_stems(word: &str) -> Vec<String> {

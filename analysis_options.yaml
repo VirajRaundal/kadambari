@@ -10,18 +10,32 @@ analyzer:
     strict-inference: true
     strict-raw-types: true
   errors:
-    avoid_dynamic_calls: error
     avoid_annotating_with_dynamic: error
+    avoid_dynamic_calls: error
+    avoid_positional_boolean_parameters: error
+    cancel_subscriptions: error
+    close_sinks: error
     exhaustive_cases: error
-    unawaited_futures: warning
+    unawaited_futures: error
 
 linter:
   rules:
     - always_declare_return_types
     - avoid_annotating_with_dynamic
     - avoid_dynamic_calls
+    - avoid_positional_boolean_parameters
+    - cancel_subscriptions
+    - close_sinks
+    - directives_ordering
     - exhaustive_cases
+    - prefer_const_constructors
+    - prefer_const_declarations
+    - prefer_final_fields
     - prefer_final_locals
+    - prefer_if_null_operators
+    - sort_child_properties_last
     - unawaited_futures
+    - unnecessary_lambdas
     - unnecessary_nullable_for_final_variable_declarations
+    - use_if_null_to_convert_nulls_to_bools
     - use_super_parameters

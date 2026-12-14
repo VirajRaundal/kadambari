@@ -17,11 +17,11 @@ void main() {
 
   group('SelectionResolver & ActiveTextSelection', () {
     test('normalizes reversed multi-block selection and merges source anchors', () async {
-      final chapter = ChapterDoc(
+      const chapter = ChapterDoc(
         chapterIndex: 0,
         title: 'Chapter 1',
         wordCount: 16,
-        blocks: const [
+        blocks: [
           ParagraphBlock(
             id: 1,
             text: 'First block about quantum entanglement.',
@@ -102,11 +102,11 @@ void main() {
       const targetWord = 'theorem';
       final targetStart = sentence.indexOf(targetWord);
 
-      final chapter = ChapterDoc(
+      const chapter = ChapterDoc(
         chapterIndex: 0,
         title: 'Perceptron',
         wordCount: 16,
-        blocks: const [
+        blocks: [
           ParagraphBlock(
             id: 1,
             text:
@@ -121,13 +121,12 @@ void main() {
               InlineSpanDto(
                 start: 24,
                 end: 25,
-                kind: SpanStyleKind.footnoteRef,
-                footnoteId: 'fn_1',
+                style: FootnoteRefSpanStyle('fn_1'),
               ),
               InlineSpanDto(
                 start: 56,
                 end: 63,
-                kind: SpanStyleKind.italic,
+                style: ItalicSpanStyle(),
               ),
             ],
           ),
@@ -188,11 +187,11 @@ void main() {
     });
 
     test('selectWordAtOffset selects tapped word boundary cleanly', () async {
-      final chapter = ChapterDoc(
+      const chapter = ChapterDoc(
         chapterIndex: 0,
         title: 'Words',
         wordCount: 5,
-        blocks: const [
+        blocks: [
           ParagraphBlock(id: 1, text: 'Spacetime curves near mass.'),
         ],
       );
@@ -227,11 +226,11 @@ void main() {
     testWidgets('hides toolbar while dragging 44x44px handle and fires swatch/delete callbacks', (
       WidgetTester tester,
     ) async {
-      final chapter = ChapterDoc(
+      const chapter = ChapterDoc(
         chapterIndex: 0,
         title: 'Overlay',
         wordCount: 8,
-        blocks: const [
+        blocks: [
           ParagraphBlock(id: 1, text: 'Relativity unified space and time cleanly.'),
         ],
       );

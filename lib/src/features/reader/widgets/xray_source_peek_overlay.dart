@@ -67,13 +67,6 @@ class XRaySourcePeekOverlay extends StatefulWidget {
 }
 
 class _XRaySourcePeekOverlayState extends State<XRaySourcePeekOverlay> {
-  static const ColorFilter _nightInvertMatrix = ColorFilter.matrix(<double>[
-    -1, 0, 0, 0, 255, //
-    0, -1, 0, 0, 255, //
-    0, 0, -1, 0, 255, //
-    0, 0, 0, 1, 0, //
-  ]);
-
   late int _currentPageIndex;
   late bool _nightInvert;
   ui.Image? _gpuImage;
@@ -241,7 +234,7 @@ class _XRaySourcePeekOverlayState extends State<XRaySourcePeekOverlay> {
                                     children: [
                                       ColorFiltered(
                                         colorFilter: _nightInvert
-                                            ? _nightInvertMatrix
+                                            ? kNightInvertColorFilter
                                             : const ColorFilter.mode(
                                                 Colors.transparent,
                                                 BlendMode.dst,

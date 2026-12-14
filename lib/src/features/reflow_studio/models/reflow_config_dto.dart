@@ -1,5 +1,8 @@
 import 'dart:convert';
 import 'package:flutter/foundation.dart';
+import 'package:vellum/src/features/reader/pagination/models.dart';
+
+typedef ReflowCropRect = NormRectDto;
 
 enum ReflowLayoutProfile {
   auto(
@@ -39,63 +42,6 @@ enum ReflowLayoutProfile {
         'technical_preserve_code' => ReflowLayoutProfile.technical,
         _ => ReflowLayoutProfile.novel,
       };
-}
-
-@immutable
-class ReflowCropRect {
-  final double x0;
-  final double y0;
-  final double x1;
-  final double y1;
-
-  const ReflowCropRect({
-    required this.x0,
-    required this.y0,
-    required this.x1,
-    required this.y1,
-  });
-
-  static const fullPage = ReflowCropRect(x0: 0.0, y0: 0.0, x1: 1.0, y1: 1.0);
-  static const trim8Percent = ReflowCropRect(x0: 0.08, y0: 0.08, x1: 0.92, y1: 0.92);
-
-  factory ReflowCropRect.fromJson(Map<String, dynamic> json) => ReflowCropRect(
-        x0: (json['x0'] as num? ?? 0.0).toDouble().clamp(0.0, 1.0),
-        y0: (json['y0'] as num? ?? 0.0).toDouble().clamp(0.0, 1.0),
-        x1: (json['x1'] as num? ?? 1.0).toDouble().clamp(0.0, 1.0),
-        y1: (json['y1'] as num? ?? 1.0).toDouble().clamp(0.0, 1.0),
-      );
-
-  Map<String, dynamic> toJson() => {
-        'x0': x0,
-        'y0': y0,
-        'x1': x1,
-        'y1': y1,
-      };
-
-  ReflowCropRect copyWith({
-    double? x0,
-    double? y0,
-    double? x1,
-    double? y1,
-  }) =>
-      ReflowCropRect(
-        x0: x0 ?? this.x0,
-        y0: y0 ?? this.y0,
-        x1: x1 ?? this.x1,
-        y1: y1 ?? this.y1,
-      );
-
-  @override
-  bool operator ==(Object other) =>
-      identical(this, other) ||
-      other is ReflowCropRect &&
-          x0 == other.x0 &&
-          y0 == other.y0 &&
-          x1 == other.x1 &&
-          y1 == other.y1;
-
-  @override
-  int get hashCode => Object.hash(x0, y0, x1, y1);
 }
 
 @immutable

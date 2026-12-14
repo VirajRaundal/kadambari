@@ -36,13 +36,6 @@ class PdfMarginCropCanvas extends StatefulWidget {
 }
 
 class _PdfMarginCropCanvasState extends State<PdfMarginCropCanvas> {
-  static const ColorFilter _nightInvertFilter = ColorFilter.matrix(<double>[
-    -1, 0, 0, 0, 255, //
-    0, -1, 0, 0, 255, //
-    0, 0, -1, 0, 255, //
-    0, 0, 0, 1, 0, //
-  ]);
-
   ui.Image? _gpuImage;
   bool _loading = true;
   int _loadGeneration = 0;
@@ -139,7 +132,7 @@ class _PdfMarginCropCanvasState extends State<PdfMarginCropCanvas> {
               children: [
                 ColorFiltered(
                   colorFilter: widget.nightInvert
-                      ? _nightInvertFilter
+                      ? kNightInvertColorFilter
                       : const ColorFilter.mode(
                           Colors.transparent,
                           BlendMode.dst,

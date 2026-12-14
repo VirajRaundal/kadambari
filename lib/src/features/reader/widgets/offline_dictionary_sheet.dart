@@ -95,9 +95,7 @@ class _OfflineDictionarySheetState extends State<OfflineDictionarySheet> {
 
   void _popWord() {
     if (_stack.length <= 1) return;
-    setState(() {
-      _stack.removeLast();
-    });
+    setState(_stack.removeLast);
   }
 
   @override

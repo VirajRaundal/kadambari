@@ -7,11 +7,11 @@ use anyhow::{Context, Result};
 use lopdf::content::Content;
 use lopdf::{Dictionary, Document, Object, ObjectId};
 use std::collections::{HashMap, HashSet};
-use std::path::{Path, PathBuf};
+use std::path::Path;
+use std::sync::{Arc, OnceLock};
 
 /// Pure-Rust PDF text & layout extractor backed by `lopdf`.
 pub struct LopdfBackend {
-    pdf_path: PathBuf,
     doc: Document,
     page_ids: Vec<ObjectId>,
     decryption_failed: bool,
@@ -36,19 +36,10 @@ impl LopdfBackend {
         ordered.sort_by_key(|(num, _)| *num);
         let page_ids: Vec<ObjectId> = ordered.into_iter().map(|(_, id)| id).collect();
         Ok(Self {
-            pdf_path: pdf_path.to_path_buf(),
             doc,
             page_ids,
             decryption_failed,
         })
-    }
-
-    pub fn document(&self) -> &Document {
-        &self.doc
-    }
-
-    pub fn pdf_path(&self) -> &Path {
-        &self.pdf_path
     }
 
     pub fn decryption_failed(&self) -> bool {
@@ -360,7 +351,7 @@ fn parse_dest_array(
 // Page Content Stream & Geometry Extractor
 // ---------------------------------------------------------------------------
 
-pub fn extract_raw_page_from_doc(
+fn extract_raw_page_from_doc(
     doc: &Document,
     page_index: u32,
     page_id: ObjectId,
@@ -550,7 +541,7 @@ struct PageContentExtractor<'a> {
     images: Vec<RawImageObj>,
     paths: Vec<RawPathObj>,
     max_image_coverage: f32,
-    font_cache: HashMap<ObjectId, PdfFontInfo>,
+    font_cache: HashMap<ObjectId, Arc<PdfFontInfo>>,
 }
 
 impl<'a> PageContentExtractor<'a> {
@@ -804,7 +795,7 @@ impl<'a> PageContentExtractor<'a> {
                 if area < 0.0005 {
                     return;
                 }
-                // Check if uncompressed/small decoded stream is a uniform blank tile
+                // Check uncompressed/small image streams (<= 16 KB) for uniform blank spacer tiles.
                 if is_stream_uniform_blank(stream) {
                     return;
                 }
@@ -869,27 +860,32 @@ impl<'a> PageContentExtractor<'a> {
         acc.clear();
     }
 
-    fn resolve_font(&mut self, resources: &PageResources, key: Option<&[u8]>) -> PdfFontInfo {
+    fn resolve_font(&mut self, resources: &PageResources, key: Option<&[u8]>) -> Arc<PdfFontInfo> {
+        static DEFAULT_FONT: OnceLock<Arc<PdfFontInfo>> = OnceLock::new();
+        let default_font = || {
+            Arc::clone(DEFAULT_FONT.get_or_init(|| Arc::new(PdfFontInfo::default())))
+        };
         let Some(k) = key else {
-            return PdfFontInfo::default();
+            return default_font();
         };
         let Some(entry) = resources.fonts.get(k) else {
-            return PdfFontInfo::default();
+            return default_font();
         };
         match entry {
             ObjectIdOrDict::Id(id) => {
                 if let Some(cached) = self.font_cache.get(id) {
-                    return cached.clone();
+                    return Arc::clone(cached);
                 }
-                let parsed = self
-                    .doc
-                    .get_dictionary(*id)
-                    .map(|d| parse_font_info(self.doc, d))
-                    .unwrap_or_default();
-                self.font_cache.insert(*id, parsed.clone());
+                let parsed = Arc::new(
+                    self.doc
+                        .get_dictionary(*id)
+                        .map(|d| parse_font_info(self.doc, d))
+                        .unwrap_or_default(),
+                );
+                self.font_cache.insert(*id, Arc::clone(&parsed));
                 parsed
             }
-            ObjectIdOrDict::Inline(dict) => parse_font_info(self.doc, dict),
+            ObjectIdOrDict::Inline(dict) => Arc::new(parse_font_info(self.doc, dict)),
         }
     }
 
@@ -1031,18 +1027,21 @@ fn eff_size_local(font_size: f32) -> f32 {
 }
 
 fn is_stream_uniform_blank(stream: &lopdf::Stream) -> bool {
+    // Only inspect small or uncompressed streams to avoid decoding large photographic assets.
+    if stream.content.len() > 16_384 && stream.dict.get(b"Filter").is_ok() {
+        return false;
+    }
     let raw = match stream.decompressed_content() {
         Ok(b) => b,
         Err(_) => return false,
     };
-    if raw.len() < 4 || raw.len() > 2_000_000 {
+    if raw.len() < 4 || raw.len() > 65_536 {
         return false;
     }
     let b0 = raw[0];
     if (b0 == 0xFF || b0 == 0x00) && raw.iter().all(|&b| b == b0) {
         return true;
     }
-    // Common uniform RGB white background (all >= 248)
     raw.iter().all(|&b| b >= 248)
 }
 
@@ -1058,7 +1057,7 @@ struct PdfFontInfo {
     is_monospace: bool,
     is_two_byte: bool,
     to_unicode: HashMap<u32, String>,
-    code_table: HashMap<u8, char>,
+    code_table: [Option<char>; 256],
     widths: HashMap<u32, f32>,
     default_width: f32,
 }
@@ -1072,7 +1071,7 @@ impl Default for PdfFontInfo {
             is_monospace: false,
             is_two_byte: false,
             to_unicode: HashMap::new(),
-            code_table: win_ansi_map(),
+            code_table: *win_ansi_table(),
             widths: HashMap::new(),
             default_width: 520.0,
         }
@@ -1162,24 +1161,24 @@ fn resolve_font_encoding(
     doc: &Document,
     dict: &Dictionary,
     base_font: &str,
-) -> (HashMap<u8, char>, bool) {
+) -> ([Option<char>; 256], bool) {
     let encoding_obj = dict.get(b"Encoding").ok();
     let encoding_name = encoding_obj.and_then(|o| o.as_name().ok());
     let is_identity = matches!(encoding_name, Some(b"Identity-H") | Some(b"Identity-V"));
     let tex_ot1 = is_tex_ot1_font(base_font);
     let mut code_table = match encoding_name {
-        Some(b"MacRomanEncoding") => mac_roman_map(),
-        Some(b"StandardEncoding") => standard_encoding_map(),
-        Some(b"WinAnsiEncoding") => win_ansi_map(),
-        None if tex_ot1 => tex_ot1_map(),
-        _ => win_ansi_map(),
+        Some(b"MacRomanEncoding") => *mac_roman_table(),
+        Some(b"StandardEncoding") => *standard_encoding_table(),
+        Some(b"WinAnsiEncoding") => *win_ansi_table(),
+        None if tex_ot1 => *tex_ot1_table(),
+        _ => *win_ansi_table(),
     };
     if let Some(enc_dict) = encoding_obj.and_then(|o| resolve_dict(doc, o)) {
         match enc_dict.get(b"BaseEncoding").ok().and_then(|o| o.as_name().ok()) {
-            Some(b"MacRomanEncoding") => code_table = mac_roman_map(),
-            Some(b"StandardEncoding") => code_table = standard_encoding_map(),
-            Some(b"WinAnsiEncoding") => code_table = win_ansi_map(),
-            None if tex_ot1 => code_table = tex_ot1_map(),
+            Some(b"MacRomanEncoding") => code_table = *mac_roman_table(),
+            Some(b"StandardEncoding") => code_table = *standard_encoding_table(),
+            Some(b"WinAnsiEncoding") => code_table = *win_ansi_table(),
+            None if tex_ot1 => code_table = *tex_ot1_table(),
             _ => {}
         }
         if let Some(diffs) = enc_dict.get(b"Differences").ok().and_then(|o| resolve_array(doc, o)) {
@@ -1251,80 +1250,60 @@ fn decode_and_measure(font: &PdfFontInfo, bytes: &[u8], gs: &GraphicsState) -> (
     let mut adv_t = 0.0f32;
     let abs_size = gs.font_size.abs().max(0.01);
 
+    let mut emit_code = |code: u32, fallback_ch: char| {
+        let start_len = out.len();
+        if let Some(s) = font.to_unicode.get(&code) {
+            push_normalized_pdf_str(&mut out, s);
+        } else {
+            push_normalized_pdf_char(&mut out, fallback_ch);
+        }
+        let w_units = font.widths.get(&code).copied().unwrap_or(font.default_width);
+        let mut w_t = (w_units / 1000.0) * abs_size + gs.tc;
+        if &out[start_len..] == " " {
+            w_t += gs.tw;
+        }
+        adv_t += w_t * gs.th;
+    };
+
     if font.is_two_byte && bytes.len() >= 2 && bytes.len().is_multiple_of(2) {
         for chunk in bytes.as_chunks::<2>().0 {
             let code = u16::from_be_bytes([chunk[0], chunk[1]]) as u32;
-            let raw_mapped = font
-                .to_unicode
-                .get(&code)
-                .cloned()
-                .unwrap_or_else(|| {
-                    if !font.to_unicode.is_empty() {
-                        "\u{FFFD}".to_string()
-                    } else if let Some(ch) = char::from_u32(code) {
-                        ch.to_string()
-                    } else {
-                        "\u{FFFD}".to_string()
-                    }
-                });
-            let mapped = normalize_pdf_glyph_str(&raw_mapped);
-            let w_units = font.widths.get(&code).copied().unwrap_or(font.default_width);
-            let mut w_t = (w_units / 1000.0) * abs_size + gs.tc;
-            if mapped == " " {
-                w_t += gs.tw;
-            }
-            adv_t += w_t * gs.th;
-            out.push_str(&mapped);
+            let fallback_ch = if font.to_unicode.is_empty() {
+                char::from_u32(code).unwrap_or('\u{FFFD}')
+            } else {
+                '\u{FFFD}'
+            };
+            emit_code(code, fallback_ch);
         }
     } else {
         for &b in bytes {
-            let code = b as u32;
-            let raw_mapped = font.to_unicode.get(&code).cloned().unwrap_or_else(|| {
-                font.code_table
-                    .get(&b)
-                    .copied()
-                    .map(|c| c.to_string())
-                    .unwrap_or_else(|| "\u{FFFD}".to_string())
-            });
-            let mapped = normalize_pdf_glyph_str(&raw_mapped);
-            let w_units = font.widths.get(&code).copied().unwrap_or(font.default_width);
-            let mut w_t = (w_units / 1000.0) * abs_size + gs.tc;
-            if mapped == " " {
-                w_t += gs.tw;
-            }
-            adv_t += w_t * gs.th;
-            out.push_str(&mapped);
+            let fallback_ch = font.code_table[b as usize].unwrap_or('\u{FFFD}');
+            emit_code(b as u32, fallback_ch);
         }
     }
 
     (out, adv_t)
 }
 
-fn normalize_pdf_glyph_str(s: &str) -> String {
-    let needs_norm = s.chars().any(|c| {
-        matches!(
-            c,
-            '\t' | '\u{00A0}' | '\u{FB00}'..='\u{FB06}'
-        )
-    });
-    if !needs_norm {
-        return s.to_string();
-    }
-    let mut out = String::with_capacity(s.len());
-    for c in s.chars() {
-        match c {
-            '\t' | '\u{00A0}' => out.push(' '),
-            '\u{FB00}' => out.push_str("ff"),
-            '\u{FB01}' => out.push_str("fi"),
-            '\u{FB02}' => out.push_str("fl"),
-            '\u{FB03}' => out.push_str("ffi"),
-            '\u{FB04}' => out.push_str("ffl"),
-            '\u{FB05}' => out.push_str("ft"),
-            '\u{FB06}' => out.push_str("st"),
-            other => out.push(other),
+#[inline]
+fn push_normalized_pdf_char(out: &mut String, ch: char) {
+    match ch {
+        '\t' | '\u{00A0}' => out.push(' '),
+        _ => {
+            if let Some(lig) = crate::model::expand_ligature(ch) {
+                out.push_str(lig);
+            } else {
+                out.push(ch);
+            }
         }
     }
-    out
+}
+
+#[inline]
+fn push_normalized_pdf_str(out: &mut String, s: &str) {
+    for ch in s.chars() {
+        push_normalized_pdf_char(out, ch);
+    }
 }
 
 fn parse_cid_widths(doc: &Document, w_arr: &[Object], out: &mut HashMap<u32, f32>) {
@@ -1461,7 +1440,7 @@ fn decode_utf16be_hex(hex: &str) -> Option<String> {
     String::from_utf16(&units).ok()
 }
 
-fn apply_encoding_differences(diffs: &[Object], table: &mut HashMap<u8, char>) {
+fn apply_encoding_differences(diffs: &[Object], table: &mut [Option<char>; 256]) {
     let mut current_code = 0u32;
     for obj in diffs {
         if let Some(n) = object_as_f32(obj) {
@@ -1469,7 +1448,7 @@ fn apply_encoding_differences(diffs: &[Object], table: &mut HashMap<u8, char>) {
         } else if let Ok(name) = obj.as_name() {
             if current_code <= 255 {
                 if let Some(ch) = glyph_name_to_char(name) {
-                    table.insert(current_code as u8, ch);
+                    table[current_code as usize] = Some(ch);
                 }
             }
             current_code += 1;
@@ -1577,168 +1556,180 @@ fn glyph_name_to_char(name: &[u8]) -> Option<char> {
     }
 }
 
-fn tex_ot1_map() -> HashMap<u8, char> {
-    let mut map = HashMap::with_capacity(128);
-    const OT1_LOW: &[(u8, char)] = &[
-        (0x00, 'Γ'),
-        (0x01, 'Δ'),
-        (0x02, 'Θ'),
-        (0x03, 'Λ'),
-        (0x04, 'Ξ'),
-        (0x05, 'Π'),
-        (0x06, 'Σ'),
-        (0x07, 'Υ'),
-        (0x08, 'Φ'),
-        (0x09, 'Ψ'),
-        (0x0A, 'Ω'),
-        (0x0B, '\u{FB00}'),
-        (0x0C, '\u{FB01}'),
-        (0x0D, '\u{FB02}'),
-        (0x0E, '\u{FB03}'),
-        (0x0F, '\u{FB04}'),
-        (0x10, 'ı'),
-        (0x11, 'ȷ'),
-        (0x12, '`'),
-        (0x13, '´'),
-        (0x14, 'ˇ'),
-        (0x15, '˘'),
-        (0x16, '¯'),
-        (0x17, '˚'),
-        (0x18, '¸'),
-        (0x19, 'ß'),
-        (0x1A, 'æ'),
-        (0x1B, 'œ'),
-        (0x1C, 'ø'),
-        (0x1D, 'Æ'),
-        (0x1E, 'Œ'),
-        (0x1F, 'Ø'),
-    ];
-    for &(b, c) in OT1_LOW {
-        map.insert(b, c);
-    }
-    for b in 0x20u8..=0x7Eu8 {
-        map.insert(b, b as char);
-    }
-    const OT1_PUNCT: &[(u8, char)] = &[
-        (0x22, '”'),
-        (0x27, '’'),
-        (0x3C, '¡'),
-        (0x3E, '¿'),
-        (0x5C, '“'),
-        (0x5E, 'ˆ'),
-        (0x5F, '˙'),
-        (0x60, '‘'),
-        (0x7B, '–'),
-        (0x7C, '—'),
-        (0x7D, '˝'),
-        (0x7E, '˜'),
-    ];
-    for &(b, c) in OT1_PUNCT {
-        map.insert(b, c);
-    }
-    map
+fn tex_ot1_table() -> &'static [Option<char>; 256] {
+    static TABLE: OnceLock<[Option<char>; 256]> = OnceLock::new();
+    TABLE.get_or_init(|| {
+        let mut map = [None; 256];
+        const OT1_LOW: &[(u8, char)] = &[
+            (0x00, 'Γ'),
+            (0x01, 'Δ'),
+            (0x02, 'Θ'),
+            (0x03, 'Λ'),
+            (0x04, 'Ξ'),
+            (0x05, 'Π'),
+            (0x06, 'Σ'),
+            (0x07, 'Υ'),
+            (0x08, 'Φ'),
+            (0x09, 'Ψ'),
+            (0x0A, 'Ω'),
+            (0x0B, '\u{FB00}'),
+            (0x0C, '\u{FB01}'),
+            (0x0D, '\u{FB02}'),
+            (0x0E, '\u{FB03}'),
+            (0x0F, '\u{FB04}'),
+            (0x10, 'ı'),
+            (0x11, 'ȷ'),
+            (0x12, '`'),
+            (0x13, '´'),
+            (0x14, 'ˇ'),
+            (0x15, '˘'),
+            (0x16, '¯'),
+            (0x17, '˚'),
+            (0x18, '¸'),
+            (0x19, 'ß'),
+            (0x1A, 'æ'),
+            (0x1B, 'œ'),
+            (0x1C, 'ø'),
+            (0x1D, 'Æ'),
+            (0x1E, 'Œ'),
+            (0x1F, 'Ø'),
+        ];
+        for &(b, c) in OT1_LOW {
+            map[b as usize] = Some(c);
+        }
+        for b in 0x20u8..=0x7Eu8 {
+            map[b as usize] = Some(b as char);
+        }
+        const OT1_PUNCT: &[(u8, char)] = &[
+            (0x22, '”'),
+            (0x27, '’'),
+            (0x3C, '¡'),
+            (0x3E, '¿'),
+            (0x5C, '“'),
+            (0x5E, 'ˆ'),
+            (0x5F, '˙'),
+            (0x60, '‘'),
+            (0x7B, '–'),
+            (0x7C, '—'),
+            (0x7D, '˝'),
+            (0x7E, '˜'),
+        ];
+        for &(b, c) in OT1_PUNCT {
+            map[b as usize] = Some(c);
+        }
+        map
+    })
 }
 
-fn standard_encoding_map() -> HashMap<u8, char> {
-    let mut map = win_ansi_map();
-    const STD_EXTRA: &[(u8, char)] = &[
-        (0x27, '’'),
-        (0x60, '‘'),
-        (0xA1, '¡'),
-        (0xA4, '⁄'),
-        (0xA9, '’'),
-        (0xAA, '“'),
-        (0xAB, '«'),
-        (0xAC, '‹'),
-        (0xAD, '›'),
-        (0xAE, '\u{FB01}'),
-        (0xAF, '\u{FB02}'),
-        (0xB1, '–'),
-        (0xB2, '†'),
-        (0xB3, '‡'),
-        (0xB4, '·'),
-        (0xB6, '¶'),
-        (0xB7, '•'),
-        (0xB8, '‚'),
-        (0xB9, '„'),
-        (0xBA, '”'),
-        (0xBB, '»'),
-        (0xBC, '…'),
-        (0xBD, '‰'),
-        (0xBF, '¿'),
-        (0xD0, '—'),
-        (0xE1, 'Æ'),
-        (0xF1, 'æ'),
-        (0xF5, 'ı'),
-        (0xF8, 'ø'),
-        (0xFA, 'œ'),
-        (0xFB, 'ß'),
-    ];
-    for &(b, c) in STD_EXTRA {
-        map.insert(b, c);
-    }
-    map
+fn standard_encoding_table() -> &'static [Option<char>; 256] {
+    static TABLE: OnceLock<[Option<char>; 256]> = OnceLock::new();
+    TABLE.get_or_init(|| {
+        let mut map = *win_ansi_table();
+        const STD_EXTRA: &[(u8, char)] = &[
+            (0x27, '’'),
+            (0x60, '‘'),
+            (0xA1, '¡'),
+            (0xA4, '⁄'),
+            (0xA9, '’'),
+            (0xAA, '“'),
+            (0xAB, '«'),
+            (0xAC, '‹'),
+            (0xAD, '›'),
+            (0xAE, '\u{FB01}'),
+            (0xAF, '\u{FB02}'),
+            (0xB1, '–'),
+            (0xB2, '†'),
+            (0xB3, '‡'),
+            (0xB4, '·'),
+            (0xB6, '¶'),
+            (0xB7, '•'),
+            (0xB8, '‚'),
+            (0xB9, '„'),
+            (0xBA, '”'),
+            (0xBB, '»'),
+            (0xBC, '…'),
+            (0xBD, '‰'),
+            (0xBF, '¿'),
+            (0xD0, '—'),
+            (0xE1, 'Æ'),
+            (0xF1, 'æ'),
+            (0xF5, 'ı'),
+            (0xF8, 'ø'),
+            (0xFA, 'œ'),
+            (0xFB, 'ß'),
+        ];
+        for &(b, c) in STD_EXTRA {
+            map[b as usize] = Some(c);
+        }
+        map
+    })
 }
 
-fn win_ansi_map() -> HashMap<u8, char> {
-    let mut map = HashMap::with_capacity(224);
-    for b in 0x20u8..=0x7E {
-        map.insert(b, b as char);
-    }
-    for b in 0xA0u8..=0xFF {
-        map.insert(b, char::from_u32(b as u32).unwrap_or(' '));
-    }
-    const CP1252_EXTRA: &[(u8, char)] = &[
-        (0x80, '€'),
-        (0x82, '‚'),
-        (0x83, 'ƒ'),
-        (0x84, '„'),
-        (0x85, '…'),
-        (0x86, '†'),
-        (0x87, '‡'),
-        (0x88, 'ˆ'),
-        (0x89, '‰'),
-        (0x8A, 'Š'),
-        (0x8B, '‹'),
-        (0x8C, 'Œ'),
-        (0x8E, 'Ž'),
-        (0x91, '‘'),
-        (0x92, '’'),
-        (0x93, '“'),
-        (0x94, '”'),
-        (0x95, '•'),
-        (0x96, '–'),
-        (0x97, '—'),
-        (0x98, '˜'),
-        (0x99, '™'),
-        (0x9A, 'š'),
-        (0x9B, '›'),
-        (0x9C, 'œ'),
-        (0x9E, 'ž'),
-        (0x9F, 'Ÿ'),
-    ];
-    for &(b, c) in CP1252_EXTRA {
-        map.insert(b, c);
-    }
-    map
+fn win_ansi_table() -> &'static [Option<char>; 256] {
+    static TABLE: OnceLock<[Option<char>; 256]> = OnceLock::new();
+    TABLE.get_or_init(|| {
+        let mut map = [None; 256];
+        for b in 0x20u8..=0x7E {
+            map[b as usize] = Some(b as char);
+        }
+        for b in 0xA0u8..=0xFF {
+            map[b as usize] = Some(char::from_u32(b as u32).unwrap_or(' '));
+        }
+        const CP1252_EXTRA: &[(u8, char)] = &[
+            (0x80, '€'),
+            (0x82, '‚'),
+            (0x83, 'ƒ'),
+            (0x84, '„'),
+            (0x85, '…'),
+            (0x86, '†'),
+            (0x87, '‡'),
+            (0x88, 'ˆ'),
+            (0x89, '‰'),
+            (0x8A, 'Š'),
+            (0x8B, '‹'),
+            (0x8C, 'Œ'),
+            (0x8E, 'Ž'),
+            (0x91, '‘'),
+            (0x92, '’'),
+            (0x93, '“'),
+            (0x94, '”'),
+            (0x95, '•'),
+            (0x96, '–'),
+            (0x97, '—'),
+            (0x98, '˜'),
+            (0x99, '™'),
+            (0x9A, 'š'),
+            (0x9B, '›'),
+            (0x9C, 'œ'),
+            (0x9E, 'ž'),
+            (0x9F, 'Ÿ'),
+        ];
+        for &(b, c) in CP1252_EXTRA {
+            map[b as usize] = Some(c);
+        }
+        map
+    })
 }
 
-fn mac_roman_map() -> HashMap<u8, char> {
-    let mut map = win_ansi_map();
-    const MAC_EXTRA: &[(u8, char)] = &[
-        (0xD0, '–'),
-        (0xD1, '—'),
-        (0xD2, '“'),
-        (0xD3, '”'),
-        (0xD4, '‘'),
-        (0xD5, '’'),
-        (0xC9, '…'),
-        (0xA5, '•'),
-    ];
-    for &(b, c) in MAC_EXTRA {
-        map.insert(b, c);
-    }
-    map
+fn mac_roman_table() -> &'static [Option<char>; 256] {
+    static TABLE: OnceLock<[Option<char>; 256]> = OnceLock::new();
+    TABLE.get_or_init(|| {
+        let mut map = *win_ansi_table();
+        const MAC_EXTRA: &[(u8, char)] = &[
+            (0xD0, '–'),
+            (0xD1, '—'),
+            (0xD2, '“'),
+            (0xD3, '”'),
+            (0xD4, '‘'),
+            (0xD5, '’'),
+            (0xC9, '…'),
+            (0xA5, '•'),
+        ];
+        for &(b, c) in MAC_EXTRA {
+            map[b as usize] = Some(c);
+        }
+        map
+    })
 }
 
 // ---------------------------------------------------------------------------
@@ -1881,11 +1872,11 @@ fn decode_pdf_text_string(doc: &Document, obj: &Object) -> Option<String> {
     } else if let Ok(s) = std::str::from_utf8(&bytes) {
         Some(s.to_string())
     } else {
-        let win = win_ansi_map();
+        let win = win_ansi_table();
         Some(
             bytes
                 .iter()
-                .map(|&b| win.get(&b).copied().unwrap_or(b as char))
+                .map(|&b| win[b as usize].unwrap_or(b as char))
                 .collect(),
         )
     }

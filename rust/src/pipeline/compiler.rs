@@ -1,5 +1,3 @@
-use crate::backend::lopdf_extract::LopdfBackend;
-use crate::backend::PdfBackend;
 use crate::hybrid::{extract_hybrid_regions_for_page, ExtractedHybridFigure};
 use crate::model::{
     CachedBookGeometry, ChapterDoc, ReflowConfig, SemanticBlock, SourceAnchor, WordDictionary,
@@ -14,7 +12,7 @@ use crate::pipeline::reflow::{
 };
 use crate::pipeline::stage0::{process_raw_page, PageLines, Stage0Config};
 use crate::storage::catalog::{
-    list_all_active_annotations_raw, remap_annotation_coordinates,
+    list_all_active_annotations_raw, remap_annotations_batch,
     update_reading_anchor_location_only,
 };
 use crate::storage::db::VellumDb;
@@ -57,18 +55,10 @@ pub fn load_dehyphen_fst_from_file(path: &Path) -> Result<()> {
     Ok(())
 }
 
-pub fn open_lopdf_backend(pdf_path: &Path) -> Result<LopdfBackend> {
-    LopdfBackend::open(pdf_path)
-}
-
-#[allow(dead_code)]
-fn _assert_pdf_backend<B: PdfBackend>(_backend: &B) {}
-
 pub fn compile_geometry_to_bundle(
     db: Option<&VellumDb>,
     book_id: &str,
     book_dir: &Path,
-    source_pdf_path: Option<&Path>,
     geom: &CachedBookGeometry,
     config: &ReflowConfig,
     is_recompile: bool,
@@ -81,7 +71,6 @@ pub fn compile_geometry_to_bundle(
 
     let mut page_lines: Vec<PageLines> = Vec::with_capacity(geom.pages.len());
     let mut page_figures: Vec<(u32, f32, ExtractedHybridFigure)> = Vec::new();
-    let _ = (source_pdf_path, book_dir);
 
     for raw in &geom.pages {
         let mut page = raw.clone();
@@ -109,7 +98,7 @@ pub fn compile_geometry_to_bundle(
         blocks = interleave_hybrid_figures(blocks, page_figures);
     }
 
-    let annotated = annotate_blocks(&blocks, &profile);
+    let annotated = annotate_blocks(blocks, &profile);
     let mut compiled = compile_chapters_and_manifest(
         BookMetadataInput {
             book_id: book_id.to_string(),
@@ -208,49 +197,61 @@ fn interleave_hybrid_figures(
     out
 }
 
-fn annotate_blocks(
-    blocks: &[SemanticBlock],
+/// Annotates stitched `SemanticBlock`s in place (moving ownership without cloning)
+/// with page/gap/font layout hints for Stage 5 chapter splitting.
+pub fn annotate_blocks(
+    blocks: Vec<SemanticBlock>,
     profile: &crate::pipeline::reflow::DocumentProfile,
 ) -> Vec<AnnotatedBlock> {
     let len = blocks.len();
-    (0..len)
-        .map(|i| {
-            let cur = &blocks[i];
-            let cur_a = cur.source_map().first();
-            let prev_a = if i > 0 {
-                blocks[i - 1].source_map().last()
-            } else {
-                None
-            };
-            let next_a = if i + 1 < len {
-                blocks[i + 1].source_map().first()
-            } else {
-                None
-            };
+    let mut prev_lasts: Vec<Option<SourceAnchor>> = Vec::with_capacity(len);
+    let mut next_firsts: Vec<Option<SourceAnchor>> = Vec::with_capacity(len);
+    for (i, blk) in blocks.iter().enumerate() {
+        prev_lasts.push(if i > 0 {
+            blocks[i - 1].source_map().last().copied()
+        } else {
+            None
+        });
+        next_firsts.push(if i + 1 < len {
+            blk.source_map().first().copied().or(None).and(blocks[i + 1].source_map().first().copied())
+        } else {
+            None
+        });
+    }
 
-            let starts_new_page = match (prev_a, cur_a) {
+    blocks
+        .into_iter()
+        .enumerate()
+        .map(|(i, cur)| {
+            let cur_first = cur.source_map().first().copied();
+            let cur_last = cur.source_map().last().copied();
+            let prev_a = prev_lasts[i];
+            let next_a = next_firsts[i];
+
+            let starts_new_page = match (prev_a, cur_first) {
                 (None, _) => true,
                 (Some(p), Some(c)) => c.page != p.page,
                 _ => false,
             };
-            let gap_above_norm = match (prev_a, cur_a) {
+            let gap_above_norm = match (prev_a, cur_first) {
                 (Some(p), Some(c)) if p.page == c.page => (c.rect.y0 - p.rect.y1).max(0.0),
                 _ => profile.body_leading_norm * 3.0,
             };
-            let gap_below_norm = match (cur.source_map().last(), next_a) {
+            let gap_below_norm = match (cur_last, next_a) {
                 (Some(c), Some(n)) if c.page == n.page => (n.rect.y0 - c.rect.y1).max(0.0),
                 _ => profile.body_leading_norm * 2.0,
             };
-            let (dominant_font_pt, is_bold) = match cur {
+            let (dominant_font_pt, is_bold) = match &cur {
                 SemanticBlock::Heading { .. } => (profile.body_font_pt * 1.45, true),
                 _ => (profile.body_font_pt, false),
             };
+            let line_count = ((cur.text().len() / 65) + 1).min(100) as u16;
             AnnotatedBlock {
-                block: cur.clone(),
+                block: cur,
                 meta: BlockLayoutMeta {
                     dominant_font_pt,
                     is_bold,
-                    line_count: ((cur.text().len() / 65) + 1).min(100) as u16,
+                    line_count,
                     starts_new_page,
                     gap_above_norm,
                     gap_below_norm,
@@ -302,14 +303,14 @@ fn write_bundle_atomically(book_dir: &Path, compiled: &CompiledBook) -> Result<(
     }
     fs::create_dir_all(&tmp_chapters)?;
 
+    let mut json_buf: Vec<u8> = Vec::with_capacity(64 * 1024);
     for ch in &compiled.chapters {
         let path = tmp_chapters.join(format!("ch_{:04}.json.zst", ch.chapter_index + 1));
-        let json_bytes = serde_json::to_vec(ch)?;
-        let compressed = zstd::encode_all(json_bytes.as_slice(), 6)
+        json_buf.clear();
+        serde_json::to_writer(&mut json_buf, ch)?;
+        let compressed = zstd::encode_all(json_buf.as_slice(), 3)
             .context("Failed zstd-compressing chapter JSON")?;
-        let mut f = File::create(&path)?;
-        f.write_all(&compressed)?;
-        f.sync_all()?;
+        fs::write(&path, compressed)?;
     }
 
     let final_chapters = book_dir.join("chapters");
@@ -367,7 +368,9 @@ fn remap_existing_user_anchors(
         }
     }
 
-    for ann in list_all_active_annotations_raw(db, book_id)? {
+    let anns = list_all_active_annotations_raw(db, book_id)?;
+    let mut remaps: Vec<(&str, u32, u32, u32, u32, u32)> = Vec::with_capacity(anns.len());
+    for ann in &anns {
         let anchors: Vec<SourceAnchor> =
             serde_json::from_str(&ann.source_anchors_json).unwrap_or_default();
         if let Some(first_src) = anchors.first() {
@@ -378,18 +381,18 @@ fn remap_existing_user_anchors(
                     .filter(|(c, _)| *c == ch_idx)
                     .map(|(_, b)| b)
                     .unwrap_or(start_blk_id);
-                remap_annotation_coordinates(
-                    db,
-                    &ann.annotation_id,
+                remaps.push((
+                    ann.annotation_id.as_str(),
                     ch_idx,
                     start_blk_id,
                     ann.start_utf16,
                     end_blk_id,
                     ann.end_utf16,
-                )?;
+                ));
             }
         }
     }
+    remap_annotations_batch(db, &remaps)?;
     Ok(())
 }
 
@@ -501,7 +504,6 @@ mod tests {
             Some(&db),
             "book-1",
             &book_dir,
-            None,
             &geom,
             &ReflowConfig::default(),
             true,
@@ -610,7 +612,6 @@ mod tests {
             Some(&db),
             "budget-book",
             &book_dir,
-            None,
             &geom,
             &ReflowConfig::default(),
             false,

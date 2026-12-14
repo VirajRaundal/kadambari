@@ -131,13 +131,6 @@ class OnDemandFigureCard extends StatefulWidget {
 }
 
 class _OnDemandFigureCardState extends State<OnDemandFigureCard> {
-  static const ColorFilter _darkInvertFilter = ColorFilter.matrix(<double>[
-    -1, 0, 0, 0, 255, //
-    0, -1, 0, 0, 255, //
-    0, 0, -1, 0, 255, //
-    0, 0, 0, 1, 0, //
-  ]);
-
   File? _resolvedFile;
   bool _loading = true;
   bool _failed = false;
@@ -252,13 +245,9 @@ class _OnDemandFigureCardState extends State<OnDemandFigureCard> {
         gaplessPlayback: true,
       );
       if (widget.palette.isDark && widget.block.invertInDarkMode) {
-        img = ColorFiltered(colorFilter: _darkInvertFilter, child: img);
+        img = ColorFiltered(colorFilter: kNightInvertColorFilter, child: img);
       }
-      body = AnimatedOpacity(
-        opacity: 1.0,
-        duration: const Duration(milliseconds: 180),
-        child: img,
-      );
+      body = img;
     } else if (_loading) {
       body = Center(
         child: SizedBox(

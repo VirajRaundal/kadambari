@@ -74,10 +74,6 @@ class PdfRenderService {
         'targetWidth': targetWidth,
         'outPath': outPath,
         'jpegQuality': jpegQuality,
-        'cropX0': cropX0,
-        'cropY0': cropY0,
-        'cropX1': cropX1,
-        'cropY1': cropY1,
         'cropRect': <String, double>{
           'x0': cropX0,
           'y0': cropY0,

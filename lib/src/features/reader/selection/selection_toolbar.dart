@@ -66,7 +66,7 @@ class SelectionFloatingToolbar extends StatelessWidget {
                       margin: const EdgeInsets.symmetric(horizontal: 4),
                       decoration: BoxDecoration(
                         shape: BoxShape.circle,
-                        color: token.swatch(palette.isDark),
+                        color: token.swatch(isDark: palette.isDark),
                         border: Border.all(
                           color: activeColor == token
                               ? palette.foreground
@@ -282,7 +282,7 @@ class _HighlightNoteSheetState extends State<_HighlightNoteSheet> {
                     margin: const EdgeInsets.only(left: 6),
                     decoration: BoxDecoration(
                       shape: BoxShape.circle,
-                      color: token.swatch(palette.isDark),
+                      color: token.swatch(isDark: palette.isDark),
                       border: Border.all(
                         color: _color == token
                             ? palette.foreground
@@ -298,11 +298,11 @@ class _HighlightNoteSheetState extends State<_HighlightNoteSheet> {
           Container(
             padding: const EdgeInsets.all(10),
             decoration: BoxDecoration(
-              color: _color.wash(palette.isDark),
+              color: _color.wash(isDark: palette.isDark),
               borderRadius: BorderRadius.circular(10),
               border: Border(
                 left: BorderSide(
-                  color: _color.swatch(palette.isDark),
+                  color: _color.swatch(isDark: palette.isDark),
                   width: 3,
                 ),
               ),

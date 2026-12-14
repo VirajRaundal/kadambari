@@ -178,79 +178,10 @@ Future<void> confirmDeleteShelfDialog(
       ],
     ),
   );
-  if (confirmed == true && context.mounted) {
+  if ((confirmed ?? false) && context.mounted) {
     await ref.read(libraryControllerProvider.notifier).deleteShelf(shelfName);
   }
 }
-
-Future<void> showShelfOptionsSheet(
-  BuildContext context,
-  WidgetRef ref,
-  ShelfSummary shelf,
-  VellumThemePalette palette,
-) =>
-    _showVellumSheet<void>(
-      context: context,
-      palette: palette,
-      builder: (ctx) => Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          _sheetHandle(palette),
-          ListTile(
-            leading: Icon(Icons.folder_rounded, color: palette.accent),
-            title: Text(
-              shelf.name,
-              style: TextStyle(
-                color: palette.foreground,
-                fontWeight: FontWeight.w700,
-              ),
-            ),
-            subtitle: Text(
-              '${shelf.bookCount} book${shelf.bookCount == 1 ? '' : 's'}',
-              style: TextStyle(color: palette.mutedForeground, fontSize: 12),
-            ),
-          ),
-          Divider(color: palette.mutedForeground.withValues(alpha: 0.16)),
-          ListTile(
-            leading: Icon(Icons.library_add_outlined, color: palette.accent),
-            title: Text(
-              'Add Books to Shelf',
-              style: TextStyle(color: palette.foreground),
-            ),
-            onTap: () {
-              Navigator.of(ctx).pop();
-              showAddBooksToShelfDialog(context, ref, shelf.name, palette);
-            },
-          ),
-          ListTile(
-            leading: Icon(Icons.edit_outlined, color: palette.accent),
-            title: Text(
-              'Rename Shelf',
-              style: TextStyle(color: palette.foreground),
-            ),
-            onTap: () {
-              Navigator.of(ctx).pop();
-              showRenameShelfDialog(context, ref, shelf.name, palette);
-            },
-          ),
-          ListTile(
-            leading: Icon(
-              Icons.delete_outline_rounded,
-              color: Colors.redAccent.shade200,
-            ),
-            title: Text(
-              'Delete Shelf',
-              style: TextStyle(color: Colors.redAccent.shade200),
-            ),
-            onTap: () {
-              Navigator.of(ctx).pop();
-              confirmDeleteShelfDialog(context, ref, shelf.name, palette);
-            },
-          ),
-          const SizedBox(height: 8),
-        ],
-      ),
-    );
 
 Future<void> showBookActionsSheet(
   BuildContext context,
@@ -261,13 +192,14 @@ Future<void> showBookActionsSheet(
 }) {
   final controller = ref.read(libraryControllerProvider.notifier);
   final root = ref.read(libraryControllerProvider).valueOrNull?.booksRootDir;
-  final pdfSubtitle = () {
-    if (root == null) return 'Shrink source.pdf for X-Ray Peek (~150 DPI)';
-    final file = File(p.join(root, book.bookId, 'source.pdf'));
-    if (!file.existsSync()) return 'Original PDF not present on disk';
-    final mb = (file.lengthSync() / (1024 * 1024)).toStringAsFixed(1);
-    return 'Currently $mb MB · shrinks for X-Ray Peek';
-  }();
+  final pdfSubtitleFuture = root == null
+      ? Future<String>.value('Shrink source.pdf for X-Ray Peek (~150 DPI)')
+      : () async {
+          final file = File(p.join(root, book.bookId, 'source.pdf'));
+          if (!await file.exists()) return 'Original PDF not present on disk';
+          final mb = (await file.length() / (1024 * 1024)).toStringAsFixed(1);
+          return 'Currently $mb MB · shrinks for X-Ray Peek';
+        }();
 
   Future<void> runExport(
     String kindLabel,
@@ -359,9 +291,13 @@ Future<void> showBookActionsSheet(
               'Compact Original PDF',
               style: TextStyle(color: palette.foreground),
             ),
-            subtitle: Text(
-              pdfSubtitle,
-              style: TextStyle(color: palette.mutedForeground, fontSize: 11.5),
+            subtitle: FutureBuilder<String>(
+              future: pdfSubtitleFuture,
+              initialData: 'Shrink source.pdf for X-Ray Peek (~150 DPI)',
+              builder: (ctx, snap) => Text(
+                snap.data ?? 'Shrink source.pdf for X-Ray Peek (~150 DPI)',
+                style: TextStyle(color: palette.mutedForeground, fontSize: 11.5),
+              ),
             ),
             onTap: () {
               Navigator.of(ctx).pop();
@@ -484,7 +420,7 @@ Future<void> _showEditMetadataDialog(
         ],
       ),
     );
-    if (saved == true && context.mounted) {
+    if ((saved ?? false) && context.mounted) {
       await ref.read(libraryControllerProvider.notifier).updateBookMetadata(
             bookId: book.bookId,
             title: titleCtrl.text,
@@ -661,7 +597,7 @@ Future<void> showBookShelvesSheet(
                                       s.toLowerCase() ==
                                       shelfName.toLowerCase(),
                                 );
-                                if (checked == true) selected.add(shelfName);
+                                if (checked ?? false) selected.add(shelfName);
                               }),
                             ),
                         ],
@@ -682,7 +618,7 @@ Future<void> showBookShelvesSheet(
         ),
       ),
     );
-    if (confirmed == true && context.mounted) {
+    if ((confirmed ?? false) && context.mounted) {
       await ref
           .read(libraryControllerProvider.notifier)
           .setBookShelves(book.bookId, selected.toList());
@@ -750,7 +686,7 @@ Future<void> showAddBooksToShelfDialog(
                             )
                           : null,
                       onChanged: (val) => setSheetState(
-                        () => membership[b.bookId] = val == true,
+                        () => membership[b.bookId] = val ?? false,
                       ),
                     ),
                 ],
@@ -771,7 +707,7 @@ Future<void> showAddBooksToShelfDialog(
     ),
   );
 
-  if (confirmed == true && context.mounted) {
+  if ((confirmed ?? false) && context.mounted) {
     final notifier = ref.read(libraryControllerProvider.notifier);
     for (final b in state.books) {
       final shouldHave = membership[b.bookId] ?? false;

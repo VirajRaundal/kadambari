@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:math' as math;
 import 'dart:ui';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -22,7 +23,6 @@ import 'package:vellum/src/features/reader/widgets/reader_gesture_layer.dart';
 import 'package:vellum/src/features/reader/widgets/typography_sheet.dart';
 import 'package:vellum/src/features/reader/widgets/vellum_page_painter.dart';
 import 'package:vellum/src/features/reader/widgets/xray_source_peek_overlay.dart';
-import 'package:vellum/src/features/reflow_studio/models/reflow_config_dto.dart';
 import 'package:vellum/src/features/reflow_studio/reflow_studio_screen.dart';
 import 'package:wakelock_plus/wakelock_plus.dart';
 
@@ -58,9 +58,11 @@ class _VellumReaderScreenState extends ConsumerState<VellumReaderScreen> {
   ActiveTextSelection? _activeSelection;
   int? _selectionVirtualIndex;
   double? _selectionViewportTop;
-  double? _hudScrubValue;
+  final ValueNotifier<double?> _hudScrubNotifier = ValueNotifier<double?>(null);
   ReadingAnchor? _scrubReturnAnchor;
   int? _scrubReturnPageLabel;
+  List<_ScrollSliceFrame>? _cachedScrollFrames;
+  Object? _cachedScrollKey;
 
   static const double _minTopReadingMargin = 56.0;
   static const double _minBottomNavReserve = 48.0;
@@ -109,6 +111,7 @@ class _VellumReaderScreenState extends ConsumerState<VellumReaderScreen> {
   void dispose() {
     _pageController?.dispose();
     _verticalScrollController?.dispose();
+    _hudScrubNotifier.dispose();
     SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
     try {
       WakelockPlus.disable();
@@ -147,6 +150,15 @@ class _VellumReaderScreenState extends ConsumerState<VellumReaderScreen> {
     double viewportHeight,
   ) {
     final pages = state.virtualPages;
+    final cacheKey = (
+      pages,
+      viewportHeight,
+      state.contentInsets,
+      state.committedTypography.paragraphSpacing,
+    );
+    if (_cachedScrollFrames != null && _cachedScrollKey == cacheKey) {
+      return _cachedScrollFrames!;
+    }
     final frames = <_ScrollSliceFrame>[];
     var cursor = 0.0;
     for (var i = 0; i < pages.length; i++) {
@@ -179,7 +191,29 @@ class _VellumReaderScreenState extends ConsumerState<VellumReaderScreen> {
         ),
       );
     }
+    _scrollItemKeys.removeWhere((k, _) => k >= pages.length);
+    _cachedScrollKey = cacheKey;
+    _cachedScrollFrames = frames;
     return frames;
+  }
+
+  static int _findActiveScrollIndex(
+    List<_ScrollSliceFrame> frames,
+    double probeOffset,
+  ) {
+    var lo = 0;
+    var hi = frames.length - 1;
+    var best = 0;
+    while (lo <= hi) {
+      final mid = (lo + hi) >> 1;
+      if (probeOffset >= frames[mid].startOffset) {
+        best = mid;
+        lo = mid + 1;
+      } else {
+        hi = mid - 1;
+      }
+    }
+    return best;
   }
 
   void _syncPageController(int targetIndex) {
@@ -569,7 +603,7 @@ class _VellumReaderScreenState extends ConsumerState<VellumReaderScreen> {
           booksRootDir: p.dirname(state.bookDir),
           pdfPath: p.join(state.bookDir, 'source.pdf'),
           totalSourcePages: state.manifest.totalSourcePages,
-          initialConfig: ReflowConfigDto.fromJson(state.manifest.reflowConfig),
+          initialConfig: state.manifest.reflowConfig,
           palette: state.committedTypography.palette,
         ),
       ),
@@ -707,6 +741,39 @@ class _VellumReaderScreenState extends ConsumerState<VellumReaderScreen> {
     }
   }
 
+  Widget _buildRenderedPage(
+    ReaderState state,
+    int index,
+    ReaderController controller,
+    VellumThemePalette palette,
+    double viewportWidth,
+  ) {
+    return _VellumRenderedPage(
+      pageRef: state.virtualPages[index],
+      bookId: state.manifest.bookId,
+      bookDir: state.bookDir,
+      painterPool: controller.painterPool,
+      palette: palette,
+      viewportWidth: viewportWidth,
+    );
+  }
+
+  Future<void> _onVirtualPageIndexChanged(
+    ReaderController controller,
+    int index,
+  ) async {
+    if (_isSyncingPageController) return;
+    if (_hudVisible && mounted) {
+      setState(() => _hudVisible = false);
+    }
+    final rebased = await controller.onVirtualPageSettled(index);
+    if (rebased != null && mounted) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _syncPageController(rebased);
+      });
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     ref.listen<AsyncValue<ReaderState>>(
@@ -823,32 +890,17 @@ class _VellumReaderScreenState extends ConsumerState<VellumReaderScreen> {
                                     ? const NeverScrollableScrollPhysics()
                                     : const VellumPagePhysics(),
                                 palette: palette,
-                                onPageChanged: (index) async {
-                                  if (_isSyncingPageController) return;
-                                  if (_hudVisible && mounted) {
-                                    setState(() => _hudVisible = false);
-                                  }
-                                  final rebased = await controller
-                                      .onVirtualPageSettled(index);
-                                  if (rebased != null && mounted) {
-                                    WidgetsBinding.instance
-                                        .addPostFrameCallback((_) {
-                                      if (mounted) _syncPageController(rebased);
-                                    });
-                                  }
-                                },
-                                pageBuilder: (context, index) {
-                                  final pageRef = state.virtualPages[index];
-                                  controller.painterPool.warmPage(pageRef.slice);
-                                  return _VellumRenderedPage(
-                                    pageRef: pageRef,
-                                    bookId: state.manifest.bookId,
-                                    bookDir: state.bookDir,
-                                    painterPool: controller.painterPool,
-                                    palette: palette,
-                                    viewportWidth: size.width,
-                                  );
-                                },
+                                onPageChanged: (index) =>
+                                    _onVirtualPageIndexChanged(
+                                        controller, index),
+                                pageBuilder: (context, index) =>
+                                    _buildRenderedPage(
+                                  state,
+                                  index,
+                                  controller,
+                                  palette,
+                                  size.width,
+                                ),
                               )
                             : PageView.builder(
                                 controller: pageController,
@@ -858,34 +910,18 @@ class _VellumReaderScreenState extends ConsumerState<VellumReaderScreen> {
                                         ? const ClampingScrollPhysics()
                                         : const VellumPagePhysics()),
                                 itemCount: state.virtualPages.length,
-                                onPageChanged: (index) async {
-                                  if (_isSyncingPageController) return;
-                                  if (_hudVisible && mounted) {
-                                    setState(() => _hudVisible = false);
-                                  }
-                                  final rebased = await controller
-                                      .onVirtualPageSettled(index);
-                                  if (rebased != null && mounted) {
-                                    WidgetsBinding.instance
-                                        .addPostFrameCallback((_) {
-                                      if (mounted) _syncPageController(rebased);
-                                    });
-                                  }
-                                },
-                                itemBuilder: (context, index) {
-                                  final pageRef = state.virtualPages[index];
-                                  controller.painterPool.warmPage(pageRef.slice);
-                                  return RepaintBoundary(
-                                    child: _VellumRenderedPage(
-                                      pageRef: pageRef,
-                                      bookId: state.manifest.bookId,
-                                      bookDir: state.bookDir,
-                                      painterPool: controller.painterPool,
-                                      palette: palette,
-                                      viewportWidth: size.width,
-                                    ),
-                                  );
-                                },
+                                onPageChanged: (index) =>
+                                    _onVirtualPageIndexChanged(
+                                        controller, index),
+                                itemBuilder: (context, index) => RepaintBoundary(
+                                  child: _buildRenderedPage(
+                                    state,
+                                    index,
+                                    controller,
+                                    palette,
+                                    size.width,
+                                  ),
+                                ),
                               ),
                   ),
 
@@ -1093,7 +1129,7 @@ class _VellumReaderScreenState extends ConsumerState<VellumReaderScreen> {
                         _activeSelection == null,
                     state: state,
                     palette: palette,
-                    scrubValue: _hudScrubValue,
+                    scrubListenable: _hudScrubNotifier,
                     returnPageLabel: _scrubReturnPageLabel,
                     onBack: () => Navigator.of(context).maybePop(),
                     onOpenToc: () => _openTocSheet(state),
@@ -1101,9 +1137,9 @@ class _VellumReaderScreenState extends ConsumerState<VellumReaderScreen> {
                     onOpenReflow: () => _openReflowStudio(state),
                     onOpenXRay: () => _openXRayPeek(state),
                     onOpenTypography: () => _openTypographySheet(state),
-                    onScrubChanged: (v) => setState(() => _hudScrubValue = v),
+                    onScrubChanged: (v) => _hudScrubNotifier.value = v,
                     onScrubCommitted: (v) async {
-                      setState(() => _hudScrubValue = null);
+                      _hudScrubNotifier.value = null;
                       await _jumpToVirtualPageFromScrubber(v.round(), state);
                     },
                     onReturnToOrigin: _scrubReturnAnchor == null
@@ -1145,14 +1181,7 @@ class _VellumReaderScreenState extends ConsumerState<VellumReaderScreen> {
           final visibleScrollH =
               math.max(120.0, viewportSize.height - state.contentInsets.vertical);
           final probe = scrollController.offset + visibleScrollH * 0.25;
-          var activeIdx = 0;
-          for (var i = 0; i < frames.length; i++) {
-            if (probe >= frames[i].startOffset) {
-              activeIdx = i;
-            } else {
-              break;
-            }
-          }
+          final activeIdx = _findActiveScrollIndex(frames, probe);
           final nearEdge = activeIdx <= 1 || activeIdx >= frames.length - 2;
           if (notification is ScrollEndNotification || nearEdge) {
             final currentOffsetDelta =
@@ -1204,7 +1233,6 @@ class _VellumReaderScreenState extends ConsumerState<VellumReaderScreen> {
         itemBuilder: (context, index) {
           final pageRef = state.virtualPages[index];
           final frame = frames[index];
-          controller.painterPool.warmPage(pageRef.slice);
           final itemKey = _scrollItemKeys.putIfAbsent(index, GlobalKey.new);
 
           return KeyedSubtree(
@@ -1335,7 +1363,6 @@ class _VellumRenderedPage extends StatelessWidget {
               chapter: pageRef.entry.chapter,
               painterPool: painterPool,
               highlights: pageRef.entry.highlights,
-              highlightColor: palette.accent,
             ),
           ),
           for (final vis in visualElements)
@@ -1416,15 +1443,22 @@ class _HudGlassBar extends StatelessWidget {
               padding: padding,
               child: ClipRRect(
                 borderRadius: BorderRadius.circular(18),
-                child: BackdropFilter(
-                  filter: ImageFilter.blur(sigmaX: 14, sigmaY: 14),
-                  child: Container(
-                    height: height,
-                    padding: EdgeInsets.symmetric(horizontal: isTop ? 6 : 16),
-                    color: palette.hudSurface,
-                    child: child,
-                  ),
-                ),
+                child: visible
+                    ? BackdropFilter(
+                        filter: ImageFilter.blur(sigmaX: 14, sigmaY: 14),
+                        child: Container(
+                          height: height,
+                          padding: EdgeInsets.symmetric(horizontal: isTop ? 6 : 16),
+                          color: palette.hudSurface,
+                          child: child,
+                        ),
+                      )
+                    : Container(
+                        height: height,
+                        padding: EdgeInsets.symmetric(horizontal: isTop ? 6 : 16),
+                        color: palette.hudSurface,
+                        child: child,
+                      ),
               ),
             ),
           ),
@@ -1438,7 +1472,7 @@ class _FloatingGlassHud extends StatelessWidget {
   final bool visible;
   final ReaderState state;
   final VellumThemePalette palette;
-  final double? scrubValue;
+  final ValueListenable<double?> scrubListenable;
   final int? returnPageLabel;
   final VoidCallback onBack;
   final VoidCallback? onOpenToc;
@@ -1454,7 +1488,7 @@ class _FloatingGlassHud extends StatelessWidget {
     required this.visible,
     required this.state,
     required this.palette,
-    required this.scrubValue,
+    required this.scrubListenable,
     required this.returnPageLabel,
     required this.onBack,
     required this.onOpenToc,
@@ -1471,14 +1505,17 @@ class _FloatingGlassHud extends StatelessWidget {
   Widget build(BuildContext context) {
     final pages = state.virtualPages;
     final maxIdx = math.max(0, pages.length - 1);
-    final activeScrubIdx = (scrubValue ?? state.currentVirtualIndex.toDouble())
-        .round()
-        .clamp(0, maxIdx);
-    final previewRef = pages.isEmpty ? null : pages[activeScrubIdx];
     final bottomReserve = math.max(48.0, state.contentInsets.bottom - 2.0);
 
-    return Stack(
-      children: [
+    return ValueListenableBuilder<double?>(
+      valueListenable: scrubListenable,
+      builder: (context, scrubValue, _) {
+        final activeScrubIdx = (scrubValue ?? state.currentVirtualIndex.toDouble())
+            .round()
+            .clamp(0, maxIdx);
+        final previewRef = pages.isEmpty ? null : pages[activeScrubIdx];
+        return Stack(
+          children: [
         _HudGlassBar(
           visible: visible,
           isTop: true,
@@ -1732,6 +1769,8 @@ class _FloatingGlassHud extends StatelessWidget {
           ),
         ),
       ],
+    );
+      },
     );
   }
 }

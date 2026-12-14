@@ -549,7 +549,7 @@ PageHitTestResult? hitTestPageSlice({
       final pos = tp.getPositionForOffset(Offset(dx, dy));
       final offset = pos.offset.clamp(el.startUtf16, el.endUtf16);
 
-      String? footnoteId;
+      String? resolvedFootnoteId;
       final block = blocksById[el.blockId];
       final spans = switch (block) {
         ParagraphBlock(:final spans) => spans,
@@ -557,10 +557,9 @@ PageHitTestResult? hitTestPageSlice({
         _ => const <InlineSpanDto>[],
       };
       for (final span in spans) {
-        if (span.kind == SpanStyleKind.footnoteRef &&
-            offset >= (span.start - 1) &&
-            offset <= span.end) {
-          footnoteId = span.footnoteId;
+        if (span.style case FootnoteRefSpanStyle(:final footnoteId)
+            when offset >= (span.start - 1) && offset <= span.end) {
+          resolvedFootnoteId = footnoteId;
           break;
         }
       }
@@ -568,7 +567,7 @@ PageHitTestResult? hitTestPageSlice({
       return PageHitTestResult(
         blockId: el.blockId,
         utf16Offset: offset,
-        footnoteId: footnoteId,
+        footnoteId: resolvedFootnoteId,
       );
     }
   }
@@ -750,7 +749,16 @@ class _AnchorPreviewPainter extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(covariant _AnchorPreviewPainter oldDelegate) => true;
+  bool shouldRepaint(covariant _AnchorPreviewPainter oldDelegate) {
+    if (oldDelegate.items.length != items.length) return true;
+    for (var i = 0; i < items.length; i++) {
+      if (!identical(oldDelegate.items[i].$1, items[i].$1) ||
+          !identical(oldDelegate.items[i].$2, items[i].$2)) {
+        return true;
+      }
+    }
+    return false;
+  }
 }
 
 TextPainter _layoutBlockTextPainter({
@@ -782,14 +790,7 @@ double _insetLeftForBlock(SemanticBlock block, TypographySettings settings) {
   };
 }
 
-int _blockTextLength(SemanticBlock block) => switch (block) {
-      HeadingBlock(:final text) => text.length,
-      ParagraphBlock(:final text) => text.length,
-      BlockquoteBlock(:final text) => text.length,
-      CodeBlock(:final text) => text.length,
-      HybridFigureBlock(:final caption) => caption?.length ?? 0,
-      SceneBreakBlock(:final glyph) => glyph?.length ?? 0,
-    };
+int _blockTextLength(SemanticBlock block) => block.textLength;
 
 double _lineTop(List<LineMetrics> lines, int lineIndex) {
   if (lineIndex <= 0) return 0.0;

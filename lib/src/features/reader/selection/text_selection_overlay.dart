@@ -99,11 +99,16 @@ class _VellumTextSelectionOverlayState
       return const SizedBox.shrink();
     }
 
-    final payload = SelectionResolver.extractPayload(
-      selection: widget.selection,
-      chapter: widget.chapter,
-    );
-    final singleWord = SelectionResolver.extractSingleWord(payload.quotedText);
+    final String? singleWord;
+    if (_isDragging) {
+      singleWord = null;
+    } else {
+      final payload = SelectionResolver.extractPayload(
+        selection: widget.selection,
+        chapter: widget.chapter,
+      );
+      singleWord = SelectionResolver.extractSingleWord(payload.quotedText);
+    }
 
     // Auto-flip floating toolbar above selection, or below if top space < 118px.
     const toolbarEstimatedHeight = 96.0;
@@ -126,7 +131,7 @@ class _VellumTextSelectionOverlayState
               painter: _ActiveSelectionPainter(
                 geometry: geometry,
                 washColor: widget.selection.colorToken
-                    .wash(widget.palette.isDark),
+                    .wash(isDark: widget.palette.isDark),
                 handleColor: widget.palette.accent,
               ),
             ),
@@ -262,7 +267,7 @@ class _TeardropHandlePainter extends CustomPainter {
   @override
   void paint(Canvas canvas, Size size) {
     final cx = size.width * 0.5;
-    final topY = 6.0;
+    const topY = 6.0;
     const radius = 8.0;
     final circleCenter = Offset(
       isStart ? cx - 2.0 : cx + 2.0,

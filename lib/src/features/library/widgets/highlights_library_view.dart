@@ -200,7 +200,7 @@ class _HighlightsLibraryViewState extends State<HighlightsLibraryView> {
         ],
       ),
     );
-    if (confirmed == true) {
+    if (confirmed ?? false) {
       await widget.onDeleteAnnotation(item.annotationId);
     }
   }
@@ -339,11 +339,12 @@ class _HighlightsLibraryViewState extends State<HighlightsLibraryView> {
                       child: FilterChip(
                         key: ValueKey('notes_color_${token.token}'),
                         showCheckmark: false,
-                        selectedColor:
-                            token.swatch(palette.isDark).withValues(alpha: 0.18),
+                        selectedColor: token
+                            .swatch(isDark: palette.isDark)
+                            .withValues(alpha: 0.18),
                         side: BorderSide(
                           color: _selectedColor == token
-                              ? token.swatch(palette.isDark)
+                              ? token.swatch(isDark: palette.isDark)
                               : palette.mutedForeground.withValues(alpha: 0.25),
                         ),
                         avatar: Container(
@@ -351,7 +352,7 @@ class _HighlightsLibraryViewState extends State<HighlightsLibraryView> {
                           height: 12,
                           decoration: BoxDecoration(
                             shape: BoxShape.circle,
-                            color: token.swatch(palette.isDark),
+                            color: token.swatch(isDark: palette.isDark),
                           ),
                         ),
                         label: Text(
@@ -498,10 +499,17 @@ class _BookNotesFolderCard extends StatelessWidget {
     final coverFile = (booksRootDir != null && folder.coverRelPath != null)
         ? File(p.join(booksRootDir!, folder.bookId, folder.coverRelPath!))
         : null;
-    final hasCover = coverFile != null && coverFile.existsSync();
     final preview = (folder.latestItem.noteMarkdown?.trim().isNotEmpty ?? false)
         ? folder.latestItem.noteMarkdown!.trim()
         : folder.latestItem.quotedText.trim();
+    final folderFallback = Container(
+      color: palette.accent.withValues(alpha: 0.14),
+      child: Icon(
+        Icons.folder_rounded,
+        color: palette.accent,
+        size: 26,
+      ),
+    );
 
     return Material(
       key: ValueKey('notes_folder_${folder.bookId}'),
@@ -528,24 +536,18 @@ class _BookNotesFolderCard extends StatelessWidget {
                   children: [
                     ClipRRect(
                       borderRadius: BorderRadius.circular(8),
-                      child: hasCover
+                      child: coverFile != null
                           ? Image(
                               image: ResizeImage(
                                 FileImage(coverFile),
                                 width: 144,
                               ),
                               fit: BoxFit.cover,
+                              errorBuilder: (ctx, err, stack) => folderFallback,
                             )
-                          : Container(
-                              color: palette.accent.withValues(alpha: 0.14),
-                              child: Icon(
-                                Icons.folder_rounded,
-                                color: palette.accent,
-                                size: 26,
-                              ),
-                            ),
+                          : folderFallback,
                     ),
-                    if (hasCover)
+                    if (coverFile != null)
                       Positioned(
                         right: 2,
                         bottom: 2,
@@ -688,8 +690,8 @@ class _AnnotationCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colorToken = HighlightColorToken.fromToken(item.colorToken);
-    final swatch = colorToken.swatch(palette.isDark);
-    final wash = colorToken.wash(palette.isDark);
+    final swatch = colorToken.swatch(isDark: palette.isDark);
+    final wash = colorToken.wash(isDark: palette.isDark);
     final hasNote =
         item.noteMarkdown != null && item.noteMarkdown!.trim().isNotEmpty;
 

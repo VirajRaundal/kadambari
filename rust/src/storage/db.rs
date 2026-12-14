@@ -96,7 +96,10 @@ impl VellumDb {
             "PRAGMA journal_mode = WAL;
              PRAGMA synchronous = NORMAL;
              PRAGMA foreign_keys = ON;
-             PRAGMA busy_timeout = 5000;",
+             PRAGMA busy_timeout = 5000;
+             PRAGMA cache_size = -16384;
+             PRAGMA temp_store = MEMORY;
+             PRAGMA mmap_size = 67108864;",
         )?;
 
         let user_version: i64 = writer.query_row("PRAGMA user_version", [], |r| r.get(0))?;
@@ -107,7 +110,13 @@ impl VellumDb {
                 "INSERT INTO device_meta (id, device_id, last_hlc) VALUES (1, 'local', '0')",
                 [],
             )?;
-            tx.pragma_update(None, "user_version", 3)?;
+            tx.execute_batch(
+                "CREATE INDEX IF NOT EXISTS idx_book_tags_tag
+                     ON book_tags(tag_id, book_id) WHERE deleted_at_hlc IS NULL;
+                 CREATE INDEX IF NOT EXISTS idx_annotations_active_created
+                     ON annotations(created_at_ms DESC, color_token) WHERE deleted_at_hlc IS NULL;",
+            )?;
+            tx.pragma_update(None, "user_version", 4)?;
             tx.commit()?;
         } else {
             if user_version < 2 {
@@ -145,6 +154,17 @@ impl VellumDb {
                 tx.pragma_update(None, "user_version", 3)?;
                 tx.commit()?;
             }
+            if user_version < 4 {
+                let tx = writer.transaction()?;
+                tx.execute_batch(
+                    "CREATE INDEX IF NOT EXISTS idx_book_tags_tag
+                         ON book_tags(tag_id, book_id) WHERE deleted_at_hlc IS NULL;
+                     CREATE INDEX IF NOT EXISTS idx_annotations_active_created
+                         ON annotations(created_at_ms DESC, color_token) WHERE deleted_at_hlc IS NULL;",
+                )?;
+                tx.pragma_update(None, "user_version", 4)?;
+                tx.commit()?;
+            }
         }
 
         let reader = Connection::open_with_flags(
@@ -154,7 +174,10 @@ impl VellumDb {
         .with_context(|| format!("Failed opening SQLite reader at {}", db_path.display()))?;
         reader.execute_batch(
             "PRAGMA query_only = ON;
-             PRAGMA busy_timeout = 5000;",
+             PRAGMA busy_timeout = 5000;
+             PRAGMA cache_size = -16384;
+             PRAGMA temp_store = MEMORY;
+             PRAGMA mmap_size = 67108864;",
         )?;
 
         Ok(Self {
@@ -231,7 +254,6 @@ impl VellumDb {
                 }
             }
             tx.commit()?;
-            conn.execute_batch("PRAGMA wal_checkpoint(TRUNCATE);")?;
             Ok(())
         })
     }
@@ -295,35 +317,17 @@ impl VellumDb {
         };
         let lim = limit.max(1) as i64;
         let raw_matches: Vec<(String, u32, u32)> = self.with_reader(|conn| {
-            let mut rows_out = Vec::new();
-            if let Some(bid) = book_id {
-                let mut stmt = conn.prepare(
-                    "SELECT m.book_id, m.chapter_index, m.block_id
-                     FROM blocks_fts
-                     JOIN block_fts_meta m ON m.doc_id = blocks_fts.rowid
-                     WHERE blocks_fts MATCH ?1 AND m.book_id = ?2
-                     ORDER BY bm25(blocks_fts)
-                     LIMIT ?3",
-                )?;
-                let rows = stmt.query_map(params![sanitized, bid, lim], map_fts_meta_row)?;
-                for r in rows {
-                    rows_out.push(r?);
-                }
-            } else {
-                let mut stmt = conn.prepare(
-                    "SELECT m.book_id, m.chapter_index, m.block_id
-                     FROM blocks_fts
-                     JOIN block_fts_meta m ON m.doc_id = blocks_fts.rowid
-                     WHERE blocks_fts MATCH ?1
-                     ORDER BY bm25(blocks_fts)
-                     LIMIT ?2",
-                )?;
-                let rows = stmt.query_map(params![sanitized, lim], map_fts_meta_row)?;
-                for r in rows {
-                    rows_out.push(r?);
-                }
-            }
-            Ok(rows_out)
+            let mut stmt = conn.prepare_cached(
+                "SELECT m.book_id, m.chapter_index, m.block_id
+                 FROM blocks_fts
+                 JOIN block_fts_meta m ON m.doc_id = blocks_fts.rowid
+                 WHERE blocks_fts MATCH ?1 AND (?2 IS NULL OR m.book_id = ?2)
+                 ORDER BY bm25(blocks_fts)
+                 LIMIT ?3",
+            )?;
+            let rows = stmt.query_map(params![sanitized, book_id, lim], map_fts_meta_row)?;
+            rows.collect::<rusqlite::Result<Vec<_>>>()
+                .map_err(Into::into)
         })?;
 
         let mut chapter_cache: HashMap<(String, u32), ChapterDoc> = HashMap::new();
@@ -344,7 +348,13 @@ impl VellumDb {
 
             let snippet = chapter_cache
                 .get(&(hit_book_id.clone(), ch_idx))
-                .and_then(|doc| doc.blocks.iter().find(|b| b.id() == blk_id))
+                .and_then(|doc| {
+                    doc.blocks
+                        .binary_search_by_key(&blk_id, |b| b.id())
+                        .ok()
+                        .map(|idx| &doc.blocks[idx])
+                        .or_else(|| doc.blocks.iter().find(|b| b.id() == blk_id))
+                })
                 .map(|blk| build_fts_snippet(blk.text(), raw_query))
                 .unwrap_or_else(|| format!("Chapter {} match", ch_idx + 1));
 
@@ -438,50 +448,27 @@ fn build_fts_snippet(text: &str, raw_query: &str) -> String {
         .filter(|t| !t.is_empty())
         .collect();
 
-    let lower = trimmed.to_lowercase();
-    let mut best_match: Option<(usize, usize)> = None;
-    for tok in &tokens {
-        if let Some(byte_idx) = lower.find(tok.as_str()) {
-            // Map byte offset safely on char boundary
-            if trimmed.is_char_boundary(byte_idx) && trimmed.is_char_boundary(byte_idx + tok.len())
-            {
-                best_match = Some((byte_idx, byte_idx + tok.len()));
-                break;
-            }
-        }
-    }
-
-    let chars: Vec<(usize, char)> = trimmed.char_indices().collect();
-    let total_chars = chars.len();
     let max_window = 140usize;
+    let first_match = tokens
+        .iter()
+        .filter_map(|tok| find_case_insensitive_ascii_safe(trimmed, tok))
+        .min_by_key(|&(start, _)| start);
 
-    let (win_start_char, win_end_char, highlight_range) = if let Some((b_start, b_end)) = best_match
-    {
-        let c_start = chars
-            .iter()
-            .position(|(b, _)| *b >= b_start)
-            .unwrap_or(0);
-        let half = max_window / 2;
-        let ws = c_start.saturating_sub(half);
-        let we = (ws + max_window).min(total_chars);
-        (ws, we, Some((b_start, b_end)))
-    } else {
-        (0, total_chars.min(max_window), None)
-    };
-
-    let b_win_start = chars.get(win_start_char).map(|(b, _)| *b).unwrap_or(0);
-    let b_win_end = if win_end_char < total_chars {
-        chars[win_end_char].0
-    } else {
-        trimmed.len()
-    };
+    let (b_win_start, b_win_end, truncated_left, truncated_right) =
+        if let Some((hs, _)) = first_match {
+            let match_char = trimmed[..hs].chars().count();
+            let win_start_char = match_char.saturating_sub(max_window / 2);
+            slice_char_window(trimmed, win_start_char, max_window)
+        } else {
+            slice_char_window(trimmed, 0, max_window)
+        };
 
     let mut out = String::with_capacity(max_window + 16);
-    if win_start_char > 0 {
+    if truncated_left {
         out.push('…');
     }
 
-    if let Some((hs, he)) = highlight_range {
+    if let Some((hs, he)) = first_match {
         if hs >= b_win_start && he <= b_win_end {
             out.push_str(&trimmed[b_win_start..hs]);
             out.push('\x01');
@@ -495,10 +482,48 @@ fn build_fts_snippet(text: &str, raw_query: &str) -> String {
         out.push_str(&trimmed[b_win_start..b_win_end]);
     }
 
-    if win_end_char < total_chars {
+    if truncated_right {
         out.push('…');
     }
     out
+}
+
+fn find_case_insensitive_ascii_safe(haystack: &str, needle_lower: &str) -> Option<(usize, usize)> {
+    if haystack.is_ascii() && needle_lower.is_ascii() {
+        let lower = haystack.to_ascii_lowercase();
+        let idx = lower.find(needle_lower)?;
+        return Some((idx, idx + needle_lower.len()));
+    }
+    let lower = haystack.to_lowercase();
+    let idx = lower.find(needle_lower)?;
+    let end = idx + needle_lower.len();
+    if haystack.is_char_boundary(idx) && haystack.is_char_boundary(end) {
+        Some((idx, end))
+    } else {
+        None
+    }
+}
+
+fn slice_char_window(text: &str, start_char: usize, max_chars: usize) -> (usize, usize, bool, bool) {
+    let mut b_start = text.len();
+    let mut b_end = text.len();
+    let mut truncated_right = false;
+    let end_char = start_char + max_chars;
+
+    for (ci, (bi, _)) in text.char_indices().enumerate() {
+        if ci == start_char {
+            b_start = bi;
+        }
+        if ci == end_char {
+            b_end = bi;
+            truncated_right = true;
+            break;
+        }
+    }
+    if start_char == 0 {
+        b_start = 0;
+    }
+    (b_start, b_end, start_char > 0, truncated_right)
 }
 
 #[cfg(test)]

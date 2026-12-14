@@ -7,18 +7,17 @@ class VellumPagePainter extends CustomPainter {
   final ChapterDoc chapter;
   final TextPainterPool painterPool;
   final List<HighlightRange> highlights;
-  final Color highlightColor;
 
   VellumPagePainter({
     required this.slice,
     required this.chapter,
     required this.painterPool,
     required this.highlights,
-    required this.highlightColor,
   });
 
   @override
   void paint(Canvas canvas, Size size) {
+    final hlPaint = highlights.isEmpty ? null : Paint();
     for (final el in slice.elements) {
       if (el is! TextBlockSlice) continue;
 
@@ -34,17 +33,19 @@ class VellumPagePainter extends CustomPainter {
       canvas.clipRect(clipRect);
       canvas.translate(el.insetLeft, el.yOffset - el.clipTop);
 
-      for (final hl in highlights) {
-        if (hl.blockId != el.blockId) continue;
-        final boxes = tp.getBoxesForSelection(
-          TextSelection(baseOffset: hl.startUtf16, extentOffset: hl.endUtf16),
-        );
-        final paint = Paint()..color = hl.color.withValues(alpha: 0.35);
-        for (final box in boxes) {
-          canvas.drawRRect(
-            RRect.fromRectAndRadius(box.toRect(), const Radius.circular(3)),
-            paint,
+      if (hlPaint != null) {
+        for (final hl in highlights) {
+          if (hl.blockId != el.blockId) continue;
+          hlPaint.color = hl.color.withValues(alpha: 0.35);
+          final boxes = tp.getBoxesForSelection(
+            TextSelection(baseOffset: hl.startUtf16, extentOffset: hl.endUtf16),
           );
+          for (final box in boxes) {
+            canvas.drawRRect(
+              RRect.fromRectAndRadius(box.toRect(), const Radius.circular(3)),
+              hlPaint,
+            );
+          }
         }
       }
 
@@ -57,6 +58,5 @@ class VellumPagePainter extends CustomPainter {
   bool shouldRepaint(covariant VellumPagePainter old) =>
       old.slice != slice ||
       old.highlights != highlights ||
-      old.highlightColor != highlightColor ||
       old.painterPool != painterPool;
 }

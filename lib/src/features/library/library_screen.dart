@@ -796,16 +796,7 @@ class _BookCoverImage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final coverFile = book.coverRelPath != null
-        ? File(p.join(booksRootDir, book.bookId, book.coverRelPath!))
-        : null;
-    if (coverFile != null && coverFile.existsSync()) {
-      return Image(
-        image: ResizeImage(FileImage(coverFile), width: 360),
-        fit: BoxFit.cover,
-      );
-    }
-    return Container(
+    final fallback = Container(
       padding: const EdgeInsets.all(10),
       color: palette.footnotePill,
       alignment: Alignment.center,
@@ -820,6 +811,13 @@ class _BookCoverImage extends StatelessWidget {
           fontWeight: FontWeight.w700,
         ),
       ),
+    );
+    if (book.coverRelPath == null) return fallback;
+    final coverFile = File(p.join(booksRootDir, book.bookId, book.coverRelPath!));
+    return Image(
+      image: ResizeImage(FileImage(coverFile), width: 360),
+      fit: BoxFit.cover,
+      errorBuilder: (ctx, err, stack) => fallback,
     );
   }
 }

@@ -159,10 +159,6 @@ fn build_fst_from_sqlite(db_path: &Path, out_fst: &Path) -> Result<()> {
 }
 
 fn build_dictionary(cli: &Cli) -> Result<()> {
-    let input_jsonl = cli
-        .input_jsonl
-        .as_deref()
-        .context("input_jsonl is required unless --fst-from-db is passed")?;
     let start = Instant::now();
 
     if let Some(parent) = cli.out_db.parent() {
@@ -175,17 +171,29 @@ fn build_dictionary(cli: &Cli) -> Result<()> {
     let mut conn = Connection::open(&cli.out_db)
         .with_context(|| format!("Failed creating {}", cli.out_db.display()))?;
 
+    setup_dict_schema(&conn)?;
+    let (lemma_count, fst_words) = ingest_kaikki_entries(cli, &mut conn, start)?;
+    if cli.compact && lemma_count > cli.compact_limit {
+        prune_compact_lemmas(&mut conn, cli.compact_limit)?;
+    }
+    finalize_dict_db(conn)?;
+
+    if let Some(fst_path) = &cli.out_fst {
+        write_compressed_fst(fst_path, &fst_words)?;
+    }
+
+    Ok(())
+}
+
+fn setup_dict_schema(conn: &Connection) -> Result<()> {
     conn.execute_batch(
         "PRAGMA page_size = 4096;
          PRAGMA journal_mode = OFF;
          PRAGMA synchronous = OFF;
          PRAGMA locking_mode = EXCLUSIVE;
          PRAGMA temp_store = MEMORY;
-         PRAGMA cache_size = -65536;",
-    )?;
-
-    conn.execute_batch(
-        "CREATE TABLE lemmas (
+         PRAGMA cache_size = -65536;
+         CREATE TABLE lemmas (
              lemma_id   INTEGER PRIMARY KEY,
              word       TEXT NOT NULL COLLATE NOCASE,
              ipa        TEXT,
@@ -204,7 +212,18 @@ fn build_dictionary(cli: &Cli) -> Result<()> {
              synonyms    TEXT
          );",
     )?;
+    Ok(())
+}
 
+fn ingest_kaikki_entries(
+    cli: &Cli,
+    conn: &mut Connection,
+    start: Instant,
+) -> Result<(usize, BTreeSet<String>)> {
+    let input_jsonl = cli
+        .input_jsonl
+        .as_deref()
+        .context("input_jsonl is required unless --fst-from-db is passed")?;
     let reader = open_streaming_reader(input_jsonl)?;
 
     let mut lemma_ids: HashMap<String, i64> = HashMap::with_capacity(200_000);
@@ -242,7 +261,7 @@ fn build_dictionary(cli: &Cli) -> Result<()> {
                 break;
             }
             lines_read += 1;
-            if lines_read % 200_000 == 0 {
+            if lines_read.is_multiple_of(200_000) {
                 println!(
                     "  ... scanned {:>7} lines | {} lemmas | {} senses ({:.1}s)",
                     lines_read,
@@ -277,41 +296,8 @@ fn build_dictionary(cli: &Cli) -> Result<()> {
                 fst_words.insert(word_lc.clone());
             }
 
-            let mut real_senses = Vec::new();
-            let mut form_targets = Vec::new();
-
-            for s in &entry.senses {
-                let is_form_stub = !s.form_of.is_empty()
-                    || !s.alt_of.is_empty()
-                    || s.tags.iter().any(|t| t == "form-of" || t == "alt-of");
-
-                if is_form_stub {
-                    for target in s.form_of.iter().chain(s.alt_of.iter()) {
-                        if let Some(tw) = target.word.as_deref() {
-                            let tw_clean = tw.trim().to_lowercase();
-                            if is_valid_lexical_headword(&tw_clean) && tw_clean != word_lc {
-                                form_targets.push(tw_clean);
-                            }
-                        }
-                    }
-                    continue;
-                }
-
-                if !cli.include_archaic
-                    && s.tags.iter().any(|t| ARCHAIC_TAGS.contains(&t.as_str()))
-                {
-                    continue;
-                }
-
-                let Some(def) = s.glosses.last().map(|g| g.trim()).filter(|g| !g.is_empty()) else {
-                    continue;
-                };
-                if def.len() < 4 || def.len() > 360 {
-                    continue;
-                }
-
-                real_senses.push((s, def));
-            }
+            let (real_senses, form_targets) =
+                partition_entry_senses(&entry, &word_lc, cli.include_archaic);
 
             for target_lc in form_targets {
                 pending_inflections.push((word_lc.clone(), target_lc));
@@ -321,59 +307,26 @@ fn build_dictionary(cli: &Cli) -> Result<()> {
                 continue;
             }
 
-            let ipa = select_best_ipa(&entry.sounds);
-            let etym = if cli.compact {
-                None
-            } else {
-                entry
-                    .etymology_text
-                    .as_deref()
-                    .and_then(|e| sanitize_etymology(e, 320))
-            };
+            let lemma_id = upsert_lemma_row(
+                &entry,
+                cli.compact,
+                word,
+                &word_lc,
+                &mut lemma_ids,
+                &mut lemma_has_ipa,
+                &mut lemma_has_etym,
+                &mut next_lemma_id,
+                &mut ins_lemma,
+                &mut upd_ipa,
+                &mut upd_etym,
+            )?;
 
-            let lemma_id = if let Some(&existing_id) = lemma_ids.get(&word_lc) {
-                if let Some(ref ipa_val) = ipa {
-                    if lemma_has_ipa.insert(existing_id) {
-                        upd_ipa.execute(params![ipa_val, existing_id])?;
-                    }
-                }
-                if let Some(ref etym_val) = etym {
-                    if lemma_has_etym.insert(existing_id) {
-                        upd_etym.execute(params![etym_val, existing_id])?;
-                    }
-                }
-                existing_id
-            } else {
-                let id = next_lemma_id;
-                next_lemma_id += 1;
-                ins_lemma.execute(params![id, word, ipa, etym])?;
-                lemma_ids.insert(word_lc.clone(), id);
-                if ipa.is_some() {
-                    lemma_has_ipa.insert(id);
-                }
-                if etym.is_some() {
-                    lemma_has_etym.insert(id);
-                }
-                id
-            };
-
-            for f in &entry.forms {
-                if f.tags
-                    .iter()
-                    .any(|t| IGNORED_FORM_TAGS.contains(&t.as_str()))
-                {
-                    continue;
-                }
-                if let Some(raw_form) = f.form.as_deref() {
-                    let form_lc = raw_form.trim().to_lowercase();
-                    if is_valid_lexical_headword(&form_lc) && form_lc != word_lc {
-                        pending_inflections.push((form_lc.clone(), word_lc.clone()));
-                        if cli.out_fst.is_some() && is_valid_fst_word(&form_lc) {
-                            fst_words.insert(form_lc);
-                        }
-                    }
-                }
-            }
+            collect_entry_forms(
+                &entry.forms,
+                &word_lc,
+                &mut pending_inflections,
+                cli.out_fst.is_some().then_some(&mut fst_words),
+            );
 
             let entry_syns: Vec<&str> = entry
                 .synonyms
@@ -385,64 +338,22 @@ fn build_dictionary(cli: &Cli) -> Result<()> {
                 .collect();
 
             let total_so_far = lemma_sense_counts.entry(lemma_id).or_insert(0);
-            let mut added_for_pos = 0usize;
-            let mut seen_defs: HashSet<&str> = HashSet::new();
-
-            let max_per_pos = if cli.compact {
-                cli.max_senses_per_pos.min(2)
-            } else {
-                cli.max_senses_per_pos
-            };
-            for (s, def) in real_senses {
-                if *total_so_far >= cli.max_senses_per_lemma
-                    || added_for_pos >= max_per_pos
-                {
-                    break;
-                }
-                if !seen_defs.insert(def) {
-                    continue;
-                }
-
-                let example = if cli.compact {
-                    None
-                } else {
-                    s.examples
-                        .iter()
-                        .filter_map(|ex| ex.text.as_deref())
-                        .map(str::trim)
-                        .find(|t| t.len() >= 10 && t.len() <= 180)
-                        .map(|t| t.replace('\n', " "))
-                };
-
-                let syn_csv = build_synonym_csv(&s.synonyms, &entry_syns, added_for_pos == 0);
-
-                ins_sense.execute(params![lemma_id, pos, def, example, syn_csv])?;
-                *total_so_far += 1;
-                added_for_pos += 1;
-                senses_inserted += 1;
-            }
+            senses_inserted += insert_entry_senses(
+                &mut ins_sense,
+                cli,
+                lemma_id,
+                pos,
+                &real_senses,
+                &entry_syns,
+                total_so_far,
+            )?;
         }
 
-        let mut ins_infl = tx.prepare(
-            "INSERT OR IGNORE INTO inflections (form, lemma_id) VALUES (?1, ?2)",
-        )?;
-        let mut inflections_inserted: u64 = 0;
-
-        for (form_lc, target_lemma_lc) in pending_inflections {
-            if lemma_ids.contains_key(&form_lc) {
-                continue;
-            }
-            if let Some(&target_id) = lemma_ids.get(&target_lemma_lc) {
-                ins_infl.execute(params![form_lc, target_id])?;
-                inflections_inserted += 1;
-            }
-        }
-
+        let inflections_inserted = insert_pending_inflections(&tx, &lemma_ids, pending_inflections)?;
         drop(ins_lemma);
         drop(upd_ipa);
         drop(upd_etym);
         drop(ins_sense);
-        drop(ins_infl);
 
         tx.commit()?;
         println!(
@@ -453,36 +364,214 @@ fn build_dictionary(cli: &Cli) -> Result<()> {
         );
     }
 
-    if cli.compact && lemma_ids.len() > cli.compact_limit {
-        let tx = conn.transaction()?;
-        tx.execute_batch(
-            "CREATE TEMP TABLE keep_lemmas AS
-             SELECT l.lemma_id
-             FROM lemmas l
-             JOIN (
-                 SELECT lemma_id, COUNT(*) AS cnt
-                 FROM senses
-                 GROUP BY lemma_id
-             ) s ON s.lemma_id = l.lemma_id
-             ORDER BY
-                 (CASE WHEN l.ipa IS NOT NULL THEN 8 ELSE 0 END)
-                 + MIN(s.cnt, 6)
-                 + (CASE WHEN length(l.word) <= 10 AND l.word GLOB '[a-z]*' THEN 5 ELSE 0 END) DESC,
-                 length(l.word) ASC;",
-        )?;
-        tx.execute(
-            "DELETE FROM keep_lemmas WHERE rowid > ?1;",
-            params![cli.compact_limit as i64],
-        )?;
-        tx.execute_batch(
-            "DELETE FROM senses WHERE lemma_id NOT IN (SELECT lemma_id FROM keep_lemmas);
-             DELETE FROM inflections WHERE lemma_id NOT IN (SELECT lemma_id FROM keep_lemmas);
-             DELETE FROM lemmas WHERE lemma_id NOT IN (SELECT lemma_id FROM keep_lemmas);
-             DROP TABLE keep_lemmas;",
-        )?;
-        tx.commit()?;
-    }
+    Ok((lemma_ids.len(), fst_words))
+}
 
+fn partition_entry_senses<'a>(
+    entry: &'a KaikkiEntry,
+    word_lc: &str,
+    include_archaic: bool,
+) -> (Vec<(&'a KaikkiSense, &'a str)>, Vec<String>) {
+    let mut real_senses = Vec::new();
+    let mut form_targets = Vec::new();
+    for s in &entry.senses {
+        let is_form_stub = !s.form_of.is_empty()
+            || !s.alt_of.is_empty()
+            || s.tags.iter().any(|t| t == "form-of" || t == "alt-of");
+        if is_form_stub {
+            for target in s.form_of.iter().chain(s.alt_of.iter()) {
+                if let Some(tw) = target.word.as_deref() {
+                    let tw_clean = tw.trim().to_lowercase();
+                    if is_valid_lexical_headword(&tw_clean) && tw_clean != word_lc {
+                        form_targets.push(tw_clean);
+                    }
+                }
+            }
+            continue;
+        }
+        if !include_archaic && s.tags.iter().any(|t| ARCHAIC_TAGS.contains(&t.as_str())) {
+            continue;
+        }
+        if let Some(def) = s
+            .glosses
+            .last()
+            .map(|g| g.trim())
+            .filter(|g| g.len() >= 4 && g.len() <= 360)
+        {
+            real_senses.push((s, def));
+        }
+    }
+    (real_senses, form_targets)
+}
+
+#[allow(clippy::too_many_arguments)]
+fn upsert_lemma_row(
+    entry: &KaikkiEntry,
+    compact: bool,
+    word: &str,
+    word_lc: &str,
+    lemma_ids: &mut HashMap<String, i64>,
+    lemma_has_ipa: &mut HashSet<i64>,
+    lemma_has_etym: &mut HashSet<i64>,
+    next_lemma_id: &mut i64,
+    ins_lemma: &mut rusqlite::Statement<'_>,
+    upd_ipa: &mut rusqlite::Statement<'_>,
+    upd_etym: &mut rusqlite::Statement<'_>,
+) -> Result<i64> {
+    let ipa = select_best_ipa(&entry.sounds);
+    let etym = if compact {
+        None
+    } else {
+        entry
+            .etymology_text
+            .as_deref()
+            .and_then(|e| sanitize_etymology(e, 320))
+    };
+    if let Some(&existing_id) = lemma_ids.get(word_lc) {
+        if let Some(ref ipa_val) = ipa {
+            if lemma_has_ipa.insert(existing_id) {
+                upd_ipa.execute(params![ipa_val, existing_id])?;
+            }
+        }
+        if let Some(ref etym_val) = etym {
+            if lemma_has_etym.insert(existing_id) {
+                upd_etym.execute(params![etym_val, existing_id])?;
+            }
+        }
+        return Ok(existing_id);
+    }
+    let id = *next_lemma_id;
+    *next_lemma_id += 1;
+    ins_lemma.execute(params![id, word, ipa, etym])?;
+    lemma_ids.insert(word_lc.to_string(), id);
+    if ipa.is_some() {
+        lemma_has_ipa.insert(id);
+    }
+    if etym.is_some() {
+        lemma_has_etym.insert(id);
+    }
+    Ok(id)
+}
+
+fn collect_entry_forms(
+    forms: &[KaikkiForm],
+    word_lc: &str,
+    pending_inflections: &mut Vec<(String, String)>,
+    mut fst_words: Option<&mut BTreeSet<String>>,
+) {
+    for f in forms {
+        if f.tags.iter().any(|t| IGNORED_FORM_TAGS.contains(&t.as_str())) {
+            continue;
+        }
+        if let Some(raw_form) = f.form.as_deref() {
+            let form_lc = raw_form.trim().to_lowercase();
+            if is_valid_lexical_headword(&form_lc) && form_lc != word_lc {
+                pending_inflections.push((form_lc.clone(), word_lc.to_string()));
+                if let Some(ref mut words) = fst_words {
+                    if is_valid_fst_word(&form_lc) {
+                        words.insert(form_lc);
+                    }
+                }
+            }
+        }
+    }
+}
+
+fn insert_entry_senses(
+    ins_sense: &mut rusqlite::Statement<'_>,
+    cli: &Cli,
+    lemma_id: i64,
+    pos: &str,
+    real_senses: &[(&KaikkiSense, &str)],
+    entry_syns: &[&str],
+    total_so_far: &mut usize,
+) -> Result<u64> {
+    let mut inserted = 0u64;
+    let mut added_for_pos = 0usize;
+    let mut seen_defs: HashSet<&str> = HashSet::new();
+    let max_per_pos = if cli.compact {
+        cli.max_senses_per_pos.min(2)
+    } else {
+        cli.max_senses_per_pos
+    };
+    for (s, def) in real_senses {
+        if *total_so_far >= cli.max_senses_per_lemma || added_for_pos >= max_per_pos {
+            break;
+        }
+        if !seen_defs.insert(def) {
+            continue;
+        }
+        let example = if cli.compact {
+            None
+        } else {
+            s.examples
+                .iter()
+                .filter_map(|ex| ex.text.as_deref())
+                .map(str::trim)
+                .find(|t| t.len() >= 10 && t.len() <= 180)
+                .map(|t| t.replace('\n', " "))
+        };
+        let syn_csv = build_synonym_csv(&s.synonyms, entry_syns, added_for_pos == 0);
+        ins_sense.execute(params![lemma_id, pos, def, example, syn_csv])?;
+        *total_so_far += 1;
+        added_for_pos += 1;
+        inserted += 1;
+    }
+    Ok(inserted)
+}
+
+fn insert_pending_inflections(
+    tx: &rusqlite::Transaction<'_>,
+    lemma_ids: &HashMap<String, i64>,
+    pending_inflections: Vec<(String, String)>,
+) -> Result<u64> {
+    let mut ins_infl = tx.prepare(
+        "INSERT OR IGNORE INTO inflections (form, lemma_id) VALUES (?1, ?2)",
+    )?;
+    let mut inflections_inserted = 0u64;
+    for (form_lc, target_lemma_lc) in pending_inflections {
+        if !lemma_ids.contains_key(&form_lc) {
+            if let Some(&target_id) = lemma_ids.get(&target_lemma_lc) {
+                ins_infl.execute(params![form_lc, target_id])?;
+                inflections_inserted += 1;
+            }
+        }
+    }
+    Ok(inflections_inserted)
+}
+
+fn prune_compact_lemmas(conn: &mut Connection, compact_limit: usize) -> Result<()> {
+    let tx = conn.transaction()?;
+    tx.execute_batch(
+        "CREATE TEMP TABLE keep_lemmas AS
+         SELECT l.lemma_id
+         FROM lemmas l
+         JOIN (
+             SELECT lemma_id, COUNT(*) AS cnt
+             FROM senses
+             GROUP BY lemma_id
+         ) s ON s.lemma_id = l.lemma_id
+         ORDER BY
+             (CASE WHEN l.ipa IS NOT NULL THEN 8 ELSE 0 END)
+             + MIN(s.cnt, 6)
+             + (CASE WHEN length(l.word) <= 10 AND l.word GLOB '[a-z]*' THEN 5 ELSE 0 END) DESC,
+             length(l.word) ASC;",
+    )?;
+    tx.execute(
+        "DELETE FROM keep_lemmas WHERE rowid > ?1;",
+        params![compact_limit as i64],
+    )?;
+    tx.execute_batch(
+        "DELETE FROM senses WHERE lemma_id NOT IN (SELECT lemma_id FROM keep_lemmas);
+         DELETE FROM inflections WHERE lemma_id NOT IN (SELECT lemma_id FROM keep_lemmas);
+         DELETE FROM lemmas WHERE lemma_id NOT IN (SELECT lemma_id FROM keep_lemmas);
+         DROP TABLE keep_lemmas;",
+    )?;
+    tx.commit()?;
+    Ok(())
+}
+
+fn finalize_dict_db(conn: Connection) -> Result<()> {
     conn.execute_batch(
         "CREATE INDEX idx_lemmas_word ON lemmas(word);
          CREATE INDEX idx_senses_lemma ON senses(lemma_id);
@@ -490,12 +579,6 @@ fn build_dictionary(cli: &Cli) -> Result<()> {
          PRAGMA journal_mode = DELETE;
          VACUUM;",
     )?;
-    drop(conn);
-
-    if let Some(fst_path) = &cli.out_fst {
-        write_compressed_fst(fst_path, &fst_words)?;
-    }
-
     Ok(())
 }
 

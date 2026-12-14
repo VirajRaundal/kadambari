@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:vellum/src/core/theme/reader_theme.dart';
+import 'package:vellum/src/features/reflow_studio/models/reflow_config_dto.dart';
 
 @immutable
 class NormRectDto {
@@ -17,14 +18,32 @@ class NormRectDto {
     required this.y1,
   });
 
+  static const NormRectDto fullPage =
+      NormRectDto(x0: 0.0, y0: 0.0, x1: 1.0, y1: 1.0);
+  static const NormRectDto trim8Percent =
+      NormRectDto(x0: 0.08, y0: 0.08, x1: 0.92, y1: 0.92);
+
   factory NormRectDto.fromJson(Map<String, dynamic> json) => NormRectDto(
-        x0: (json['x0'] as num).toDouble(),
-        y0: (json['y0'] as num).toDouble(),
-        x1: (json['x1'] as num).toDouble(),
-        y1: (json['y1'] as num).toDouble(),
+        x0: (json['x0'] as num? ?? 0.0).toDouble().clamp(0.0, 1.0),
+        y0: (json['y0'] as num? ?? 0.0).toDouble().clamp(0.0, 1.0),
+        x1: (json['x1'] as num? ?? 1.0).toDouble().clamp(0.0, 1.0),
+        y1: (json['y1'] as num? ?? 1.0).toDouble().clamp(0.0, 1.0),
       );
 
   Map<String, dynamic> toJson() => {'x0': x0, 'y0': y0, 'x1': x1, 'y1': y1};
+
+  NormRectDto copyWith({
+    double? x0,
+    double? y0,
+    double? x1,
+    double? y1,
+  }) =>
+      NormRectDto(
+        x0: x0 ?? this.x0,
+        y0: y0 ?? this.y0,
+        x1: x1 ?? this.x1,
+        y1: y1 ?? this.y1,
+      );
 
   @override
   bool operator ==(Object other) =>
@@ -63,48 +82,80 @@ class SourceAnchorDto {
   int get hashCode => Object.hash(page, rect);
 }
 
-enum SpanStyleKind {
-  normal,
-  italic,
-  bold,
-  boldItalic,
-  monospace,
-  superscript,
-  footnoteRef;
+/// Strictly typed discriminated union matching Rust `model::SpanStyle`.
+@immutable
+sealed class InlineSpanStyle {
+  const InlineSpanStyle();
 
-  static SpanStyleKind fromWire(String wire) => switch (wire) {
-        'italic' => SpanStyleKind.italic,
-        'bold' => SpanStyleKind.bold,
-        'bold_italic' => SpanStyleKind.boldItalic,
-        'monospace' => SpanStyleKind.monospace,
-        'superscript' => SpanStyleKind.superscript,
-        'footnote_ref' => SpanStyleKind.footnoteRef,
-        _ => SpanStyleKind.normal,
-      };
+  factory InlineSpanStyle.fromJson(Map<String, dynamic> json) {
+    return switch (json['kind'] as String? ?? 'normal') {
+      'italic' => const ItalicSpanStyle(),
+      'bold' => const BoldSpanStyle(),
+      'bold_italic' => const BoldItalicSpanStyle(),
+      'monospace' => const MonospaceSpanStyle(),
+      'superscript' => const SuperscriptSpanStyle(),
+      'footnote_ref' =>
+        FootnoteRefSpanStyle(json['footnote_id'] as String? ?? ''),
+      _ => const NormalSpanStyle(),
+    };
+  }
+}
+
+final class NormalSpanStyle extends InlineSpanStyle {
+  const NormalSpanStyle();
+}
+
+final class ItalicSpanStyle extends InlineSpanStyle {
+  const ItalicSpanStyle();
+}
+
+final class BoldSpanStyle extends InlineSpanStyle {
+  const BoldSpanStyle();
+}
+
+final class BoldItalicSpanStyle extends InlineSpanStyle {
+  const BoldItalicSpanStyle();
+}
+
+final class MonospaceSpanStyle extends InlineSpanStyle {
+  const MonospaceSpanStyle();
+}
+
+final class SuperscriptSpanStyle extends InlineSpanStyle {
+  const SuperscriptSpanStyle();
+}
+
+final class FootnoteRefSpanStyle extends InlineSpanStyle {
+  final String footnoteId;
+  const FootnoteRefSpanStyle(this.footnoteId);
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is FootnoteRefSpanStyle && footnoteId == other.footnoteId;
+
+  @override
+  int get hashCode => footnoteId.hashCode;
 }
 
 @immutable
 class InlineSpanDto {
   final int start;
   final int end;
-  final SpanStyleKind kind;
-  final String? footnoteId;
+  final InlineSpanStyle style;
 
   const InlineSpanDto({
     required this.start,
     required this.end,
-    required this.kind,
-    this.footnoteId,
+    this.style = const NormalSpanStyle(),
   });
 
   factory InlineSpanDto.fromJson(Map<String, dynamic> json) {
-    final style = json['style'] as Map<String, dynamic>;
-    final kind = SpanStyleKind.fromWire(style['kind'] as String? ?? 'normal');
+    final styleJson = json['style'] as Map<String, dynamic>? ?? const {};
     return InlineSpanDto(
       start: (json['start'] as num).toInt(),
       end: (json['end'] as num).toInt(),
-      kind: kind,
-      footnoteId: style['footnote_id'] as String?,
+      style: InlineSpanStyle.fromJson(styleJson),
     );
   }
 
@@ -114,11 +165,10 @@ class InlineSpanDto {
       other is InlineSpanDto &&
           start == other.start &&
           end == other.end &&
-          kind == other.kind &&
-          footnoteId == other.footnoteId;
+          style == other.style;
 
   @override
-  int get hashCode => Object.hash(start, end, kind, footnoteId);
+  int get hashCode => Object.hash(start, end, style);
 }
 
 @immutable
@@ -159,6 +209,17 @@ sealed class SemanticBlock {
 
   int get id;
   List<SourceAnchorDto> get sourceMap;
+
+  String get plainText => switch (this) {
+        HeadingBlock(:final text) => text,
+        ParagraphBlock(:final text) => text,
+        BlockquoteBlock(:final text) => text,
+        CodeBlock(:final text) => text,
+        HybridFigureBlock(:final caption) => caption ?? '',
+        SceneBreakBlock(:final glyph) => glyph ?? '',
+      };
+
+  int get textLength => plainText.length;
 
   factory SemanticBlock.fromJson(Map<String, dynamic> json) {
     final type = json['type'] as String;
@@ -401,7 +462,7 @@ class BookManifest {
   final int totalSourcePages;
   final int totalWords;
   final SplitStrategyUsed strategyUsed;
-  final Map<String, dynamic> reflowConfig;
+  final ReflowConfigDto reflowConfig;
   final List<TocNode> toc;
   final List<ChapterMeta> chapters;
 
@@ -432,8 +493,9 @@ class BookManifest {
         totalWords: (json['total_words'] as num).toInt(),
         strategyUsed:
             SplitStrategyUsed.fromWire(json['strategy_used'] as String? ?? ''),
-        reflowConfig:
-            (json['reflow_config'] as Map<String, dynamic>? ?? const {}),
+        reflowConfig: ReflowConfigDto.fromJson(
+          json['reflow_config'] as Map<String, dynamic>? ?? const {},
+        ),
         toc: (json['toc'] as List<dynamic>? ?? const [])
             .map((e) => TocNode.fromJson(e as Map<String, dynamic>))
             .toList(growable: false),
@@ -458,6 +520,18 @@ class ChapterDoc {
     required this.blocks,
     this.footnotes = const {},
   });
+
+  static final Expando<Map<int, SemanticBlock>> _blockIndexCache =
+      Expando<Map<int, SemanticBlock>>();
+
+  SemanticBlock? blockById(int id) {
+    var index = _blockIndexCache[this];
+    if (index == null) {
+      index = {for (final b in blocks) b.id: b};
+      _blockIndexCache[this] = index;
+    }
+    return index[id];
+  }
 
   factory ChapterDoc.fromJsonString(String rawJson) =>
       ChapterDoc.fromJson(jsonDecode(rawJson) as Map<String, dynamic>);
@@ -848,8 +922,17 @@ TextSpan _buildRichTextSpan(
     return TextSpan(text: text, style: baseStyle);
   }
 
-  final sorted = List<InlineSpanDto>.from(spans)
-    ..sort((a, b) => a.start.compareTo(b.start));
+  var alreadySorted = true;
+  for (var i = 1; i < spans.length; i++) {
+    if (spans[i].start < spans[i - 1].start) {
+      alreadySorted = false;
+      break;
+    }
+  }
+  final sorted = alreadySorted
+      ? spans
+      : (List<InlineSpanDto>.from(spans)
+        ..sort((a, b) => a.start.compareTo(b.start)));
   final children = <TextSpan>[];
   var cursor = 0;
 
@@ -863,7 +946,7 @@ TextSpan _buildRichTextSpan(
       children.add(
         TextSpan(
           text: text.substring(start, end),
-          style: _styleForKind(span.kind, baseStyle, palette),
+          style: _styleForSpan(span.style, baseStyle, palette),
         ),
       );
     }
@@ -877,29 +960,29 @@ TextSpan _buildRichTextSpan(
   return TextSpan(style: baseStyle, children: children);
 }
 
-TextStyle _styleForKind(
-  SpanStyleKind kind,
+TextStyle _styleForSpan(
+  InlineSpanStyle style,
   TextStyle base,
   VellumThemePalette palette,
 ) {
   final fontSize = base.fontSize ?? 18.0;
-  return switch (kind) {
-    SpanStyleKind.normal => base,
-    SpanStyleKind.italic => base.copyWith(fontStyle: FontStyle.italic),
-    SpanStyleKind.bold => base.copyWith(fontWeight: FontWeight.w700),
-    SpanStyleKind.boldItalic => base.copyWith(
+  return switch (style) {
+    NormalSpanStyle() => base,
+    ItalicSpanStyle() => base.copyWith(fontStyle: FontStyle.italic),
+    BoldSpanStyle() => base.copyWith(fontWeight: FontWeight.w700),
+    BoldItalicSpanStyle() => base.copyWith(
         fontWeight: FontWeight.w700,
         fontStyle: FontStyle.italic,
       ),
-    SpanStyleKind.monospace => base.copyWith(
+    MonospaceSpanStyle() => base.copyWith(
         fontFamily: 'JetBrainsMono',
         fontSize: fontSize * 0.90,
       ),
-    SpanStyleKind.superscript => base.copyWith(
+    SuperscriptSpanStyle() => base.copyWith(
         fontSize: fontSize * 0.72,
         fontFeatures: const [FontFeature.superscripts()],
       ),
-    SpanStyleKind.footnoteRef => base.copyWith(
+    FootnoteRefSpanStyle() => base.copyWith(
         fontSize: fontSize * 0.76,
         fontWeight: FontWeight.w600,
         color: palette.accent,

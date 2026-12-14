@@ -215,11 +215,15 @@ class ReaderState {
   }
 }
 
-Future<BookManifest> _decodeManifestInIsolate(String rawJson) =>
-    Isolate.run(() => BookManifest.fromJsonString(rawJson));
+Future<BookManifest> _decodeManifestFast(String rawJson) =>
+    rawJson.length < 32768
+        ? Future<BookManifest>.value(BookManifest.fromJsonString(rawJson))
+        : Isolate.run(() => BookManifest.fromJsonString(rawJson));
 
-Future<ChapterDoc> _decodeChapterInIsolate(String rawJson) =>
-    Isolate.run(() => ChapterDoc.fromJsonString(rawJson));
+Future<ChapterDoc> _decodeChapterFast(String rawJson) =>
+    rawJson.length < 32768
+        ? Future<ChapterDoc>.value(ChapterDoc.fromJsonString(rawJson))
+        : Isolate.run(() => ChapterDoc.fromJsonString(rawJson));
 
 final readerControllerProvider = AutoDisposeAsyncNotifierProviderFamily<
     ReaderController, ReaderState, ReaderOpenArgs>(
@@ -228,7 +232,7 @@ final readerControllerProvider = AutoDisposeAsyncNotifierProviderFamily<
 
 class ReaderController
     extends AutoDisposeFamilyAsyncNotifier<ReaderState, ReaderOpenArgs> {
-  final TextPainterPool painterPool = TextPainterPool(maxPages: 5);
+  final TextPainterPool painterPool = TextPainterPool(maxPages: 12);
   Timer? _saveDebounceTimer;
   Timer? _prewarmTimer;
   int _generation = 0;
@@ -246,20 +250,24 @@ class ReaderController
     final booksRootDir = p.join(docsDir.path, 'books');
     final bookDir = p.join(booksRootDir, arg.bookId);
     final manifestFile = File(p.join(bookDir, 'manifest.json'));
-    if (!manifestFile.existsSync()) {
+    String manifestJson;
+    try {
+      manifestJson = await manifestFile.readAsString();
+    } on FileSystemException {
       await rust_engine.ensureBookBundleReady(
         bookId: arg.bookId,
         booksRootDir: booksRootDir,
       );
+      try {
+        manifestJson = await manifestFile.readAsString();
+      } on FileSystemException {
+        throw StateError(
+          'This book\'s local PDF files are missing from app storage. '
+          'Remove it from your library and re-import the PDF.',
+        );
+      }
     }
-    if (!manifestFile.existsSync()) {
-      throw StateError(
-        'This book\'s local PDF files are missing from app storage. '
-        'Remove it from your library and re-import the PDF.',
-      );
-    }
-    final manifestJson = await manifestFile.readAsString();
-    final manifest = await _decodeManifestInIsolate(manifestJson);
+    final manifest = await _decodeManifestFast(manifestJson);
 
     ReadingAnchor startAnchor = arg.initialAnchor ??
         const ReadingAnchor(chapterIndex: 0, blockId: 0, utf16Offset: 0);
@@ -497,23 +505,42 @@ class ReaderController
 
     final anchor = current.lockedPreviewAnchor ?? current.currentAnchor;
     if (!current.committedTypography.requiresRepagination(next)) {
-      painterPool.evictChapter(current.currentChapterIndex);
-      if (current.prevChapter != null) {
-        painterPool.evictChapter(current.prevChapter!.chapter.chapterIndex);
+      ChapterWindowEntry reRegister(ChapterWindowEntry entry) {
+        painterPool.evictChapter(entry.chapter.chapterIndex);
+        painterPool.registerChapter(
+          entry.chapter,
+          next,
+          current.viewportSize.width,
+        );
+        final refreshedHighlights = _expandHighlights(
+          entry.chapter,
+          entry.rawAnnotations,
+          next.palette.isDark,
+        );
+        return entry.copyWith(highlights: refreshedHighlights);
       }
-      if (current.nextChapter != null) {
-        painterPool.evictChapter(current.nextChapter!.chapter.chapterIndex);
-      }
-      painterPool.registerChapter(
-        current.currentChapter.chapter,
-        next,
-        current.viewportSize.width,
-      );
-      if (current.currentPageRef != null) {
-        painterPool.warmPage(current.currentPageRef!.slice);
+
+      final nextCurrent = reRegister(current.currentChapter);
+      final nextPrev =
+          current.prevChapter != null ? reRegister(current.prevChapter!) : null;
+      final nextNext =
+          current.nextChapter != null ? reRegister(current.nextChapter!) : null;
+      final nextPages = _flattenWindow(nextPrev, nextCurrent, nextNext);
+      final clampedIdx = nextPages.isEmpty
+          ? 0
+          : current.currentVirtualIndex.clamp(0, nextPages.length - 1);
+      if (nextPages.isNotEmpty) {
+        painterPool.warmPage(nextPages[clampedIdx].slice);
       }
       state = AsyncData(
         current.copyWith(
+          prevChapter: nextPrev,
+          clearPrev: nextPrev == null,
+          currentChapter: nextCurrent,
+          nextChapter: nextNext,
+          clearNext: nextNext == null,
+          virtualPages: nextPages,
+          currentVirtualIndex: clampedIdx,
           committedTypography: next,
           scrub: const IdleScrub(),
         ),
@@ -606,7 +633,7 @@ class ReaderController
 
     final manifestJson =
         await File(p.join(current.bookDir, 'manifest.json')).readAsString();
-    final freshManifest = await _decodeManifestInIsolate(manifestJson);
+    final freshManifest = await _decodeManifestFast(manifestJson);
 
     var remappedAnchor = current.currentAnchor;
     try {
@@ -921,7 +948,7 @@ class ReaderController
       bookDir: bookDir,
       chapterIndex: chapterIndex,
     );
-    final chapter = await _decodeChapterInIsolate(rawJson);
+    final chapter = await _decodeChapterFast(rawJson);
     final raw = await _loadRawAnnotations(bookId, chapterIndex);
     final highlights = _expandHighlights(
       chapter,
@@ -993,14 +1020,16 @@ class ReaderController
   ) {
     final ranges = <HighlightRange>[];
     for (final h in rawRows) {
-      final color = HighlightColorToken.fromToken(h.colorToken).swatch(isDark);
+      final color =
+          HighlightColorToken.fromToken(h.colorToken).swatch(isDark: isDark);
       for (final b in chapter.blocks) {
         if (b.id < h.startBlockId || b.id > h.endBlockId) continue;
         final textLen = switch (b) {
-          HeadingBlock(:final text) => text.length,
-          ParagraphBlock(:final text) => text.length,
-          BlockquoteBlock(:final text) => text.length,
-          CodeBlock(:final text) => text.length,
+          HeadingBlock() ||
+          ParagraphBlock() ||
+          BlockquoteBlock() ||
+          CodeBlock() =>
+            b.textLength,
           _ => 0,
         };
         if (textLen == 0) continue;

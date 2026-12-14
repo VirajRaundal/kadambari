@@ -202,7 +202,7 @@ pub struct InlineSpan {
     pub style: SpanStyle,
 }
 
-#[derive(Serialize, Deserialize, Debug, Clone, PartialEq)]
+#[derive(Serialize, Deserialize, Debug, Clone, Copy, PartialEq)]
 pub struct SourceAnchor {
     pub page: u32,
     pub rect: NormRect,
@@ -413,6 +413,19 @@ pub trait WordDictionary {
         true
     }
     fn contains_word(&self, lower_word: &str) -> bool;
+}
+
+/// Canonical expansion for Unicode alphabetic presentation-form ligatures (`U+FB00..=U+FB06`).
+pub fn expand_ligature(ch: char) -> Option<&'static str> {
+    match ch {
+        '\u{FB00}' => Some("ff"),
+        '\u{FB01}' => Some("fi"),
+        '\u{FB02}' => Some("fl"),
+        '\u{FB03}' => Some("ffi"),
+        '\u{FB04}' => Some("ffl"),
+        '\u{FB05}' | '\u{FB06}' => Some("st"),
+        _ => None,
+    }
 }
 
 impl WordDictionary for HashSet<String> {

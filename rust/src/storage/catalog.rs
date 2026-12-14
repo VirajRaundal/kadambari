@@ -271,7 +271,7 @@ pub fn update_book_metadata(
     let clean_author = author.map(str::trim).filter(|s| !s.is_empty());
     let stamp = db.next_stamp();
 
-    let updated = db.with_writer(|conn| {
+    db.with_writer(|conn| {
         let rows = conn.execute(
             "UPDATE books
              SET title = ?1,
@@ -281,11 +281,7 @@ pub fn update_book_metadata(
             params![clean_title, clean_author, stamp, book_id],
         )?;
         Ok(rows > 0)
-    })?;
-    if updated {
-        db.checkpoint_wal()?;
-    }
-    Ok(updated)
+    })
 }
 
 pub fn list_library_books(db: &VellumDb) -> Result<Vec<BookCatalogItem>> {
@@ -296,13 +292,9 @@ pub fn list_library_books(db: &VellumDb) -> Result<Vec<BookCatalogItem>> {
              GROUP BY b.book_id
              ORDER BY COALESCE(b.last_opened_at_ms, b.imported_at_ms) DESC"
         );
-        let mut stmt = conn.prepare(&sql)?;
+        let mut stmt = conn.prepare_cached(&sql)?;
         let rows = stmt.query_map([], map_book_catalog_row)?;
-        let mut items = Vec::new();
-        for r in rows {
-            items.push(r?);
-        }
-        Ok(items)
+        rows.collect::<rusqlite::Result<Vec<_>>>().map_err(Into::into)
     })
 }
 
@@ -352,7 +344,7 @@ pub fn list_chapter_annotations(
     chapter_index: u32,
 ) -> Result<Vec<StoredHighlight>> {
     db.with_reader(|conn| {
-        let mut stmt = conn.prepare(
+        let mut stmt = conn.prepare_cached(
             "SELECT annotation_id, book_id, kind, chapter_index,
                     start_block_id, start_utf16, end_block_id, end_utf16,
                     quoted_text, note_markdown, color_token, source_anchors_json,
@@ -362,11 +354,7 @@ pub fn list_chapter_annotations(
              ORDER BY start_block_id ASC, start_utf16 ASC",
         )?;
         let rows = stmt.query_map(params![book_id, chapter_index], map_highlight_row)?;
-        let mut out = Vec::new();
-        for r in rows {
-            out.push(r?);
-        }
-        Ok(out)
+        rows.collect::<rusqlite::Result<Vec<_>>>().map_err(Into::into)
     })
 }
 
@@ -375,7 +363,7 @@ pub fn list_all_active_annotations_raw(
     book_id: &str,
 ) -> Result<Vec<StoredHighlight>> {
     db.with_reader(|conn| {
-        let mut stmt = conn.prepare(
+        let mut stmt = conn.prepare_cached(
             "SELECT annotation_id, book_id, kind, chapter_index,
                     start_block_id, start_utf16, end_block_id, end_utf16,
                     quoted_text, note_markdown, color_token, source_anchors_json,
@@ -385,11 +373,7 @@ pub fn list_all_active_annotations_raw(
              ORDER BY chapter_index ASC, start_block_id ASC, start_utf16 ASC",
         )?;
         let rows = stmt.query_map(params![book_id], map_highlight_row)?;
-        let mut out = Vec::new();
-        for r in rows {
-            out.push(r?);
-        }
-        Ok(out)
+        rows.collect::<rusqlite::Result<Vec<_>>>().map_err(Into::into)
     })
 }
 
@@ -430,36 +414,32 @@ pub fn update_reading_anchor_location_only(
     })
 }
 
-pub fn remap_annotation_coordinates(
+pub fn remap_annotations_batch(
     db: &VellumDb,
-    annotation_id: &str,
-    chapter_index: u32,
-    start_block_id: u32,
-    start_utf16: u32,
-    end_block_id: u32,
-    end_utf16: u32,
+    remaps: &[(&str, u32, u32, u32, u32, u32)],
 ) -> Result<()> {
+    if remaps.is_empty() {
+        return Ok(());
+    }
     let stamp = db.next_stamp();
     db.with_writer(|conn| {
-        conn.execute(
-            "UPDATE annotations
-             SET chapter_index = ?1,
-                 start_block_id = ?2,
-                 start_utf16 = ?3,
-                 end_block_id = ?4,
-                 end_utf16 = ?5,
-                 updated_at_hlc = ?6
-             WHERE annotation_id = ?7 AND deleted_at_hlc IS NULL",
-            params![
-                chapter_index,
-                start_block_id,
-                start_utf16,
-                end_block_id,
-                end_utf16,
-                stamp,
-                annotation_id
-            ],
-        )?;
+        let tx = conn.transaction()?;
+        {
+            let mut stmt = tx.prepare_cached(
+                "UPDATE annotations
+                 SET chapter_index = ?1,
+                     start_block_id = ?2,
+                     start_utf16 = ?3,
+                     end_block_id = ?4,
+                     end_utf16 = ?5,
+                     updated_at_hlc = ?6
+                 WHERE annotation_id = ?7 AND deleted_at_hlc IS NULL",
+            )?;
+            for &(ann_id, ch_idx, s_blk, s_u16, e_blk, e_u16) in remaps {
+                stmt.execute(params![ch_idx, s_blk, s_u16, e_blk, e_u16, stamp, ann_id])?;
+            }
+        }
+        tx.commit()?;
         Ok(())
     })
 }
@@ -538,6 +518,7 @@ fn ensure_tag_in_tx(
     }
 }
 
+#[cfg(test)]
 pub fn assign_book_tag(
     db: &VellumDb,
     book_id: &str,
@@ -564,7 +545,7 @@ pub fn assign_book_tag(
 
 pub fn list_book_tag_names(db: &VellumDb, book_id: &str) -> Result<Vec<String>> {
     db.with_reader(|conn| {
-        let mut stmt = conn.prepare(
+        let mut stmt = conn.prepare_cached(
             "SELECT t.name
              FROM book_tags bt
              JOIN tags t ON t.tag_id = bt.tag_id
@@ -572,17 +553,13 @@ pub fn list_book_tag_names(db: &VellumDb, book_id: &str) -> Result<Vec<String>> 
              ORDER BY t.name COLLATE NOCASE ASC",
         )?;
         let rows = stmt.query_map(params![book_id], |r| r.get::<_, String>(0))?;
-        let mut names = Vec::new();
-        for r in rows {
-            names.push(r?);
-        }
-        Ok(names)
+        rows.collect::<rusqlite::Result<Vec<_>>>().map_err(Into::into)
     })
 }
 
 pub fn list_library_shelves(db: &VellumDb) -> Result<Vec<ShelfSummary>> {
     db.with_reader(|conn| {
-        let mut stmt = conn.prepare(
+        let mut stmt = conn.prepare_cached(
             "SELECT t.tag_id, t.name, t.color_hex, COUNT(DISTINCT b.book_id) AS book_count
              FROM tags t
              LEFT JOIN book_tags bt ON bt.tag_id = t.tag_id AND bt.deleted_at_hlc IS NULL
@@ -600,11 +577,7 @@ pub fn list_library_shelves(db: &VellumDb) -> Result<Vec<ShelfSummary>> {
                 book_count: cnt.max(0) as u32,
             })
         })?;
-        let mut out = Vec::new();
-        for r in rows {
-            out.push(r?);
-        }
-        Ok(out)
+        rows.collect::<rusqlite::Result<Vec<_>>>().map_err(Into::into)
     })
 }
 
@@ -614,7 +587,7 @@ pub fn create_shelf(db: &VellumDb, name: &str, color_hex: Option<&str>) -> Resul
     let clean_color = color_hex.map(str::trim).filter(|s| !s.is_empty());
     let hlc = db.next_stamp();
 
-    let shelf = db.with_writer(|conn| {
+    db.with_writer(|conn| {
         let tx = conn.transaction()?;
         let (tag_id, resolved_color) = ensure_tag_in_tx(&tx, trimmed, clean_color, &hlc)?;
         let cnt: i64 = tx.query_row(
@@ -632,31 +605,29 @@ pub fn create_shelf(db: &VellumDb, name: &str, color_hex: Option<&str>) -> Resul
             color_hex: resolved_color,
             book_count: cnt.max(0) as u32,
         })
-    })?;
-    db.checkpoint_wal()?;
-    Ok(shelf)
+    })
 }
 
 pub fn reorder_shelves(db: &VellumDb, ordered_names: &[String]) -> Result<Vec<ShelfSummary>> {
     let hlc = db.next_stamp();
     db.with_writer(|conn| {
         let tx = conn.transaction()?;
-        for (idx, raw) in ordered_names.iter().enumerate() {
-            let clean = raw.trim();
-            if clean.is_empty() {
-                continue;
-            }
-            tx.execute(
+        {
+            let mut stmt = tx.prepare_cached(
                 "UPDATE tags
                  SET sort_order = ?1, updated_at_hlc = ?2
                  WHERE name = ?3 COLLATE NOCASE AND deleted_at_hlc IS NULL",
-                params![idx as i64, hlc, clean],
             )?;
+            for (idx, raw) in ordered_names.iter().enumerate() {
+                let clean = raw.trim();
+                if !clean.is_empty() {
+                    stmt.execute(params![idx as i64, hlc, clean])?;
+                }
+            }
         }
         tx.commit()?;
         Ok(())
     })?;
-    db.checkpoint_wal()?;
     list_library_shelves(db)
 }
 
@@ -669,7 +640,7 @@ pub fn rename_shelf(db: &VellumDb, old_name: &str, new_name: &str) -> Result<boo
     }
     let hlc = db.next_stamp();
 
-    let updated = db.with_writer(|conn| {
+    db.with_writer(|conn| {
         let tx = conn.transaction()?;
         let tag_id: Option<String> = tx
             .query_row(
@@ -696,11 +667,7 @@ pub fn rename_shelf(db: &VellumDb, old_name: &str, new_name: &str) -> Result<boo
         )?;
         tx.commit()?;
         Ok(true)
-    })?;
-    if updated {
-        db.checkpoint_wal()?;
-    }
-    Ok(updated)
+    })
 }
 
 pub fn delete_shelf(db: &VellumDb, name: &str) -> Result<bool> {
@@ -710,7 +677,7 @@ pub fn delete_shelf(db: &VellumDb, name: &str) -> Result<bool> {
     }
     let hlc = db.next_stamp();
 
-    let deleted = db.with_writer(|conn| {
+    db.with_writer(|conn| {
         let tx = conn.transaction()?;
         let tag_id: Option<String> = tx
             .query_row(
@@ -732,11 +699,7 @@ pub fn delete_shelf(db: &VellumDb, name: &str) -> Result<bool> {
         )?;
         tx.commit()?;
         Ok(true)
-    })?;
-    if deleted {
-        db.checkpoint_wal()?;
-    }
-    Ok(deleted)
+    })
 }
 
 pub fn set_book_shelves(
@@ -747,10 +710,7 @@ pub fn set_book_shelves(
     let mut normalized: Vec<String> = Vec::new();
     for raw in shelf_names {
         let clean = raw.trim();
-        if clean.is_empty() {
-            continue;
-        }
-        if !normalized.iter().any(|s| s.eq_ignore_ascii_case(clean)) {
+        if !clean.is_empty() && !normalized.iter().any(|s| s.eq_ignore_ascii_case(clean)) {
             normalized.push(clean.to_string());
         }
     }
@@ -766,22 +726,23 @@ pub fn set_book_shelves(
             params![hlc, book_id],
         )?;
 
-        for name in &normalized {
-            let (tag_id, _) = ensure_tag_in_tx(&tx, name, None, &hlc)?;
-            tx.execute(
+        {
+            let mut ins_stmt = tx.prepare_cached(
                 "INSERT INTO book_tags (book_id, tag_id, updated_at_hlc, deleted_at_hlc)
                  VALUES (?1, ?2, ?3, NULL)
                  ON CONFLICT(book_id, tag_id) DO UPDATE SET
                      updated_at_hlc = excluded.updated_at_hlc,
                      deleted_at_hlc = NULL",
-                params![book_id, tag_id, hlc],
             )?;
+            for name in &normalized {
+                let (tag_id, _) = ensure_tag_in_tx(&tx, name, None, &hlc)?;
+                ins_stmt.execute(params![book_id, tag_id, hlc])?;
+            }
         }
 
         tx.commit()?;
         Ok(())
     })?;
-    db.checkpoint_wal()?;
     list_book_tag_names(db, book_id)
 }
 
@@ -796,7 +757,7 @@ pub fn list_all_annotations(
     let notes_flag = i32::from(notes_only);
 
     db.with_reader(|conn| {
-        let mut stmt = conn.prepare(
+        let mut stmt = conn.prepare_cached(
             "SELECT a.annotation_id, a.book_id, b.title, b.author, a.kind, a.chapter_index,
                     a.start_block_id, a.start_utf16, a.end_block_id, a.end_utf16,
                     a.quoted_text, a.note_markdown, a.color_token, a.source_anchors_json,
@@ -834,11 +795,7 @@ pub fn list_all_annotations(
                 updated_at_hlc: r.get(15)?,
             })
         })?;
-        let mut out = Vec::new();
-        for r in rows {
-            out.push(r?);
-        }
-        Ok(out)
+        rows.collect::<rusqlite::Result<Vec<_>>>().map_err(Into::into)
     })
 }
 
@@ -1013,7 +970,7 @@ mod tests {
             source_anchors_json: "[]".into(),
             created_at_ms: 1_700_000_000_000,
         })?;
-        remap_annotation_coordinates(&db, "hl-1", 2, 4, 1, 4, 11)?;
+        remap_annotations_batch(&db, &[("hl-1", 2, 4, 1, 4, 11)])?;
         let ch2 = list_chapter_annotations(&db, "bk-1", 2)?;
         assert_eq!(ch2.len(), 1);
         assert_eq!(ch2[0].start_block_id, 4);

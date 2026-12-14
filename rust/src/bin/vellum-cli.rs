@@ -8,13 +8,11 @@ use std::time::{Duration, Instant};
 use vellum_core::backend::lopdf_extract::LopdfBackend;
 use vellum_core::backend::PdfBackend;
 use vellum_core::export::epub::{export_book_to_epub, EpubImagePolicy};
-use vellum_core::model::{
-    NormRect, OutlineEntry, ReflowConfig, SemanticBlock, SplitStrategyUsed,
-};
+use vellum_core::model::{NormRect, ReflowConfig, SplitStrategyUsed};
 use vellum_core::pipeline::chapters::{
-    compile_chapters_and_manifest, AnnotatedBlock, BlockLayoutMeta, BookMetadataInput,
-    ChapterSplitConfig, CompiledBook, ProfileHints,
+    compile_chapters_and_manifest, BookMetadataInput, ChapterSplitConfig, CompiledBook, ProfileHints,
 };
+use vellum_core::pipeline::compiler::annotate_blocks;
 use vellum_core::pipeline::reflow::{
     normalize_and_dehyphenate, profile_document, stitch_paragraphs, strip_headers_and_footers,
 };
@@ -81,7 +79,6 @@ struct StageTimings {
     stage4_stitch: Duration,
     stage5_chapters: Duration,
     disk_write: Duration,
-    #[allow(dead_code)]
     epub_export: Option<Duration>,
 }
 
@@ -90,11 +87,6 @@ fn main() -> Result<()> {
     if !cli.input_pdf.exists() {
         bail!("PDF file not found: {}", cli.input_pdf.display());
     }
-
-    let pdf_path_str = cli
-        .input_pdf
-        .to_str()
-        .context("Input PDF path contains invalid UTF-8")?;
 
     let book_slug = cli
         .input_pdf
@@ -192,7 +184,7 @@ fn main() -> Result<()> {
     let stitched_blocks = stitch_paragraphs(processed_lines, &profile, &reflow_cfg);
     let stage4_dur = t_s4.elapsed();
 
-    let annotated = annotate_blocks_for_stage5(stitched_blocks, &profile);
+    let annotated = annotate_blocks(stitched_blocks, &profile);
 
     // 7. Stage 5 — 3-Tier Chapter Splitting & Manifest Compilation
     let t_s5 = Instant::now();
@@ -218,9 +210,6 @@ fn main() -> Result<()> {
         &ChapterSplitConfig::default(),
     );
     let stage5_dur = t_s5.elapsed();
-    let disk_dur: Duration;
-    let epub_dur: Option<Duration>;
-    let epub_info: Option<(PathBuf, u64)>;
 
     // 8. Emit Canonical Bundle to Disk
     let t_disk = Instant::now();
@@ -229,16 +218,16 @@ fn main() -> Result<()> {
             .join("chapters")
             .join(format!("ch_{:04}.json.zst", ch.chapter_index + 1));
         let json_bytes = serde_json::to_vec(ch)?;
-        let compressed = zstd::encode_all(json_bytes.as_slice(), 6)?;
+        let compressed = zstd::encode_all(json_bytes.as_slice(), 3)?;
         fs::write(ch_path, compressed)?;
     }
     fs::write(
         out_dir.join("manifest.json"),
         serde_json::to_string_pretty(&compiled.manifest)?,
     )?;
-    disk_dur = t_disk.elapsed();
+    let disk_dur = t_disk.elapsed();
 
-    if cli.epub {
+    let (epub_dur, epub_info) = if cli.epub {
         let t_epub = Instant::now();
         let policy = if cli.modern_webp {
             EpubImagePolicy::ModernWebp
@@ -248,12 +237,10 @@ fn main() -> Result<()> {
         let epub_path = out_dir.join(format!("{book_slug}.epub"));
         export_book_to_epub(&out_dir, &epub_path, policy)?;
         let size_bytes = fs::metadata(&epub_path)?.len();
-        epub_dur = Some(t_epub.elapsed());
-        epub_info = Some((epub_path, size_bytes));
+        (Some(t_epub.elapsed()), Some((epub_path, size_bytes)))
     } else {
-        epub_dur = None;
-        epub_info = None;
-    }
+        (None, None)
+    };
 
     let timings = StageTimings {
         open_and_outline: t_open_outline,
@@ -321,58 +308,6 @@ fn load_dictionary(path: Option<&Path>) -> Result<HashSet<String>> {
         }
     }
     Ok(set)
-}
-
-fn annotate_blocks_for_stage5(
-    blocks: Vec<SemanticBlock>,
-    profile: &vellum_core::pipeline::reflow::DocumentProfile,
-) -> Vec<AnnotatedBlock> {
-    let len = blocks.len();
-    (0..len)
-        .map(|i| {
-            let cur = &blocks[i];
-            let cur_a = cur.source_map().first();
-            let prev_a = if i > 0 {
-                blocks[i - 1].source_map().last()
-            } else {
-                None
-            };
-            let next_a = if i + 1 < len {
-                blocks[i + 1].source_map().first()
-            } else {
-                None
-            };
-
-            let starts_new_page = match (prev_a, cur_a) {
-                (None, _) => true,
-                (Some(p), Some(c)) => c.page != p.page,
-                _ => false,
-            };
-            let gap_above_norm = match (prev_a, cur_a) {
-                (Some(p), Some(c)) if p.page == c.page => (c.rect.y0 - p.rect.y1).max(0.0),
-                _ => profile.body_leading_norm * 3.0,
-            };
-            let gap_below_norm = match (cur.source_map().last(), next_a) {
-                (Some(c), Some(n)) if c.page == n.page => (n.rect.y0 - c.rect.y1).max(0.0),
-                _ => profile.body_leading_norm * 2.0,
-            };
-            let (dominant_font_pt, is_bold) = match cur {
-                SemanticBlock::Heading { .. } => (profile.body_font_pt * 1.45, true),
-                _ => (profile.body_font_pt, false),
-            };
-            AnnotatedBlock {
-                block: cur.clone(),
-                meta: BlockLayoutMeta {
-                    dominant_font_pt,
-                    is_bold,
-                    line_count: ((cur.text().len() / 65) + 1).min(100) as u16,
-                    starts_new_page,
-                    gap_above_norm,
-                    gap_below_norm,
-                },
-            }
-        })
-        .collect()
 }
 
 #[allow(clippy::too_many_arguments)]

@@ -19,6 +19,36 @@ use std::collections::HashSet;
 use std::fs::{self, File};
 use std::io::{BufReader, Read};
 use std::path::{Path, PathBuf};
+use std::sync::{Mutex, OnceLock};
+
+static ACTIVE_GEOM_CACHE: OnceLock<Mutex<Option<(String, CachedBookGeometry)>>> = OnceLock::new();
+
+fn cached_geometry_slot() -> &'static Mutex<Option<(String, CachedBookGeometry)>> {
+    ACTIVE_GEOM_CACHE.get_or_init(|| Mutex::new(None))
+}
+
+fn store_active_geometry(book_id: &str, geom: &CachedBookGeometry) {
+    if let Ok(mut guard) = cached_geometry_slot().lock() {
+        *guard = Some((book_id.to_string(), geom.clone()));
+    }
+}
+
+fn load_or_extract_geometry(
+    book_id: &str,
+    source_pdf: &Path,
+    title_fallback: &str,
+) -> Result<CachedBookGeometry> {
+    if let Ok(guard) = cached_geometry_slot().lock() {
+        if let Some((cached_id, geom)) = guard.as_ref() {
+            if cached_id == book_id {
+                return Ok(geom.clone());
+            }
+        }
+    }
+    let geom = extract_cached_geometry_from_pdf(source_pdf, title_fallback)?;
+    store_active_geometry(book_id, &geom);
+    Ok(geom)
+}
 
 #[derive(Debug, Clone)]
 pub struct ImportProgress {
@@ -132,6 +162,8 @@ pub fn import_pdf_book(
         pages,
     };
 
+    store_active_geometry(&book_id, &geom);
+
     let _ = sink.add(ImportProgress {
         stage: "compiling".to_string(),
         current_page: total_pages,
@@ -146,7 +178,6 @@ pub fn import_pdf_book(
         None,
         &book_id,
         &book_dir,
-        Some(&sandbox_pdf),
         &geom,
         &config,
         false,
@@ -197,7 +228,7 @@ pub fn recompile_book_reflow(
         "Cannot recompile reflow: missing {}",
         source_pdf.display()
     );
-    let mut geom = extract_cached_geometry_from_pdf(&source_pdf, "Untitled")?;
+    let mut geom = load_or_extract_geometry(&book_id, &source_pdf, "Untitled")?;
     apply_saved_ocr_overlay(&book_dir, &mut geom)?;
 
     let config: ReflowConfig =
@@ -208,22 +239,19 @@ pub fn recompile_book_reflow(
         db,
         &book_id,
         &book_dir,
-        Some(&source_pdf),
         &geom,
         &config,
         true,
     )?;
 
     if let Some(vellum_db) = db {
-        let rev = record_reflow_recompile(
+        record_reflow_recompile(
             vellum_db,
             &book_id,
             compiled.chapters.len() as u32,
             compiled.manifest.total_words,
             &reflow_config_json,
-        )?;
-        vellum_db.checkpoint_wal()?;
-        Ok(rev)
+        )
     } else {
         Ok(1)
     }
@@ -246,9 +274,9 @@ pub fn commit_ocr_batch_and_recompile(
 
     let mut overlay = load_saved_ocr_overlay(&book_dir).unwrap_or_default();
     for item in batch {
-        let idx = item.page_index as usize;
+        let page_index = item.page_index;
         let synth = synthesize_raw_page_from_ocr(item);
-        overlay.insert(idx as u32, synth);
+        overlay.insert(page_index, synth);
     }
     save_ocr_overlay(&book_dir, &overlay)?;
 
@@ -256,7 +284,7 @@ pub fn commit_ocr_batch_and_recompile(
         return Ok(0);
     }
 
-    let mut geom = extract_cached_geometry_from_pdf(&source_pdf, "Untitled")?;
+    let mut geom = load_or_extract_geometry(&book_id, &source_pdf, "Untitled")?;
     for (page_idx, synth) in overlay {
         let idx = page_idx as usize;
         if idx < geom.pages.len() {
@@ -278,22 +306,19 @@ pub fn commit_ocr_batch_and_recompile(
         db,
         &book_id,
         &book_dir,
-        Some(&source_pdf),
         &geom,
         &config,
         true,
     )?;
 
     if let Some(vellum_db) = db {
-        let rev = record_reflow_recompile(
+        record_reflow_recompile(
             vellum_db,
             &book_id,
             compiled.chapters.len() as u32,
             compiled.manifest.total_words,
             &serde_json::to_string(&config)?,
-        )?;
-        vellum_db.checkpoint_wal()?;
-        Ok(rev)
+        )
     } else {
         Ok(1)
     }
@@ -324,10 +349,15 @@ pub fn repair_library_bundles(books_root_dir: String) -> Result<Vec<RepairedBook
 
 #[frb]
 pub fn ensure_book_bundle_ready(book_id: String, books_root_dir: String) -> Result<bool> {
+    let root = Path::new(&books_root_dir);
+    let book_dir = root.join(&book_id);
+    if book_dir.join("manifest.json").exists() && book_dir.join("chapters/ch_0001.json.zst").exists()
+    {
+        return Ok(true);
+    }
     let Some(db) = try_get_library_db() else {
         return Ok(false);
     };
-    let root = Path::new(&books_root_dir);
     let books = list_library_books(db)?;
     let Some(book) = books.iter().find(|b| b.book_id == book_id) else {
         return Ok(false);
@@ -335,7 +365,7 @@ pub fn ensure_book_bundle_ready(book_id: String, books_root_dir: String) -> Resu
     let live_ids: HashSet<String> = books.iter().map(|b| b.book_id.clone()).collect();
     let mut orphans = collect_unowned_book_dirs(root, &live_ids);
     let _ = repair_single_book_entry(db, root, book, &mut orphans)?;
-    Ok(root.join(&book_id).join("manifest.json").exists())
+    Ok(book_dir.join("manifest.json").exists())
 }
 
 struct OrphanBundleDir {
@@ -529,7 +559,6 @@ fn repair_single_book_entry(
         Some(db),
         &book.book_id,
         &book_dir,
-        Some(&source_pdf),
         &geom,
         &config,
         was_non_empty,
@@ -543,7 +572,6 @@ fn repair_single_book_entry(
         compiled.chapters.len() as u32,
         compiled.manifest.total_words,
     )?;
-    db.checkpoint_wal()?;
 
     if needs_cover || !pending_ocr_pages.is_empty() {
         Ok(Some(RepairedBookTask {

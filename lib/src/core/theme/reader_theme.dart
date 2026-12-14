@@ -10,6 +10,15 @@ enum VellumThemeId { paper, sepia, dark, oled, custom }
 
 enum PageTurnMode { slide, curl, instant, scroll }
 
+/// Shared RGBA color inversion filter used across dark-mode figure cards,
+/// X-Ray Source Peek, and Reflow Studio PDF previews.
+const ColorFilter kNightInvertColorFilter = ColorFilter.matrix(<double>[
+  -1, 0, 0, 0, 255, //
+  0, -1, 0, 0, 255, //
+  0, 0, -1, 0, 255, //
+  0, 0, 0, 1, 0, //
+]);
+
 @immutable
 class VellumFontOption {
   final String family;

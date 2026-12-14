@@ -9,7 +9,6 @@ use std::sync::OnceLock;
 pub struct HybridRegion {
     pub kind: HybridKind,
     pub rect: NormRect,
-    pub caption_rect: Option<NormRect>,
     pub caption_text: Option<String>,
     pub invert_in_dark_mode: bool,
 }
@@ -52,14 +51,13 @@ pub fn detect_hybrid_regions(page: &mut RawPage, dict: &dyn WordDictionary) -> V
     // 1. Tables (ruled grids / booktabs + borderless multi-column gap alignment)
     for rect in detect_ruled_tables(&body_h_rules, &valid_paths, &mut claimed_paths) {
         mask_spans_in_rect(&page.spans, rect, &mut claimed_spans);
-        mark_contained(&valid_images, rect, &mut claimed_images);
-        mark_contained_paths(&valid_paths, rect, &mut claimed_paths);
+        mark_contained(&valid_images, rect, &mut claimed_images, |&r| r);
+        mark_contained(&valid_paths, rect, &mut claimed_paths, |p| p.rect);
         regions.push(HybridRegion {
             kind: HybridKind::Table,
             rect,
-            caption_rect: None,
             caption_text: None,
-            invert_in_dark_mode: false,
+            invert_in_dark_mode: true,
         });
     }
 
@@ -68,20 +66,18 @@ pub fn detect_hybrid_regions(page: &mut RawPage, dict: &dyn WordDictionary) -> V
         regions.push(HybridRegion {
             kind: HybridKind::Table,
             rect,
-            caption_rect: None,
             caption_text: None,
-            invert_in_dark_mode: false,
+            invert_in_dark_mode: true,
         });
     }
 
     // 2. Display Equations
     for rect in detect_display_equations(&page.spans, &claimed_spans, &valid_paths, dict) {
         mask_spans_in_rect(&page.spans, rect, &mut claimed_spans);
-        mark_contained_paths(&valid_paths, rect, &mut claimed_paths);
+        mark_contained(&valid_paths, rect, &mut claimed_paths, |p| p.rect);
         regions.push(HybridRegion {
             kind: HybridKind::Equation,
             rect,
-            caption_rect: None,
             caption_text: None,
             invert_in_dark_mode: true,
         });
@@ -101,7 +97,6 @@ pub fn detect_hybrid_regions(page: &mut RawPage, dict: &dyn WordDictionary) -> V
         regions.push(HybridRegion {
             kind: HybridKind::Figure,
             rect,
-            caption_rect: None,
             caption_text: None,
             invert_in_dark_mode: false,
         });
@@ -806,30 +801,22 @@ fn pair_captions(spans: &[RawTextSpan], claimed: &mut [bool], regions: &mut [Hyb
             }
         }
 
-        region.caption_rect = Some(cap_rect);
         region.caption_text = Some(cap_parts.join(" "));
     }
 }
 
 fn mask_spans_in_rect(spans: &[RawTextSpan], rect: NormRect, claimed: &mut [bool]) {
-    for (i, sp) in spans.iter().enumerate() {
-        if rect.contains_center(sp.rect) {
-            claimed[i] = true;
-        }
-    }
+    mark_contained(spans, rect, claimed, |sp| sp.rect);
 }
 
-fn mark_contained(rects: &[NormRect], container: NormRect, marked: &mut [bool]) {
-    for (i, &r) in rects.iter().enumerate() {
-        if container.contains_center(r) {
-            marked[i] = true;
-        }
-    }
-}
-
-fn mark_contained_paths(paths: &[&RawPathObj], container: NormRect, marked: &mut [bool]) {
-    for (i, p) in paths.iter().enumerate() {
-        if container.contains_center(p.rect) {
+fn mark_contained<T>(
+    items: &[T],
+    container: NormRect,
+    marked: &mut [bool],
+    rect_of: impl Fn(&T) -> NormRect,
+) {
+    for (i, item) in items.iter().enumerate() {
+        if container.contains_center(rect_of(item)) {
             marked[i] = true;
         }
     }

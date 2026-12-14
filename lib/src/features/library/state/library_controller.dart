@@ -2,7 +2,6 @@ import 'dart:async';
 import 'dart:io';
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/foundation.dart';
-import 'package:flutter/painting.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
@@ -127,28 +126,6 @@ class LibraryState {
     ];
   }
 
-  List<String> get allTags {
-    final set = <String>{
-      for (final s in shelves) s.name,
-      for (final b in books) ...b.tags,
-    };
-    final list = set.toList()
-      ..sort((a, b) => a.toLowerCase().compareTo(b.toLowerCase()));
-    return list;
-  }
-
-  BookCatalogItem? get continueReadingBook {
-    if (books.isEmpty) return null;
-    final opened = books.where((b) => b.lastOpenedAtMs != null).toList();
-    if (opened.isNotEmpty) {
-      opened.sort(
-        (a, b) => (b.lastOpenedAtMs ?? 0).compareTo(a.lastOpenedAtMs ?? 0),
-      );
-      return opened.first;
-    }
-    return books.first;
-  }
-
   List<BookCatalogItem> _sortBookList(List<BookCatalogItem> items) {
     final copy = List<BookCatalogItem>.from(items);
     switch (sortMode) {
@@ -199,10 +176,10 @@ class LibraryState {
   /// Books shown in the main bookshelf grid (excluding Reading Now when in All Books).
   List<BookCatalogItem> get bookshelfOtherBooks {
     if (selectedTag != null) return filteredBooks;
-    final readingIds = {for (final b in readingNowBooks) b.bookId};
-    return filteredBooks
-        .where((b) => !readingIds.contains(b.bookId))
-        .toList(growable: false);
+    final inactive = books
+        .where((b) => b.progressRatio <= 0.0 || b.progressRatio >= 0.99)
+        .toList();
+    return _sortBookList(inactive);
   }
 
   LibraryState copyWith({
@@ -440,8 +417,6 @@ class LibraryController extends AsyncNotifier<LibraryState> {
       }
     }
     if (generatedAnyCover) {
-      imageCache.clear();
-      imageCache.clearLiveImages();
       await refreshBooks();
     }
   }

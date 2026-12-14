@@ -213,7 +213,7 @@ void main() {
         aspectRatio: 1.5,
       );
       final p1H = _measureBlockHeight(p1, settings, viewportWidth);
-      final figH = (viewportWidth - 40.0) / 1.5;
+      const figH = (viewportWidth - 40.0) / 1.5;
 
       final chapter = ChapterDoc(
         chapterIndex: 0,
@@ -353,16 +353,15 @@ void main() {
           InlineSpanDto(
             start: 28,
             end: 31,
-            kind: SpanStyleKind.footnoteRef,
-            footnoteId: 'fn-1',
+            style: FootnoteRefSpanStyle('fn-1'),
           ),
         ],
       );
-      final chapter = ChapterDoc(
+      const chapter = ChapterDoc(
         chapterIndex: 0,
         title: 'Footnotes',
         wordCount: 7,
-        blocks: const [paragraph],
+        blocks: [paragraph],
       );
 
       final pages = await ChapterPaginator(
@@ -454,7 +453,6 @@ void main() {
             color: Colors.amber,
           ),
         ],
-        highlightColor: Colors.amber,
       );
       expect(painter.shouldRepaint(painter), isFalse);
       pool.clear();

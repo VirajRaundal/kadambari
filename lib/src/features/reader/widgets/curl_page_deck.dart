@@ -4,12 +4,12 @@ import 'dart:ui' as ui;
 import 'package:flutter/material.dart';
 import 'package:vellum/src/core/theme/reader_theme.dart';
 
-/// Interactive Kindle-style book page-curl deck layered cleanly on top of a
-/// standard [PageView] physics/controller surface.
+/// Zero-saveLayer Kindle-style page-curl deck layered over a standard
+/// [PageView] scroll physics surface.
 ///
-/// The next page lies flat and stationary underneath while the active page peels
-/// away along a gently curved conical crease with a translucent cylindrical
-/// paper flap, mirrored backside bleed-through, and a feathered cast shadow.
+/// The incoming page rests stationary underneath while the outgoing page peels
+/// away along a thumb-tracked curved crease with a GPU gradient cast shadow
+/// and matte cylindrical paper curl flap.
 class CurlPageDeck extends StatefulWidget {
   final PageController controller;
   final int itemCount;
@@ -33,8 +33,6 @@ class CurlPageDeck extends StatefulWidget {
 }
 
 class _CurlPageDeckState extends State<CurlPageDeck> {
-  // Normalized vertical anchor (0..1). Defaults to a subtle thumb-height tilt
-  // so tap turns also trace a natural curved paper arc.
   final ValueNotifier<double> _dragAnchorY = ValueNotifier<double>(0.62);
   bool _pointerActive = false;
 
@@ -44,11 +42,10 @@ class _CurlPageDeckState extends State<CurlPageDeck> {
     super.dispose();
   }
 
-  void _updateAnchorFromLocalY(double localY, double height) {
+  void _updateAnchor(double localY, double height) {
     if (height <= 0) return;
-    final normalized = (localY / height).clamp(0.18, 0.82);
-    // Exponential smoothing prevents micro-jitter while keeping 1:1 corner pull.
-    _dragAnchorY.value = _dragAnchorY.value * 0.45 + normalized * 0.55;
+    final norm = (localY / height).clamp(0.18, 0.82);
+    _dragAnchorY.value = _dragAnchorY.value * 0.45 + norm * 0.55;
   }
 
   @override
@@ -58,13 +55,13 @@ class _CurlPageDeckState extends State<CurlPageDeck> {
         final size = constraints.biggest;
         return Listener(
           behavior: HitTestBehavior.translucent,
-          onPointerDown: (event) {
+          onPointerDown: (e) {
             _pointerActive = true;
-            _updateAnchorFromLocalY(event.localPosition.dy, size.height);
+            _updateAnchor(e.localPosition.dy, size.height);
           },
-          onPointerMove: (event) {
+          onPointerMove: (e) {
             if (_pointerActive) {
-              _updateAnchorFromLocalY(event.localPosition.dy, size.height);
+              _updateAnchor(e.localPosition.dy, size.height);
             }
           },
           onPointerUp: (_) => _pointerActive = false,
@@ -75,7 +72,7 @@ class _CurlPageDeckState extends State<CurlPageDeck> {
               IgnorePointer(
                 child: AnimatedBuilder(
                   animation: Listenable.merge([widget.controller, _dragAnchorY]),
-                  builder: (context, _) => _buildCurlFrame(context, size),
+                  builder: (context, _) => _buildFrame(context, size),
                 ),
               ),
               PageView.builder(
@@ -94,7 +91,7 @@ class _CurlPageDeckState extends State<CurlPageDeck> {
     );
   }
 
-  Widget _buildCurlFrame(BuildContext context, Size size) {
+  Widget _buildFrame(BuildContext context, Size size) {
     if (widget.itemCount <= 0) return const SizedBox.shrink();
 
     final maxIndex = widget.itemCount - 1;
@@ -116,93 +113,58 @@ class _CurlPageDeckState extends State<CurlPageDeck> {
       return RepaintBoundary(child: widget.pageBuilder(context, nextIndex));
     }
 
-    final geometry = _CurlGeometry.compute(
+    final geom = _CurlGeometry.compute(
       size: size,
       progress: t,
       anchorY: _dragAnchorY.value,
     );
-    final topPage = widget.pageBuilder(context, baseIndex);
-    final underPage = widget.pageBuilder(context, nextIndex);
-    final isDark = widget.palette.background.computeLuminance() < 0.30;
+    final bg = widget.palette.background;
+    final isDark = bg.computeLuminance() < 0.30;
 
     return Stack(
       fit: StackFit.expand,
       children: [
-        // 1. Flat, stationary incoming page underneath (never scales or shifts).
-        Positioned.fill(child: RepaintBoundary(child: underPage)),
-
-        // 2. Soft feathered shadow cast from the lifting fold onto underPage.
+        // 1. Flat, stationary incoming page underneath.
         Positioned.fill(
-          child: ClipPath(
-            clipper: _AfterCreaseClipper(geometry),
-            child: CustomPaint(
-              painter: _UnderPageCastShadowPainter(
-                geometry: geometry,
-                isDark: isDark,
-              ),
+          child: RepaintBoundary(child: widget.pageBuilder(context, nextIndex)),
+        ),
+
+        // 2. Fast GPU linear-gradient shadow cast right onto the incoming page.
+        Positioned.fill(
+          child: CustomPaint(
+            painter: _CurlOverlayPainter(
+              geometry: geom,
+              paperColor: bg,
+              isDark: isDark,
+              drawCastShadowOnly: true,
             ),
           ),
         ),
 
-        // 3. Active page front face clipped neatly along the curved fold crease,
-        //    plus subtle shadow cast by the curled flap hovering above it.
+        // 3. Active page front clipped cleanly along the curved fold crease.
         Positioned.fill(
           child: ClipPath(
-            clipper: _FrontPageClipper(geometry),
-            child: Stack(
-              fit: StackFit.expand,
-              children: [
-                RepaintBoundary(child: topPage),
-                CustomPaint(
-                  painter: _FrontPageFoldShadowPainter(
-                    geometry: geometry,
-                    isDark: isDark,
-                  ),
-                ),
-              ],
+            clipper: _FrontPageClipper(geom),
+            child: RepaintBoundary(
+              child: widget.pageBuilder(context, baseIndex),
             ),
           ),
         ),
 
-        // 4. Curved backside of the turning paper flap with mirrored text
-        //    bleed-through and cylindrical sheen gradient.
+        // 4. Matte paper curl flap + floating lip shadow drawn in one GPU pass
+        //    (no offscreen saveLayer, no duplicate page widget tree).
         Positioned.fill(
-          child: ClipPath(
-            clipper: _FlapClipper(geometry),
-            child: Stack(
-              fit: StackFit.expand,
-              children: [
-                ColoredBox(color: _flapBaseColor(widget.palette.background)),
-                Opacity(
-                  opacity: isDark ? 0.08 : 0.09,
-                  child: Transform(
-                    alignment: Alignment.topLeft,
-                    transform: Matrix4.diagonal3Values(-1.0, 1.0, 1.0)
-                      ..setTranslationRaw(geometry.midCreaseX * 2.0, 0.0, 0.0),
-                    child: topPage,
-                  ),
-                ),
-                CustomPaint(
-                  painter: _FlapSheenPainter(
-                    geometry: geometry,
-                    isDark: isDark,
-                  ),
-                ),
-              ],
+          child: CustomPaint(
+            painter: _CurlOverlayPainter(
+              geometry: geom,
+              paperColor: bg,
+              isDark: isDark,
+              drawCastShadowOnly: false,
             ),
           ),
         ),
       ],
     );
-  }
-
-  Color _flapBaseColor(Color background) {
-    final isDark = background.computeLuminance() < 0.30;
-    if (isDark) {
-      return Color.lerp(background, const Color(0xFF282C34), 0.28) ??
-          background;
-    }
-    return Color.lerp(background, const Color(0xFFF6F1E7), 0.30) ?? background;
   }
 }
 
@@ -239,9 +201,8 @@ class _CurlGeometry {
     final env = math.sin(math.pi * t);
     final centerCreaseX = w * (1.0 - t);
 
-    // Organic slant biased toward where the user pulls vertically.
     final verticalDelta = (anchorY - 0.5).clamp(-0.35, 0.35);
-    final slant = verticalDelta * 0.38 * w * env;
+    final slant = verticalDelta * 0.36 * w * env;
 
     final topCreaseX = (centerCreaseX + slant).clamp(0.0, w);
     final botCreaseX = (centerCreaseX - slant).clamp(0.0, w);
@@ -249,18 +210,13 @@ class _CurlGeometry {
     final midCreaseX =
         ((topCreaseX + botCreaseX) * 0.5 - bellyShift).clamp(0.0, w);
 
-    // Cylindrical foreshortened flap width: peaks around ~15% of screen width.
-    final rollWidth = w * 0.15 * math.sin(math.pi * math.pow(t, 0.85));
+    final rollWidth = w * 0.145 * math.sin(math.pi * math.pow(t, 0.85));
     final leadTop = 0.98 - verticalDelta * 0.55;
     final leadBot = 0.98 + verticalDelta * 0.55;
 
-    final topPeeled = (w - topCreaseX).clamp(0.0, w);
-    final midPeeled = (w - midCreaseX).clamp(0.0, w);
-    final botPeeled = (w - botCreaseX).clamp(0.0, w);
-
-    final topFlapW = math.min(topPeeled * 0.92, rollWidth * leadTop);
-    final midFlapW = math.min(midPeeled * 0.92, rollWidth * 1.04);
-    final botFlapW = math.min(botPeeled * 0.92, rollWidth * leadBot);
+    final topFlapW = math.min((w - topCreaseX).clamp(0.0, w) * 0.92, rollWidth * leadTop);
+    final midFlapW = math.min((w - midCreaseX).clamp(0.0, w) * 0.92, rollWidth * 1.04);
+    final botFlapW = math.min((w - botCreaseX).clamp(0.0, w) * 0.92, rollWidth * leadBot);
 
     return _CurlGeometry(
       progress: t,
@@ -275,47 +231,52 @@ class _CurlGeometry {
     );
   }
 
-  /// Control X computed so a quadratic curve passing from [topCreaseX] to
-  /// [botCreaseX] meets [midCreaseX] at `t = 0.5` (`mid = 0.25*a + 0.5*c + 0.25*b`).
   double get creaseCtrlX =>
       2.0 * midCreaseX - 0.5 * (topCreaseX + botCreaseX);
 
   double get tipCtrlX => 2.0 * midTipX - 0.5 * (topTipX + botTipX);
 
-  double get flapSpan => math.max(
-        1.0,
-        math.max(
-          topCreaseX - topTipX,
-          math.max(midCreaseX - midTipX, botCreaseX - botTipX),
-        ),
-      );
-
-  Path buildCreaseStrokePath(Size size, {double dx = 0.0}) {
+  Path buildCreaseClipAfter(Size size, double shadowWidth) {
     final h = size.height;
     return Path()
-      ..moveTo(topCreaseX + dx, -8.0)
-      ..lineTo(topCreaseX + dx, 0.0)
+      ..moveTo(topCreaseX, 0.0)
+      ..lineTo(topCreaseX + shadowWidth, 0.0)
       ..quadraticBezierTo(
-        creaseCtrlX + dx,
+        creaseCtrlX + shadowWidth,
         h * anchorY,
-        botCreaseX + dx,
+        botCreaseX + shadowWidth,
         h,
       )
-      ..lineTo(botCreaseX + dx, h + 8.0);
+      ..lineTo(botCreaseX, h)
+      ..quadraticBezierTo(creaseCtrlX, h * anchorY, topCreaseX, 0.0)
+      ..close();
   }
 
-  Path buildTipStrokePath(Size size, {double dx = 0.0}) {
+  Path buildFlapPath(Size size) {
     final h = size.height;
     return Path()
-      ..moveTo(topTipX + dx, -8.0)
-      ..lineTo(topTipX + dx, 0.0)
+      ..moveTo(topTipX, 0.0)
+      ..lineTo(topCreaseX, 0.0)
+      ..quadraticBezierTo(creaseCtrlX, h * anchorY, botCreaseX, h)
+      ..lineTo(botTipX, h)
+      ..quadraticBezierTo(tipCtrlX, h * anchorY, topTipX, 0.0)
+      ..close();
+  }
+
+  Path buildTipShadowStrip(Size size, double width) {
+    final h = size.height;
+    return Path()
+      ..moveTo((topTipX - width).clamp(0.0, size.width), 0.0)
+      ..lineTo(topTipX, 0.0)
+      ..quadraticBezierTo(tipCtrlX, h * anchorY, botTipX, h)
+      ..lineTo((botTipX - width).clamp(0.0, size.width), h)
       ..quadraticBezierTo(
-        tipCtrlX + dx,
+        (tipCtrlX - width).clamp(0.0, size.width),
         h * anchorY,
-        botTipX + dx,
-        h,
+        (topTipX - width).clamp(0.0, size.width),
+        0.0,
       )
-      ..lineTo(botTipX + dx, h + 8.0);
+      ..close();
   }
 }
 
@@ -345,73 +306,17 @@ class _FrontPageClipper extends CustomClipper<Path> {
       old.geometry.anchorY != geometry.anchorY;
 }
 
-class _AfterCreaseClipper extends CustomClipper<Path> {
+class _CurlOverlayPainter extends CustomPainter {
   final _CurlGeometry geometry;
-  const _AfterCreaseClipper(this.geometry);
-
-  @override
-  Path getClip(Size size) {
-    final w = size.width;
-    final h = size.height;
-    return Path()
-      ..moveTo(geometry.topCreaseX, 0.0)
-      ..lineTo(w, 0.0)
-      ..lineTo(w, h)
-      ..lineTo(geometry.botCreaseX, h)
-      ..quadraticBezierTo(
-        geometry.creaseCtrlX,
-        h * geometry.anchorY,
-        geometry.topCreaseX,
-        0.0,
-      )
-      ..close();
-  }
-
-  @override
-  bool shouldReclip(covariant _AfterCreaseClipper old) =>
-      old.geometry.progress != geometry.progress ||
-      old.geometry.anchorY != geometry.anchorY;
-}
-
-class _FlapClipper extends CustomClipper<Path> {
-  final _CurlGeometry geometry;
-  const _FlapClipper(this.geometry);
-
-  @override
-  Path getClip(Size size) {
-    final h = size.height;
-    return Path()
-      ..moveTo(geometry.topTipX, 0.0)
-      ..lineTo(geometry.topCreaseX, 0.0)
-      ..quadraticBezierTo(
-        geometry.creaseCtrlX,
-        h * geometry.anchorY,
-        geometry.botCreaseX,
-        h,
-      )
-      ..lineTo(geometry.botTipX, h)
-      ..quadraticBezierTo(
-        geometry.tipCtrlX,
-        h * geometry.anchorY,
-        geometry.topTipX,
-        0.0,
-      )
-      ..close();
-  }
-
-  @override
-  bool shouldReclip(covariant _FlapClipper old) =>
-      old.geometry.progress != geometry.progress ||
-      old.geometry.anchorY != geometry.anchorY;
-}
-
-class _UnderPageCastShadowPainter extends CustomPainter {
-  final _CurlGeometry geometry;
+  final Color paperColor;
   final bool isDark;
+  final bool drawCastShadowOnly;
 
-  const _UnderPageCastShadowPainter({
+  const _CurlOverlayPainter({
     required this.geometry,
+    required this.paperColor,
     required this.isDark,
+    required this.drawCastShadowOnly,
   });
 
   @override
@@ -419,115 +324,90 @@ class _UnderPageCastShadowPainter extends CustomPainter {
     final fade = geometry.intensity;
     if (fade <= 0.01) return;
 
-    final path = geometry.buildCreaseStrokePath(size, dx: 2.0);
-    // Wide feathered shadow under the curved page lift.
+    if (drawCastShadowOnly) {
+      final shadowW = 36.0 * (0.4 + 0.6 * fade);
+      final left = geometry.midCreaseX;
+      canvas.drawPath(
+        geometry.buildCreaseClipAfter(size, shadowW),
+        Paint()
+          ..shader = ui.Gradient.linear(
+            Offset(left, 0),
+            Offset(left + shadowW, 0),
+            [
+              Colors.black.withValues(alpha: (isDark ? 0.52 : 0.20) * fade),
+              Colors.black.withValues(alpha: (isDark ? 0.22 : 0.08) * fade),
+              Colors.transparent,
+            ],
+            const [0.0, 0.35, 1.0],
+          ),
+      );
+      return;
+    }
+
+    // Soft floating shadow cast to the left of the curled flap lip onto topPage.
+    final tipShadowW = 14.0 * fade;
     canvas.drawPath(
-      path,
+      geometry.buildTipShadowStrip(size, tipShadowW),
       Paint()
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = 28.0 + 18.0 * fade
-        ..color = Colors.black.withValues(alpha: (isDark ? 0.55 : 0.16) * fade)
-        ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 20.0),
+        ..shader = ui.Gradient.linear(
+          Offset(geometry.midTipX - tipShadowW, 0),
+          Offset(geometry.midTipX, 0),
+          [
+            Colors.transparent,
+            Colors.black.withValues(alpha: (isDark ? 0.36 : 0.11) * fade),
+          ],
+        ),
     );
-    // Crisp contact shadow right at the fold seam.
-    canvas.drawPath(
-      geometry.buildCreaseStrokePath(size, dx: 1.0),
-      Paint()
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = 6.0
-        ..color = Colors.black.withValues(alpha: (isDark ? 0.65 : 0.22) * fade)
-        ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 4.0),
-    );
-  }
 
-  @override
-  bool shouldRepaint(covariant _UnderPageCastShadowPainter old) =>
-      old.geometry.progress != geometry.progress ||
-      old.geometry.anchorY != geometry.anchorY ||
-      old.isDark != isDark;
-}
-
-class _FrontPageFoldShadowPainter extends CustomPainter {
-  final _CurlGeometry geometry;
-  final bool isDark;
-
-  const _FrontPageFoldShadowPainter({
-    required this.geometry,
-    required this.isDark,
-  });
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final fade = geometry.intensity;
-    if (fade <= 0.01) return;
-
-    // Soft shadow beneath the outer floating edge of the curled flap.
-    canvas.drawPath(
-      geometry.buildTipStrokePath(size, dx: -3.0),
-      Paint()
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = 14.0
-        ..color = Colors.black.withValues(alpha: (isDark ? 0.45 : 0.12) * fade)
-        ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 10.0),
-    );
-  }
-
-  @override
-  bool shouldRepaint(covariant _FrontPageFoldShadowPainter old) =>
-      old.geometry.progress != geometry.progress ||
-      old.geometry.anchorY != geometry.anchorY ||
-      old.isDark != isDark;
-}
-
-class _FlapSheenPainter extends CustomPainter {
-  final _CurlGeometry geometry;
-  final bool isDark;
-
-  const _FlapSheenPainter({
-    required this.geometry,
-    required this.isDark,
-  });
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final fade = geometry.intensity;
-    if (fade <= 0.01) return;
-
+    final flapPath = geometry.buildFlapPath(size);
+    final baseFlap = isDark
+        ? (Color.lerp(paperColor, const Color(0xFF282C34), 0.30) ?? paperColor)
+        : (Color.lerp(paperColor, const Color(0xFFF6F1E7), 0.35) ?? paperColor);
     final left = math.min(geometry.topTipX, geometry.botTipX);
     final right = math.max(geometry.topCreaseX, geometry.botCreaseX);
     if (right <= left + 0.5) return;
 
-    final shader = ui.Gradient.linear(
-      Offset(left, 0),
-      Offset(right, 0),
-      [
-        Colors.black.withValues(alpha: isDark ? 0.12 : 0.03),
-        Colors.white.withValues(alpha: isDark ? 0.05 : 0.16),
-        Colors.black.withValues(alpha: 0.01),
-        Colors.black.withValues(alpha: isDark ? 0.30 : 0.09),
-      ],
-      const [0.0, 0.32, 0.70, 1.0],
-    );
-
-    canvas.drawRect(
-      Offset.zero & size,
-      Paint()..shader = shader,
-    );
-
-    // Subtle paper edge definition along the curled lip.
+    canvas.drawPath(flapPath, Paint()..color = baseFlap);
     canvas.drawPath(
-      geometry.buildTipStrokePath(size),
+      flapPath,
+      Paint()
+        ..shader = ui.Gradient.linear(
+          Offset(left, 0),
+          Offset(right, 0),
+          [
+            Colors.black.withValues(alpha: isDark ? 0.12 : 0.03),
+            Colors.white.withValues(alpha: isDark ? 0.05 : 0.16),
+            Colors.black.withValues(alpha: 0.01),
+            Colors.black.withValues(alpha: isDark ? 0.30 : 0.09),
+          ],
+          const [0.0, 0.32, 0.70, 1.0],
+        ),
+    );
+
+    final h = size.height;
+    final tipOutline = Path()
+      ..moveTo(geometry.topTipX, 0.0)
+      ..quadraticBezierTo(
+        geometry.tipCtrlX,
+        h * geometry.anchorY,
+        geometry.botTipX,
+        h,
+      );
+    canvas.drawPath(
+      tipOutline,
       Paint()
         ..style = PaintingStyle.stroke
-        ..strokeWidth = 0.8
+        ..strokeWidth = 0.75
         ..color = (isDark ? Colors.white : Colors.black)
-            .withValues(alpha: (isDark ? 0.14 : 0.12) * fade),
+            .withValues(alpha: (isDark ? 0.14 : 0.10) * fade),
     );
   }
 
   @override
-  bool shouldRepaint(covariant _FlapSheenPainter old) =>
+  bool shouldRepaint(covariant _CurlOverlayPainter old) =>
       old.geometry.progress != geometry.progress ||
       old.geometry.anchorY != geometry.anchorY ||
-      old.isDark != isDark;
+      old.paperColor != paperColor ||
+      old.isDark != isDark ||
+      old.drawCastShadowOnly != drawCastShadowOnly;
 }

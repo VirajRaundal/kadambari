@@ -216,35 +216,45 @@ pub fn strip_headers_and_footers(
     profile: &DocumentProfile,
     config: &ReflowConfig,
 ) -> Vec<VisualLine> {
+    if !config.strip_headers_footers {
+        return pages
+            .iter()
+            .flat_map(|page| {
+                page.lines
+                    .iter()
+                    .filter(|l| config.crop_rect.contains_center(l.rect))
+                    .cloned()
+            })
+            .collect();
+    }
+
     let mut signature_counts: HashMap<ArtifactKey, usize> = HashMap::new();
     let total_pages = pages.len().max(1);
 
-    if config.strip_headers_footers {
-        for page in pages {
-            let parity = (page.page_index % 2) as u8;
-            let mut seen_on_page = HashSet::new();
-            for line in &page.lines {
-                if !config.crop_rect.contains_center(line.rect) {
-                    continue;
-                }
-                let yc = line.rect.y_center();
-                if !(yc < 0.11 || yc > 0.89)
-                    || line.dominant_font_pt >= profile.body_font_pt * 1.35
-                {
-                    continue;
-                }
-                let sig = normalize_artifact_signature(&line.plain_text());
-                if sig.is_empty() {
-                    continue;
-                }
-                let key = ArtifactKey {
-                    parity,
-                    y_bucket: (yc / 0.015).round() as i32,
-                    signature: sig,
-                };
-                if seen_on_page.insert(key.clone()) {
-                    *signature_counts.entry(key).or_insert(0) += 1;
-                }
+    for page in pages {
+        let parity = (page.page_index % 2) as u8;
+        let mut seen_on_page = HashSet::new();
+        for line in &page.lines {
+            if !config.crop_rect.contains_center(line.rect) {
+                continue;
+            }
+            let yc = line.rect.y_center();
+            if !(yc < 0.11 || yc > 0.89)
+                || line.dominant_font_pt >= profile.body_font_pt * 1.35
+            {
+                continue;
+            }
+            let sig = normalize_artifact_signature(&line.plain_text());
+            if sig.is_empty() {
+                continue;
+            }
+            let key = ArtifactKey {
+                parity,
+                y_bucket: (yc / 0.015).round() as i32,
+                signature: sig,
+            };
+            if seen_on_page.insert(key.clone()) {
+                *signature_counts.entry(key).or_insert(0) += 1;
             }
         }
     }
@@ -265,10 +275,6 @@ pub fn strip_headers_and_footers(
             .collect();
 
         for (idx, line) in cropped.iter().enumerate() {
-            if !config.strip_headers_footers {
-                unified_stream.push((*line).clone());
-                continue;
-            }
             let yc = line.rect.y_center();
             let in_edge_band = yc < 0.11 || yc > 0.89;
             let is_large_heading = line.dominant_font_pt >= profile.body_font_pt * 1.35;
@@ -481,16 +487,15 @@ fn classify_line_break_hyphen(
 }
 
 fn repair_ligatures(s: &str) -> String {
-    let mut out = String::with_capacity(s.len());
+    if !s.chars().any(|c| crate::model::expand_ligature(c).is_some()) {
+        return s.to_string();
+    }
+    let mut out = String::with_capacity(s.len() + 4);
     for ch in s.chars() {
-        match ch {
-            '\u{FB00}' => out.push_str("ff"),
-            '\u{FB01}' => out.push_str("fi"),
-            '\u{FB02}' => out.push_str("fl"),
-            '\u{FB03}' => out.push_str("ffi"),
-            '\u{FB04}' => out.push_str("ffl"),
-            '\u{FB05}' | '\u{FB06}' => out.push_str("st"),
-            _ => out.push(ch),
+        if let Some(lig) = crate::model::expand_ligature(ch) {
+            out.push_str(lig);
+        } else {
+            out.push(ch);
         }
     }
     out
@@ -499,7 +504,7 @@ fn repair_ligatures(s: &str) -> String {
 fn strip_all_soft_hyphens(line: &mut VisualLine) {
     for sp in &mut line.spans {
         if sp.text.contains('\u{00AD}') {
-            sp.text = sp.text.replace('\u{00AD}', "");
+            sp.text.retain(|c| c != '\u{00AD}');
         }
     }
 }
@@ -521,29 +526,27 @@ fn extract_leading_alpha_word(s: &str) -> String {
         .collect()
 }
 
-fn trim_trailing_hyphen_from_line(line: &mut VisualLine) {
+fn rewrite_trailing_hyphen(line: &mut VisualLine, keep_ascii_hyphen: bool) {
     for sp in line.spans.iter_mut().rev() {
         let trimmed = sp.text.trim_end();
         if let Some(last_ch) = trimmed.chars().last() {
             if matches!(last_ch, '-' | '\u{2010}' | '\u{2011}' | '\u{00AD}') {
                 sp.text.truncate(trimmed.len() - last_ch.len_utf8());
+                if keep_ascii_hyphen {
+                    sp.text.push('-');
+                }
             }
             return;
         }
     }
 }
 
+fn trim_trailing_hyphen_from_line(line: &mut VisualLine) {
+    rewrite_trailing_hyphen(line, false);
+}
+
 fn replace_trailing_hyphen_ascii(line: &mut VisualLine) {
-    for sp in line.spans.iter_mut().rev() {
-        let trimmed = sp.text.trim_end();
-        if let Some(last_ch) = trimmed.chars().last() {
-            if matches!(last_ch, '-' | '\u{2010}' | '\u{2011}' | '\u{00AD}') {
-                sp.text.truncate(trimmed.len() - last_ch.len_utf8());
-                sp.text.push('-');
-            }
-            return;
-        }
-    }
+    rewrite_trailing_hyphen(line, true);
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -625,6 +628,7 @@ pub fn stitch_paragraphs(
 }
 
 fn absorb_drop_caps(stream: &mut Vec<ProcessedLine>, profile: &DocumentProfile) {
+    let mut keep = vec![true; stream.len()];
     let mut i = 0;
     while i + 1 < stream.len() {
         let is_drop_cap = {
@@ -663,11 +667,16 @@ fn absorb_drop_caps(stream: &mut Vec<ProcessedLine>, profile: &DocumentProfile) 
                     l.rect.x0 = left_m;
                 }
             }
-            stream.remove(i);
-            continue;
+            keep[i] = false;
         }
         i += 1;
     }
+    let mut idx = 0;
+    stream.retain(|_| {
+        let k = keep[idx];
+        idx += 1;
+        k
+    });
 }
 
 fn classify_line_role(line: &VisualLine, trimmed: &str, profile: &DocumentProfile) -> LineRole {
