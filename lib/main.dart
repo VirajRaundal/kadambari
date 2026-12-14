@@ -19,7 +19,9 @@ Future<void> main() async {
     await RustLib.init();
 
     final docsDir = await getApplicationDocumentsDirectory();
-    final unpacked = await OfflineAssetUnpacker.ensureUnpacked();
+    final unpackedFuture = OfflineAssetUnpacker.ensureUnpacked();
+    final savedAppearance = await TypographyNotifier.loadPersistedSettings();
+    final unpacked = await unpackedFuture;
 
     await Future.wait([
       rust_lib.initLibraryDb(dbPath: p.join(docsDir.path, 'vellum_library.db')),
@@ -34,6 +36,7 @@ Future<void> main() async {
     runApp(
       ProviderScope(
         overrides: [
+          typographyProvider.overrideWith(() => TypographyNotifier(savedAppearance)),
           pendingOcrHookProvider.overrideWith((ref) {
             final coordinator = ref.read(ocrCoordinatorProvider);
             return (bookId, booksRootDir, pages) {

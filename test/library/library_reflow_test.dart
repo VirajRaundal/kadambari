@@ -112,8 +112,11 @@ class _StubLibraryController extends LibraryController {
 }
 
 void main() {
-  test('ReflowConfigDto round-trips wire JSON and presets', () {
+  test('ReflowConfigDto defaults to Novel and round-trips wire JSON presets', () {
     const initial = ReflowConfigDto();
+    expect(initial.profile, ReflowLayoutProfile.novel);
+    expect(initial.extractHybridFigures, isFalse);
+
     final academic = initial.applyProfilePreset(ReflowLayoutProfile.academic);
     expect(academic.profile.wireValue, 'academic_multi_column');
     expect(academic.detectFootnotes, isTrue);
@@ -197,10 +200,9 @@ void main() {
     await tester.pump();
 
     expect(find.text('Shelves'), findsOneWidget);
-    expect(find.text('Reading Now'), findsOneWidget);
-    expect(find.text('Other PDFs'), findsOneWidget);
+    expect(find.text('Currently Reading'), findsOneWidget);
+    expect(find.byType(Badge), findsNothing);
     expect(find.text('Physics'), findsOneWidget);
-    expect(find.text('incoming.pdf'), findsOneWidget);
 
     // "All Books" is pinned left of user shelves; long-press dragging reorders shelves.
     final allBooksX = tester.getTopLeft(find.byKey(const ValueKey('shelf_chip_all'))).dx;
@@ -242,6 +244,17 @@ void main() {
     expect(scrollView.scrollDirection, Axis.horizontal);
     expect(scrollView.slivers.length, 3);
 
+    // Scroll vertically to reveal Other PDFs grid section below Currently Reading grid.
+    final verticalScroll = find.byType(Scrollable).first;
+    await tester.scrollUntilVisible(
+      find.text('Other PDFs'),
+      160,
+      scrollable: verticalScroll,
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Other PDFs'), findsOneWidget);
+    expect(find.text('incoming.pdf'), findsOneWidget);
+
     // Scroll grid card into view before long pressing to open actions sheet
     final cardTitle = find.text('Engineering Compilers').last;
     await tester.ensureVisible(cardTitle);
@@ -263,12 +276,37 @@ void main() {
     await tester.tap(find.text('Cancel'));
     await tester.pumpAndSettle();
 
-    // Switch to Notes & Highlights tab and verify highlight + note display
+    // Open Dark Theme Appearance customizer and apply custom Background hex.
+    await tester.tap(find.byKey(const ValueKey('library_theme_btn')));
+    await tester.pumpAndSettle();
+    expect(find.text('Dark Theme'), findsOneWidget);
+    expect(find.text('#070708'), findsOneWidget);
+    expect(find.text('#2F71E3'), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('dark_color_background')));
+    await tester.pumpAndSettle();
+    await tester.enterText(
+      find.byKey(const ValueKey('hex_color_input')),
+      '#101820',
+    );
+    await tester.tap(find.byKey(const ValueKey('hex_color_apply_btn')));
+    await tester.pumpAndSettle();
+    expect(find.text('#101820'), findsOneWidget);
+    Navigator.of(tester.element(find.text('Dark Theme'))).pop();
+    await tester.pumpAndSettle();
+
+    // Switch to Notes & Highlights tab and verify no count badge is rendered.
     await tester.tap(find.text('Notes'));
     await tester.pumpAndSettle();
     expect(find.text('Notes & Highlights'), findsOneWidget);
     expect(find.text('Fields are operator-valued distributions.'), findsOneWidget);
     expect(find.text('Key concept for Chapter 1'), findsOneWidget);
+    expect(
+      find.descendant(
+        of: find.byType(SliverAppBar),
+        matching: find.text('1'),
+      ),
+      findsNothing,
+    );
   });
 
   testWidgets('PdfMarginCropCanvas drags edge handle and clamps crop rectangle', (

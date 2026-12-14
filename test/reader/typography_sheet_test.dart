@@ -75,6 +75,18 @@ void main() {
     await tester.tap(find.text('Instant'));
     await tester.pump();
     expect(committedUpdates.last.turnMode, PageTurnMode.instant);
+
+    // 6. Selecting Dark reveals Dark Theme customizer and allows switching preset.
+    await tester.tap(find.byKey(const ValueKey('theme_swatch_dark')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('reader_customize_dark_btn')));
+    await tester.pumpAndSettle();
+    expect(find.text('#070708'), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('dark_preset_dropdown')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Nordic Night').last);
+    await tester.pumpAndSettle();
+    expect(committedUpdates.last.darkTheme.preset, DarkThemePreset.nordicNight);
   });
 
   testWidgets('ReaderGestureLayer routes tap zones, HUD dismissal, and two-finger X-Ray peek', (

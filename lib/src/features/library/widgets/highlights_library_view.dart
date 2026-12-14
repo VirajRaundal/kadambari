@@ -141,30 +141,6 @@ class _HighlightsLibraryViewState extends State<HighlightsLibraryView> {
               color: palette.foreground,
             ),
           ),
-          actions: [
-            if (widget.annotations.isNotEmpty)
-              Padding(
-                padding: const EdgeInsets.only(right: 16),
-                child: Center(
-                  child: Container(
-                    padding:
-                        const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-                    decoration: BoxDecoration(
-                      color: palette.accent.withValues(alpha: 0.14),
-                      borderRadius: BorderRadius.circular(12),
-                    ),
-                    child: Text(
-                      '${items.length}',
-                      style: TextStyle(
-                        color: palette.accent,
-                        fontSize: 12,
-                        fontWeight: FontWeight.w700,
-                      ),
-                    ),
-                  ),
-                ),
-              ),
-          ],
         ),
         SliverToBoxAdapter(
           child: Padding(

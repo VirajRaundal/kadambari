@@ -163,12 +163,12 @@ pub struct ReflowConfig {
 impl Default for ReflowConfig {
     fn default() -> Self {
         Self {
-            profile: LayoutProfile::Auto,
+            profile: LayoutProfile::Novel,
             crop_rect: NormRect::full_page(),
             strip_headers_footers: true,
             dehyphenate: true,
-            paragraph_gap_multiplier: 1.35,
-            extract_hybrid_figures: true,
+            paragraph_gap_multiplier: 1.30,
+            extract_hybrid_figures: false,
             detect_footnotes: true,
         }
     }

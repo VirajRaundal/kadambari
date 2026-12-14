@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:path/path.dart' as p;
+import 'package:vellum/src/core/theme/dark_theme_customizer.dart';
 import 'package:vellum/src/core/theme/reader_theme.dart';
 import 'package:vellum/src/features/library/state/library_controller.dart';
 import 'package:vellum/src/features/library/widgets/global_search_sheet.dart';
@@ -60,7 +61,6 @@ class _BookshelfLibraryScreenState
   Widget build(BuildContext context) {
     final asyncState = ref.watch(libraryControllerProvider);
     final palette = ref.watch(typographyProvider).palette;
-    final annotationCount = asyncState.valueOrNull?.annotations.length ?? 0;
 
     return Scaffold(
       backgroundColor: palette.background,
@@ -93,21 +93,11 @@ class _BookshelfLibraryScreenState
             label: 'Library',
           ),
           NavigationDestination(
-            icon: Badge(
-              isLabelVisible: annotationCount > 0,
-              label: Text('$annotationCount'),
-              backgroundColor: palette.accent,
-              child: Icon(
-                Icons.bookmarks_outlined,
-                color: palette.mutedForeground,
-              ),
+            icon: Icon(
+              Icons.bookmarks_outlined,
+              color: palette.mutedForeground,
             ),
-            selectedIcon: Badge(
-              isLabelVisible: annotationCount > 0,
-              label: Text('$annotationCount'),
-              backgroundColor: palette.accent,
-              child: Icon(Icons.bookmarks, color: palette.accent),
-            ),
+            selectedIcon: Icon(Icons.bookmarks, color: palette.accent),
             label: 'Notes',
           ),
         ],
@@ -178,6 +168,12 @@ class _BookshelfLibraryScreenState
             ),
           ),
           actions: [
+            IconButton(
+              key: const ValueKey('library_theme_btn'),
+              icon: const Icon(Icons.palette_outlined),
+              tooltip: 'Appearance & Dark Theme',
+              onPressed: () => showAppearanceThemeSheet(context, ref),
+            ),
             IconButton(
               key: const ValueKey('library_search_btn'),
               icon: const Icon(Icons.search_rounded),
@@ -351,38 +347,22 @@ class _BookshelfLibraryScreenState
         if (readingNow.isNotEmpty) ...[
           SliverToBoxAdapter(
             child: _SectionHeader(
-              title: 'Reading Now',
-              titleKey: const ValueKey('section_reading_now'),
+              title: 'Currently Reading',
+              titleKey: const ValueKey('section_currently_reading'),
               count: readingNow.length,
               accentHighlight: true,
               palette: palette,
-              padding: const EdgeInsets.fromLTRB(16, 14, 16, 8),
+              padding: const EdgeInsets.fromLTRB(16, 14, 16, 2),
             ),
           ),
-          SliverToBoxAdapter(
-            child: SizedBox(
-              height: 148,
-              child: ListView.separated(
-                scrollDirection: Axis.horizontal,
-                padding: const EdgeInsets.symmetric(horizontal: 16),
-                itemCount: readingNow.length,
-                separatorBuilder: (_, __) => const SizedBox(width: 12),
-                itemBuilder: (context, index) {
-                  final book = readingNow[index];
-                  return SizedBox(
-                    width: 280,
-                    child: _ContinueReadingHeroCard(
-                      book: book,
-                      booksRootDir: state.booksRootDir,
-                      palette: palette,
-                      onTap: () => _openBook(context, book.bookId),
-                      onLongPress: () =>
-                          showBookActionsSheet(context, ref, book, palette),
-                    ),
-                  );
-                },
-              ),
-            ),
+          _buildBookCoverGridSliver(
+            context: context,
+            palette: palette,
+            booksRootDir: state.booksRootDir,
+            crossAxisCount: crossAxisCount,
+            books: readingNow,
+            activeImports: const [],
+            bottomPadding: totalOtherGridCount > 0 ? 8 : 96,
           ),
         ],
         if (totalOtherGridCount > 0)
@@ -418,42 +398,62 @@ class _BookshelfLibraryScreenState
             ),
           )
         else if (totalOtherGridCount > 0)
-          SliverPadding(
-            padding: const EdgeInsets.fromLTRB(16, 12, 16, 96),
-            sliver: SliverGrid(
-              gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-                crossAxisCount: crossAxisCount,
-                mainAxisSpacing: 16,
-                crossAxisSpacing: 14,
-                childAspectRatio: 0.60,
-              ),
-              delegate: SliverChildBuilderDelegate(
-                (context, index) {
-                  final importCount =
-                      activeShelf != null ? 0 : state.activeImports.length;
-                  if (index < importCount) {
-                    return _ImportingBookCard(
-                      job: state.activeImports[index],
-                      palette: palette,
-                    );
-                  }
-                  final book = otherBooks[index - importCount];
-                  return _BookGridCard(
-                    book: book,
-                    booksRootDir: state.booksRootDir,
-                    palette: palette,
-                    onTap: () => _openBook(context, book.bookId),
-                    onLongPress: () =>
-                        showBookActionsSheet(context, ref, book, palette),
-                  );
-                },
-                childCount: totalOtherGridCount,
-              ),
-            ),
+          _buildBookCoverGridSliver(
+            context: context,
+            palette: palette,
+            booksRootDir: state.booksRootDir,
+            crossAxisCount: crossAxisCount,
+            books: otherBooks,
+            activeImports:
+                activeShelf != null ? const [] : state.activeImports,
+            bottomPadding: 96,
           )
         else
           const SliverPadding(padding: EdgeInsets.only(bottom: 96)),
       ],
+    );
+  }
+
+  Widget _buildBookCoverGridSliver({
+    required BuildContext context,
+    required VellumThemePalette palette,
+    required String booksRootDir,
+    required int crossAxisCount,
+    required List<BookCatalogItem> books,
+    required List<ActiveImportJob> activeImports,
+    required double bottomPadding,
+  }) {
+    final totalCount = activeImports.length + books.length;
+    return SliverPadding(
+      padding: EdgeInsets.fromLTRB(16, 12, 16, bottomPadding),
+      sliver: SliverGrid(
+        gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+          crossAxisCount: crossAxisCount,
+          mainAxisSpacing: 16,
+          crossAxisSpacing: 14,
+          childAspectRatio: 0.60,
+        ),
+        delegate: SliverChildBuilderDelegate(
+          (context, index) {
+            if (index < activeImports.length) {
+              return _ImportingBookCard(
+                job: activeImports[index],
+                palette: palette,
+              );
+            }
+            final book = books[index - activeImports.length];
+            return _BookGridCard(
+              book: book,
+              booksRootDir: booksRootDir,
+              palette: palette,
+              onTap: () => _openBook(context, book.bookId),
+              onLongPress: () =>
+                  showBookActionsSheet(context, ref, book, palette),
+            );
+          },
+          childCount: totalCount,
+        ),
+      ),
     );
   }
 }
@@ -775,121 +775,6 @@ class _BookCoverImage extends StatelessWidget {
           color: palette.foreground,
           fontSize: 12.5,
           fontWeight: FontWeight.w700,
-        ),
-      ),
-    );
-  }
-}
-
-class _ContinueReadingHeroCard extends StatelessWidget {
-  final BookCatalogItem book;
-  final String booksRootDir;
-  final VellumThemePalette palette;
-  final VoidCallback onTap;
-  final VoidCallback? onLongPress;
-
-  const _ContinueReadingHeroCard({
-    required this.book,
-    required this.booksRootDir,
-    required this.palette,
-    required this.onTap,
-    this.onLongPress,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    return Material(
-      color: palette.hudSurface,
-      borderRadius: BorderRadius.circular(18),
-      child: InkWell(
-        borderRadius: BorderRadius.circular(18),
-        onTap: onTap,
-        onLongPress: onLongPress,
-        child: Container(
-          padding: const EdgeInsets.all(12),
-          decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(18),
-            border: Border.all(
-              color: palette.mutedForeground.withValues(alpha: 0.16),
-            ),
-          ),
-          child: Row(
-            children: [
-              ClipRRect(
-                borderRadius: BorderRadius.circular(10),
-                child: SizedBox(
-                  width: 68,
-                  height: 100,
-                  child: _BookCoverImage(
-                    book: book,
-                    booksRootDir: booksRootDir,
-                    palette: palette,
-                  ),
-                ),
-              ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      'CONTINUE READING',
-                      style: TextStyle(
-                        color: palette.accent,
-                        fontSize: 10,
-                        fontWeight: FontWeight.w800,
-                        letterSpacing: 0.8,
-                      ),
-                    ),
-                    const SizedBox(height: 3),
-                    Text(
-                      book.title,
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        color: palette.foreground,
-                        fontSize: 15,
-                        fontWeight: FontWeight.w700,
-                        height: 1.18,
-                      ),
-                    ),
-                    if (book.author != null) ...[
-                      const SizedBox(height: 2),
-                      Text(
-                        book.author!,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
-                          color: palette.mutedForeground,
-                          fontSize: 12,
-                        ),
-                      ),
-                    ],
-                    const Spacer(),
-                    ClipRRect(
-                      borderRadius: BorderRadius.circular(4),
-                      child: LinearProgressIndicator(
-                        value: book.progressRatio.clamp(0.0, 1.0),
-                        minHeight: 5,
-                        backgroundColor:
-                            palette.mutedForeground.withValues(alpha: 0.2),
-                        color: palette.accent,
-                      ),
-                    ),
-                    const SizedBox(height: 4),
-                    Text(
-                      '${(book.progressRatio * 100).round()}% completed',
-                      style: TextStyle(
-                        color: palette.mutedForeground,
-                        fontSize: 11,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ],
-          ),
         ),
       ),
     );

@@ -34,10 +34,10 @@ enum ReflowLayoutProfile {
   });
 
   static ReflowLayoutProfile fromWire(String wire) => switch (wire) {
-        'novel' => ReflowLayoutProfile.novel,
+        'auto' => ReflowLayoutProfile.auto,
         'academic_multi_column' => ReflowLayoutProfile.academic,
         'technical_preserve_code' => ReflowLayoutProfile.technical,
-        _ => ReflowLayoutProfile.auto,
+        _ => ReflowLayoutProfile.novel,
       };
 }
 
@@ -109,29 +109,29 @@ class ReflowConfigDto {
   final bool detectFootnotes;
 
   const ReflowConfigDto({
-    this.profile = ReflowLayoutProfile.auto,
+    this.profile = ReflowLayoutProfile.novel,
     this.cropRect = ReflowCropRect.fullPage,
     this.stripHeadersFooters = true,
     this.dehyphenate = true,
-    this.paragraphGapMultiplier = 1.35,
-    this.extractHybridFigures = true,
+    this.paragraphGapMultiplier = 1.30,
+    this.extractHybridFigures = false,
     this.detectFootnotes = true,
   });
 
   factory ReflowConfigDto.fromJson(Map<String, dynamic> json) {
     if (json.isEmpty) return const ReflowConfigDto();
     return ReflowConfigDto(
-      profile: ReflowLayoutProfile.fromWire(json['profile'] as String? ?? ''),
+      profile: ReflowLayoutProfile.fromWire(json['profile'] as String? ?? 'novel'),
       cropRect: json['crop_rect'] is Map<String, dynamic>
           ? ReflowCropRect.fromJson(json['crop_rect'] as Map<String, dynamic>)
           : ReflowCropRect.fullPage,
       stripHeadersFooters: json['strip_headers_footers'] as bool? ?? true,
       dehyphenate: json['dehyphenate'] as bool? ?? true,
       paragraphGapMultiplier:
-          (json['paragraph_gap_multiplier'] as num? ?? 1.35)
+          (json['paragraph_gap_multiplier'] as num? ?? 1.30)
               .toDouble()
               .clamp(1.10, 1.80),
-      extractHybridFigures: json['extract_hybrid_figures'] as bool? ?? true,
+      extractHybridFigures: json['extract_hybrid_figures'] as bool? ?? false,
       detectFootnotes: json['detect_footnotes'] as bool? ?? true,
     );
   }

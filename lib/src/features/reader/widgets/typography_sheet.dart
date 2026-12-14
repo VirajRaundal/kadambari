@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:vellum/src/core/theme/dark_theme_customizer.dart';
 import 'package:vellum/src/core/theme/reader_theme.dart';
 
 class VellumTypographySheet extends StatefulWidget {
@@ -27,6 +28,7 @@ class _VellumTypographySheetState extends State<VellumTypographySheet> {
   ];
 
   late TypographySettings _draft;
+  bool _showDarkCustomizer = false;
 
   @override
   void initState() {
@@ -91,7 +93,10 @@ class _VellumTypographySheetState extends State<VellumTypographySheet> {
                   for (final id in VellumThemeId.values)
                     Expanded(
                       child: _ThemeSwatchButton(
-                        palette: VellumThemePalette.fromId(id),
+                        palette: VellumThemePalette.fromId(
+                          id,
+                          darkTheme: _draft.darkTheme,
+                        ),
                         selected: _draft.themeId == id,
                         activeAccent: palette.accent,
                         labelColor: palette.foreground,
@@ -101,6 +106,44 @@ class _VellumTypographySheetState extends State<VellumTypographySheet> {
                     ),
                 ],
               ),
+              if (_draft.themeId == VellumThemeId.dark) ...[
+                const SizedBox(height: 10),
+                Align(
+                  alignment: Alignment.centerRight,
+                  child: TextButton.icon(
+                    key: const ValueKey('reader_customize_dark_btn'),
+                    style: TextButton.styleFrom(
+                      foregroundColor: palette.accent,
+                      visualDensity: VisualDensity.compact,
+                    ),
+                    onPressed: () => setState(
+                      () => _showDarkCustomizer = !_showDarkCustomizer,
+                    ),
+                    icon: const Icon(Icons.tune_rounded, size: 16),
+                    label: Text(
+                      _showDarkCustomizer
+                          ? 'Hide Dark Theme Controls'
+                          : 'Customize Dark Theme',
+                      style: const TextStyle(
+                        fontSize: 12.5,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ),
+                ),
+                if (_showDarkCustomizer) ...[
+                  const SizedBox(height: 6),
+                  DarkThemeCustomizerCard(
+                    config: _draft.darkTheme,
+                    onChanged: (cfg) => _applyImmediate(
+                      _draft.copyWith(
+                        darkTheme: cfg,
+                        themeId: VellumThemeId.dark,
+                      ),
+                    ),
+                  ),
+                ],
+              ],
               const SizedBox(height: 16),
 
               // Font family chips
