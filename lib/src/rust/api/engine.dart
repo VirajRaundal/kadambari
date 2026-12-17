@@ -7,13 +7,18 @@ import '../frb_generated.dart';
 import '../pipeline/ocr_ingest.dart';
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
-// These functions are ignored because they are not marked as `pub`: `adopt_matching_orphan_dir`, `apply_saved_ocr_overlay`, `collect_unowned_book_dirs`, `extract_cached_geometry_from_pdf`, `is_raw_slug_title`, `load_saved_ocr_overlay`, `repair_single_book_entry`, `save_ocr_overlay`, `sha256_streaming_64kb`
+// These functions are ignored because they are not marked as `pub`: `adopt_matching_orphan_dir`, `apply_saved_ocr_overlay`, `cached_geometry_slot`, `collect_unowned_book_dirs`, `extract_cached_geometry_from_pdf`, `import_pdf_internal`, `import_structured_book`, `is_raw_slug_title`, `load_or_extract_geometry`, `load_saved_ocr_overlay`, `repair_single_book_entry`, `save_ocr_overlay`, `sha256_streaming_64kb`, `store_active_geometry`
 // These types are ignored because they are neither used by any `pub` functions nor (for structs and enums) marked `#[frb(unignore)]`: `OrphanBundleDir`
 // These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `clone`, `clone`, `fmt`, `fmt`
 
 Future<void> initDehyphenDictionary({required String fstZstPath}) =>
     RustLib.instance.api
         .crateApiEngineInitDehyphenDictionary(fstZstPath: fstZstPath);
+
+Stream<ImportProgress> importBook(
+        {required String filePath, required String booksRootDir}) =>
+    RustLib.instance.api.crateApiEngineImportBook(
+        filePath: filePath, booksRootDir: booksRootDir);
 
 Stream<ImportProgress> importPdfBook(
         {required String pdfPath, required String booksRootDir}) =>

@@ -108,4 +108,77 @@ void main() {
       await tester.runAsync(() => tmp.delete(recursive: true));
     }
   });
+
+  testWidgets('OnDemandFigureCard loads direct assetRelPath without source PDF',
+      (WidgetTester tester) async {
+    final tmp = (await tester.runAsync(
+      () => Directory.systemTemp.createTemp('vellum_fig_direct_'),
+    ))!;
+    try {
+      await tester.runAsync(() async {
+        final assetFile = File('${tmp.path}/assets/img_0001.png');
+        await assetFile.parent.create(recursive: true);
+        await assetFile.writeAsBytes(_transparent1x1Png);
+      });
+
+      var pdfRenderCalled = false;
+      final parsed = SemanticBlock.fromJson(const {
+        'type': 'hybrid_figure',
+        'id': 9,
+        'kind': 'figure',
+        'source_page': 0,
+        'aspect_ratio': 1.5,
+        'caption': 'Embedded EPUB diagram',
+        'asset_rel_path': 'assets/img_0001.png',
+      }) as HybridFigureBlock;
+      expect(parsed.assetRelPath, 'assets/img_0001.png');
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: SizedBox(
+              width: 300,
+              height: 200,
+              child: OnDemandFigureCard(
+                bookId: 'bk-epub',
+                bookDir: tmp.path,
+                pdfPath: '${tmp.path}/missing.pdf',
+                block: parsed,
+                palette: VellumThemePalette.paper,
+                renderOverride: ({
+                  required String pdfPath,
+                  required int pageIndex,
+                  required NormRectDto cropRect,
+                  required int targetWidthPx,
+                  required String outJpegPath,
+                }) async {
+                  pdfRenderCalled = true;
+                },
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 50)));
+      await tester.pump();
+
+      expect(pdfRenderCalled, isFalse);
+      expect(find.byType(Image), findsOneWidget);
+      expect(find.text('Embedded EPUB diagram'), findsOneWidget);
+
+      final manifest = BookManifest.fromJson(const {
+        'schema_version': 1,
+        'book_id': 'bk-docx',
+        'title': 'Spec',
+        'language': 'en',
+        'source_format': 'docx',
+        'total_source_pages': 3,
+        'total_words': 500,
+      });
+      expect(manifest.sourceFormat, BookSourceFormat.docx);
+    } finally {
+      await tester.runAsync(() => tmp.delete(recursive: true));
+    }
+  });
 }

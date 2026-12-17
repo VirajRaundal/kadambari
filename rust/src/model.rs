@@ -244,6 +244,8 @@ pub enum SemanticBlock {
         aspect_ratio: f32,
         invert_in_dark_mode: bool,
         caption: Option<String>,
+        #[serde(default)]
+        asset_rel_path: Option<String>,
         source_map: Vec<SourceAnchor>,
     },
     SceneBreak {
@@ -384,6 +386,33 @@ pub struct ChapterMeta {
     pub file_name: String,
 }
 
+#[derive(Serialize, Deserialize, Debug, Clone, Copy, PartialEq, Eq, Default)]
+#[serde(rename_all = "snake_case")]
+pub enum BookSourceFormat {
+    #[default]
+    Pdf,
+    Epub,
+    Docx,
+}
+
+impl BookSourceFormat {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Pdf => "pdf",
+            Self::Epub => "epub",
+            Self::Docx => "docx",
+        }
+    }
+
+    pub fn from_wire(raw: &str) -> Self {
+        match raw.trim().to_ascii_lowercase().as_str() {
+            "epub" => Self::Epub,
+            "docx" | "doc" => Self::Docx,
+            _ => Self::Pdf,
+        }
+    }
+}
+
 #[derive(Serialize, Deserialize, Debug, Clone)]
 pub struct BookManifest {
     pub schema_version: u16,
@@ -391,6 +420,8 @@ pub struct BookManifest {
     pub title: String,
     pub author: Option<String>,
     pub language: String,
+    #[serde(default)]
+    pub source_format: BookSourceFormat,
     pub total_source_pages: u32,
     pub total_words: u32,
     pub strategy_used: SplitStrategyUsed,

@@ -34,16 +34,17 @@ class _BookshelfLibraryScreenState
     });
   }
 
-  Future<void> _pickAndImportPdfs() async {
+  Future<void> _pickAndImportBooks() async {
     final result = await FilePicker.platform.pickFiles(
+      dialogTitle: 'Import Books (PDF, EPUB, DOCX)',
       type: FileType.custom,
-      allowedExtensions: const ['pdf'],
+      allowedExtensions: const ['pdf', 'epub', 'docx', 'doc'],
       allowMultiple: true,
     );
     if (result == null) return;
     final paths = result.paths.whereType<String>().toList();
     if (paths.isNotEmpty) {
-      await ref.read(libraryControllerProvider.notifier).importPdfPaths(paths);
+      await ref.read(libraryControllerProvider.notifier).importBookPaths(paths);
     }
   }
 
@@ -77,9 +78,9 @@ class _BookshelfLibraryScreenState
               key: const ValueKey('import_pdf_fab'),
               backgroundColor: palette.accent,
               foregroundColor: Colors.white,
-              onPressed: _pickAndImportPdfs,
+              onPressed: _pickAndImportBooks,
               icon: const Icon(Icons.add_rounded),
-              label: const Text('Import PDF'),
+              label: const Text('Import Book'),
             )
           : null,
       bottomNavigationBar: NavigationBar(
@@ -416,7 +417,8 @@ class _BookshelfLibraryScreenState
           _EmptyPlaceholderSliver(
             icon: Icons.menu_book_outlined,
             title: 'Your offline shelf is empty',
-            subtitle: 'Tap Import PDF or share any PDF directly into Vellum.',
+            subtitle:
+                'Tap Import Book or share any PDF, EPUB, or Word file into Vellum.',
             palette: palette,
           )
         else if (totalOtherGridCount == 0 && activeShelf != null)

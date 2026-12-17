@@ -2,9 +2,11 @@ use crate::api::library::try_get_library_db;
 use crate::backend::lopdf_extract::{clean_human_title, sanitize_metadata_text, LopdfBackend};
 use crate::backend::PdfBackend;
 use crate::frb_generated::StreamSink;
-use crate::model::{BookManifest, CachedBookGeometry, ReflowConfig};
+use crate::ingest::{docx::parse_docx_book, epub::parse_epub_book, sniff_book_format, IngestedBook};
+use crate::model::{BookManifest, BookSourceFormat, CachedBookGeometry, ReflowConfig};
 use crate::pipeline::compiler::{
     compile_geometry_to_bundle, get_dehyphen_dict, load_dehyphen_fst_from_file,
+    write_bundle_atomically,
 };
 use crate::pipeline::ocr_ingest::{synthesize_raw_page_from_ocr, OcrPageInput};
 use crate::pipeline::triage::should_queue_ocr;
@@ -72,12 +74,12 @@ pub fn init_dehyphen_dictionary(fst_zst_path: String) -> Result<()> {
 }
 
 #[frb]
-pub fn import_pdf_book(
-    pdf_path: String,
+pub fn import_book(
+    file_path: String,
     books_root_dir: String,
     sink: StreamSink<ImportProgress>,
 ) -> Result<String> {
-    let src_path = Path::new(&pdf_path);
+    let src_path = Path::new(&file_path);
     let content_sha256 = sha256_streaming_64kb(src_path)?;
 
     if let Some(db) = try_get_library_db() {
@@ -92,6 +94,116 @@ pub fn import_pdf_book(
             return Ok(existing_id);
         }
     }
+
+    let format = sniff_book_format(src_path)?;
+    match format {
+        BookSourceFormat::Pdf => {
+            import_pdf_internal(src_path, content_sha256, &books_root_dir, &sink)
+        }
+        BookSourceFormat::Epub | BookSourceFormat::Docx => {
+            import_structured_book(src_path, format, content_sha256, &books_root_dir, &sink)
+        }
+    }
+}
+
+#[frb]
+pub fn import_pdf_book(
+    pdf_path: String,
+    books_root_dir: String,
+    sink: StreamSink<ImportProgress>,
+) -> Result<String> {
+    import_book(pdf_path, books_root_dir, sink)
+}
+
+fn import_structured_book(
+    src_path: &Path,
+    format: BookSourceFormat,
+    content_sha256: String,
+    books_root_dir: &str,
+    sink: &StreamSink<ImportProgress>,
+) -> Result<String> {
+    let book_id = uuid::Uuid::now_v7().to_string();
+    let book_dir = Path::new(books_root_dir).join(&book_id);
+    fs::create_dir_all(&book_dir)?;
+
+    let fallback_title = src_path
+        .file_stem()
+        .and_then(|s| s.to_str())
+        .unwrap_or("Untitled")
+        .to_string();
+
+    let _ = sink.add(ImportProgress {
+        stage: "extracting".to_string(),
+        current_page: 0,
+        total_pages: 1,
+        book_id: book_id.clone(),
+        pending_ocr_pages: Vec::new(),
+    });
+
+    let ingested: IngestedBook = match format {
+        BookSourceFormat::Epub => parse_epub_book(&book_id, src_path, &fallback_title)?,
+        BookSourceFormat::Docx => parse_docx_book(&book_id, src_path, &fallback_title)?,
+        BookSourceFormat::Pdf => unreachable!(),
+    };
+
+    for asset in &ingested.assets {
+        let dest = book_dir.join(&asset.rel_path);
+        if let Some(parent) = dest.parent() {
+            fs::create_dir_all(parent)?;
+        }
+        fs::write(&dest, &asset.bytes)?;
+    }
+
+    let _ = sink.add(ImportProgress {
+        stage: "compiling".to_string(),
+        current_page: 1,
+        total_pages: 1,
+        book_id: book_id.clone(),
+        pending_ocr_pages: Vec::new(),
+    });
+
+    write_bundle_atomically(&book_dir, &ingested.compiled, true)?;
+
+    if let Some(vellum_db) = try_get_library_db() {
+        let manifest = &ingested.compiled.manifest;
+        upsert_imported_book(
+            vellum_db,
+            &ImportBookInput {
+                book_id: book_id.clone(),
+                content_sha256,
+                title: manifest.title.clone(),
+                author: manifest.author.clone(),
+                language: manifest.language.clone(),
+                source_format: format.as_str().to_string(),
+                total_source_pages: manifest.total_source_pages,
+                total_chapters: ingested.compiled.chapters.len() as u32,
+                total_words: manifest.total_words,
+                cover_rel_path: ingested.cover_rel_path.clone(),
+                source_pdf_archived: false,
+                reflow_config_json: serde_json::to_string(&manifest.reflow_config)?,
+            },
+        )?;
+        vellum_db.replace_book_fts_index(&book_id, &ingested.compiled.chapters)?;
+        vellum_db.checkpoint_wal()?;
+    }
+
+    let _ = sink.add(ImportProgress {
+        stage: "complete".to_string(),
+        current_page: ingested.compiled.chapters.len() as u32,
+        total_pages: ingested.compiled.chapters.len() as u32,
+        book_id: book_id.clone(),
+        pending_ocr_pages: Vec::new(),
+    });
+
+    Ok(book_id)
+}
+
+fn import_pdf_internal(
+    src_path: &Path,
+    content_sha256: String,
+    books_root_dir: &str,
+    sink: &StreamSink<ImportProgress>,
+) -> Result<String> {
 
     let book_id = uuid::Uuid::now_v7().to_string();
     let book_dir = Path::new(&books_root_dir).join(&book_id);
@@ -192,6 +304,7 @@ pub fn import_pdf_book(
                 title,
                 author,
                 language: "en".to_string(),
+                source_format: "pdf".to_string(),
                 total_source_pages: total_pages,
                 total_chapters: compiled.chapters.len() as u32,
                 total_words: compiled.manifest.total_words,
@@ -452,6 +565,9 @@ fn repair_single_book_entry(
     orphans: &mut Vec<OrphanBundleDir>,
 ) -> Result<Option<RepairedBookTask>> {
     let book_dir = root.join(&book.book_id);
+    if book.source_format != "pdf" {
+        return Ok(None);
+    }
     let manifest_path = book_dir.join("manifest.json");
     let ch1_path = book_dir.join("chapters/ch_0001.json.zst");
     let source_pdf = book_dir.join("source.pdf");

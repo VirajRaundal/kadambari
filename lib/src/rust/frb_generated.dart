@@ -77,7 +77,7 @@ class RustLib extends BaseEntrypoint<RustLibApi, RustLibApiImpl, RustLibWire> {
   String get codegenVersion => '2.12.0';
 
   @override
-  int get rustContentHash => 1016165868;
+  int get rustContentHash => 968802820;
 
   static const kDefaultExternalLibraryLoaderConfig =
       ExternalLibraryLoaderConfig(
@@ -127,6 +127,9 @@ abstract class RustLibApi extends BaseApi {
       {required String bookId});
 
   String crateApiSimpleGreet({required String name});
+
+  Stream<ImportProgress> crateApiEngineImportBook(
+      {required String filePath, required String booksRootDir});
 
   Stream<ImportProgress> crateApiEngineImportPdfBook(
       {required String pdfPath, required String booksRootDir});
@@ -512,6 +515,35 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       );
 
   @override
+  Stream<ImportProgress> crateApiEngineImportBook(
+      {required String filePath, required String booksRootDir}) {
+    final sink = RustStreamSink<ImportProgress>();
+    unawaited(handler.executeNormal(NormalTask(
+      callFfi: (port_) {
+        final serializer = SseSerializer(generalizedFrbRustBinding);
+        sse_encode_String(filePath, serializer);
+        sse_encode_String(booksRootDir, serializer);
+        sse_encode_StreamSink_import_progress_Sse(sink, serializer);
+        pdeCallFfi(generalizedFrbRustBinding, serializer,
+            funcId: 11, port: port_);
+      },
+      codec: SseCodec(
+        decodeSuccessData: sse_decode_String,
+        decodeErrorData: sse_decode_AnyhowException,
+      ),
+      constMeta: kCrateApiEngineImportBookConstMeta,
+      argValues: [filePath, booksRootDir, sink],
+      apiImpl: this,
+    )));
+    return sink.stream;
+  }
+
+  TaskConstMeta get kCrateApiEngineImportBookConstMeta => const TaskConstMeta(
+        debugName: "import_book",
+        argNames: ["filePath", "booksRootDir", "sink"],
+      );
+
+  @override
   Stream<ImportProgress> crateApiEngineImportPdfBook(
       {required String pdfPath, required String booksRootDir}) {
     final sink = RustStreamSink<ImportProgress>();
@@ -522,7 +554,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
         sse_encode_String(booksRootDir, serializer);
         sse_encode_StreamSink_import_progress_Sse(sink, serializer);
         pdeCallFfi(generalizedFrbRustBinding, serializer,
-            funcId: 11, port: port_);
+            funcId: 12, port: port_);
       },
       codec: SseCodec(
         decodeSuccessData: sse_decode_String,
@@ -547,7 +579,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       callFfi: (port_) {
         final serializer = SseSerializer(generalizedFrbRustBinding);
         pdeCallFfi(generalizedFrbRustBinding, serializer,
-            funcId: 12, port: port_);
+            funcId: 13, port: port_);
       },
       codec: SseCodec(
         decodeSuccessData: sse_decode_unit,
@@ -572,7 +604,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
         final serializer = SseSerializer(generalizedFrbRustBinding);
         sse_encode_String(fstZstPath, serializer);
         pdeCallFfi(generalizedFrbRustBinding, serializer,
-            funcId: 13, port: port_);
+            funcId: 14, port: port_);
       },
       codec: SseCodec(
         decodeSuccessData: sse_decode_unit,
@@ -597,7 +629,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
         final serializer = SseSerializer(generalizedFrbRustBinding);
         sse_encode_String(dbPath, serializer);
         pdeCallFfi(generalizedFrbRustBinding, serializer,
-            funcId: 14, port: port_);
+            funcId: 15, port: port_);
       },
       codec: SseCodec(
         decodeSuccessData: sse_decode_unit,
@@ -623,7 +655,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
         final serializer = SseSerializer(generalizedFrbRustBinding);
         sse_encode_String(dictDbPath, serializer);
         pdeCallFfi(generalizedFrbRustBinding, serializer,
-            funcId: 15, port: port_);
+            funcId: 16, port: port_);
       },
       codec: SseCodec(
         decodeSuccessData: sse_decode_unit,
@@ -651,7 +683,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
         sse_encode_opt_String(colorToken, serializer);
         sse_encode_bool(notesOnly, serializer);
         pdeCallFfi(generalizedFrbRustBinding, serializer,
-            funcId: 16, port: port_);
+            funcId: 17, port: port_);
       },
       codec: SseCodec(
         decodeSuccessData: sse_decode_list_library_annotation_item,
@@ -678,7 +710,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
         sse_encode_String(bookId, serializer);
         sse_encode_u_32(chapterIndex, serializer);
         pdeCallFfi(generalizedFrbRustBinding, serializer,
-            funcId: 17, port: port_);
+            funcId: 18, port: port_);
       },
       codec: SseCodec(
         decodeSuccessData: sse_decode_list_stored_highlight,
@@ -702,7 +734,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       callFfi: (port_) {
         final serializer = SseSerializer(generalizedFrbRustBinding);
         pdeCallFfi(generalizedFrbRustBinding, serializer,
-            funcId: 18, port: port_);
+            funcId: 19, port: port_);
       },
       codec: SseCodec(
         decodeSuccessData: sse_decode_list_book_catalog_item,
@@ -726,7 +758,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       callFfi: (port_) {
         final serializer = SseSerializer(generalizedFrbRustBinding);
         pdeCallFfi(generalizedFrbRustBinding, serializer,
-            funcId: 19, port: port_);
+            funcId: 20, port: port_);
       },
       codec: SseCodec(
         decodeSuccessData: sse_decode_list_shelf_summary,
@@ -752,7 +784,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
         final serializer = SseSerializer(generalizedFrbRustBinding);
         sse_encode_String(rawWord, serializer);
         pdeCallFfi(generalizedFrbRustBinding, serializer,
-            funcId: 20, port: port_);
+            funcId: 21, port: port_);
       },
       codec: SseCodec(
         decodeSuccessData: sse_decode_opt_box_autoadd_dictionary_entry,
@@ -779,7 +811,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
         sse_encode_String(bookDir, serializer);
         sse_encode_u_32(chapterIndex, serializer);
         pdeCallFfi(generalizedFrbRustBinding, serializer,
-            funcId: 21, port: port_);
+            funcId: 22, port: port_);
       },
       codec: SseCodec(
         decodeSuccessData: sse_decode_String,
@@ -809,7 +841,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
         sse_encode_String(booksRootDir, serializer);
         sse_encode_String(reflowConfigJson, serializer);
         pdeCallFfi(generalizedFrbRustBinding, serializer,
-            funcId: 22, port: port_);
+            funcId: 23, port: port_);
       },
       codec: SseCodec(
         decodeSuccessData: sse_decode_u_32,
@@ -836,7 +868,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
         sse_encode_String(oldName, serializer);
         sse_encode_String(newName, serializer);
         pdeCallFfi(generalizedFrbRustBinding, serializer,
-            funcId: 23, port: port_);
+            funcId: 24, port: port_);
       },
       codec: SseCodec(
         decodeSuccessData: sse_decode_bool,
@@ -861,7 +893,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
         final serializer = SseSerializer(generalizedFrbRustBinding);
         sse_encode_list_String(orderedNames, serializer);
         pdeCallFfi(generalizedFrbRustBinding, serializer,
-            funcId: 24, port: port_);
+            funcId: 25, port: port_);
       },
       codec: SseCodec(
         decodeSuccessData: sse_decode_list_shelf_summary,
@@ -887,7 +919,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
         final serializer = SseSerializer(generalizedFrbRustBinding);
         sse_encode_String(booksRootDir, serializer);
         pdeCallFfi(generalizedFrbRustBinding, serializer,
-            funcId: 25, port: port_);
+            funcId: 26, port: port_);
       },
       codec: SseCodec(
         decodeSuccessData: sse_decode_list_repaired_book_task,
@@ -923,7 +955,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
         sse_encode_f_64(progressRatio, serializer);
         sse_encode_opt_String(sourceAnchorJson, serializer);
         pdeCallFfi(generalizedFrbRustBinding, serializer,
-            funcId: 26, port: port_);
+            funcId: 27, port: port_);
       },
       codec: SseCodec(
         decodeSuccessData: sse_decode_String,
@@ -965,7 +997,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
         sse_encode_String(rawQuery, serializer);
         sse_encode_u_32(limit, serializer);
         pdeCallFfi(generalizedFrbRustBinding, serializer,
-            funcId: 27, port: port_);
+            funcId: 28, port: port_);
       },
       codec: SseCodec(
         decodeSuccessData: sse_decode_list_fts_search_hit,
@@ -992,7 +1024,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
         sse_encode_String(bookId, serializer);
         sse_encode_list_String(shelfNames, serializer);
         pdeCallFfi(generalizedFrbRustBinding, serializer,
-            funcId: 28, port: port_);
+            funcId: 29, port: port_);
       },
       codec: SseCodec(
         decodeSuccessData: sse_decode_list_String,
@@ -1024,7 +1056,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
         sse_encode_String(title, serializer);
         sse_encode_opt_String(author, serializer);
         pdeCallFfi(generalizedFrbRustBinding, serializer,
-            funcId: 29, port: port_);
+            funcId: 30, port: port_);
       },
       codec: SseCodec(
         decodeSuccessData: sse_decode_bool,
@@ -1050,7 +1082,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
         final serializer = SseSerializer(generalizedFrbRustBinding);
         sse_encode_box_autoadd_upsert_annotation_input(input, serializer);
         pdeCallFfi(generalizedFrbRustBinding, serializer,
-            funcId: 30, port: port_);
+            funcId: 31, port: port_);
       },
       codec: SseCodec(
         decodeSuccessData: sse_decode_String,
@@ -1077,7 +1109,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
         sse_encode_list_prim_u_8_loose(compressedBytes, serializer);
         sse_encode_String(outPath, serializer);
         pdeCallFfi(generalizedFrbRustBinding, serializer,
-            funcId: 31, port: port_);
+            funcId: 32, port: port_);
       },
       codec: SseCodec(
         decodeSuccessData: sse_decode_unit,
@@ -1124,28 +1156,29 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   BookCatalogItem dco_decode_book_catalog_item(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = raw as List<dynamic>;
-    if (arr.length != 19)
-      throw Exception('unexpected arr length: expect 19 but see ${arr.length}');
+    if (arr.length != 20)
+      throw Exception('unexpected arr length: expect 20 but see ${arr.length}');
     return BookCatalogItem(
       bookId: dco_decode_String(arr[0]),
       contentSha256: dco_decode_String(arr[1]),
       title: dco_decode_String(arr[2]),
       author: dco_decode_opt_String(arr[3]),
       language: dco_decode_String(arr[4]),
-      totalSourcePages: dco_decode_u_32(arr[5]),
-      totalChapters: dco_decode_u_32(arr[6]),
-      totalWords: dco_decode_u_32(arr[7]),
-      coverRelPath: dco_decode_opt_String(arr[8]),
-      sourcePdfArchived: dco_decode_bool(arr[9]),
-      reflowRevision: dco_decode_u_32(arr[10]),
-      importedAtMs: dco_decode_i_64(arr[11]),
-      lastOpenedAtMs: dco_decode_opt_box_autoadd_i_64(arr[12]),
-      currentChapterIndex: dco_decode_opt_box_autoadd_u_32(arr[13]),
-      currentBlockId: dco_decode_opt_box_autoadd_u_32(arr[14]),
-      currentUtf16Offset: dco_decode_opt_box_autoadd_u_32(arr[15]),
-      progressRatio: dco_decode_f_64(arr[16]),
-      furthestRatio: dco_decode_f_64(arr[17]),
-      tags: dco_decode_list_String(arr[18]),
+      sourceFormat: dco_decode_String(arr[5]),
+      totalSourcePages: dco_decode_u_32(arr[6]),
+      totalChapters: dco_decode_u_32(arr[7]),
+      totalWords: dco_decode_u_32(arr[8]),
+      coverRelPath: dco_decode_opt_String(arr[9]),
+      sourcePdfArchived: dco_decode_bool(arr[10]),
+      reflowRevision: dco_decode_u_32(arr[11]),
+      importedAtMs: dco_decode_i_64(arr[12]),
+      lastOpenedAtMs: dco_decode_opt_box_autoadd_i_64(arr[13]),
+      currentChapterIndex: dco_decode_opt_box_autoadd_u_32(arr[14]),
+      currentBlockId: dco_decode_opt_box_autoadd_u_32(arr[15]),
+      currentUtf16Offset: dco_decode_opt_box_autoadd_u_32(arr[16]),
+      progressRatio: dco_decode_f_64(arr[17]),
+      furthestRatio: dco_decode_f_64(arr[18]),
+      tags: dco_decode_list_String(arr[19]),
     );
   }
 
@@ -1604,6 +1637,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     var var_title = sse_decode_String(deserializer);
     var var_author = sse_decode_opt_String(deserializer);
     var var_language = sse_decode_String(deserializer);
+    var var_sourceFormat = sse_decode_String(deserializer);
     var var_totalSourcePages = sse_decode_u_32(deserializer);
     var var_totalChapters = sse_decode_u_32(deserializer);
     var var_totalWords = sse_decode_u_32(deserializer);
@@ -1624,6 +1658,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
         title: var_title,
         author: var_author,
         language: var_language,
+        sourceFormat: var_sourceFormat,
         totalSourcePages: var_totalSourcePages,
         totalChapters: var_totalChapters,
         totalWords: var_totalWords,
@@ -2230,6 +2265,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     sse_encode_String(self.title, serializer);
     sse_encode_opt_String(self.author, serializer);
     sse_encode_String(self.language, serializer);
+    sse_encode_String(self.sourceFormat, serializer);
     sse_encode_u_32(self.totalSourcePages, serializer);
     sse_encode_u_32(self.totalChapters, serializer);
     sse_encode_u_32(self.totalWords, serializer);

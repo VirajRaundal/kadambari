@@ -116,7 +116,7 @@ impl VellumDb {
                  CREATE INDEX IF NOT EXISTS idx_annotations_active_created
                      ON annotations(created_at_ms DESC, color_token) WHERE deleted_at_hlc IS NULL;",
             )?;
-            tx.pragma_update(None, "user_version", 4)?;
+            tx.pragma_update(None, "user_version", 5)?;
             tx.commit()?;
         } else {
             if user_version < 2 {
@@ -163,6 +163,21 @@ impl VellumDb {
                          ON annotations(created_at_ms DESC, color_token) WHERE deleted_at_hlc IS NULL;",
                 )?;
                 tx.pragma_update(None, "user_version", 4)?;
+                tx.commit()?;
+            }
+            if user_version < 5 {
+                let has_source_format: bool = writer
+                    .prepare("PRAGMA table_info(books)")?
+                    .query_map([], |r| r.get::<_, String>(1))?
+                    .filter_map(std::result::Result::ok)
+                    .any(|col| col == "source_format");
+                let tx = writer.transaction()?;
+                if !has_source_format {
+                    tx.execute_batch(
+                        "ALTER TABLE books ADD COLUMN source_format TEXT NOT NULL DEFAULT 'pdf';",
+                    )?;
+                }
+                tx.pragma_update(None, "user_version", 5)?;
                 tx.commit()?;
             }
         }
@@ -553,6 +568,7 @@ mod tests {
                 title: "Concurrency & Typography".to_string(),
                 author: Some("Tim O'Reilly".to_string()),
                 language: "en".to_string(),
+                source_format: "pdf".to_string(),
                 total_source_pages: 42,
                 total_chapters: 2,
                 total_words: 1000,

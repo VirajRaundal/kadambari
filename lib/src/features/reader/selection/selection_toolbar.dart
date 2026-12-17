@@ -12,7 +12,7 @@ class SelectionFloatingToolbar extends StatelessWidget {
   final VoidCallback onNote;
   final ValueChanged<String>? onDefineWord;
   final VoidCallback onCopy;
-  final VoidCallback onSourcePeek;
+  final VoidCallback? onSourcePeek;
 
   const SelectionFloatingToolbar({
     super.key,
@@ -25,7 +25,7 @@ class SelectionFloatingToolbar extends StatelessWidget {
     required this.onNote,
     this.onDefineWord,
     required this.onCopy,
-    required this.onSourcePeek,
+    this.onSourcePeek,
   });
 
   @override
@@ -126,13 +126,14 @@ class SelectionFloatingToolbar extends StatelessWidget {
                   palette: palette,
                   onTap: onCopy,
                 ),
-                _ToolbarAction(
-                  key: const ValueKey('toolbar_xray'),
-                  icon: Icons.layers_outlined,
-                  label: 'Source Peek',
-                  palette: palette,
-                  onTap: onSourcePeek,
-                ),
+                if (onSourcePeek != null)
+                  _ToolbarAction(
+                    key: const ValueKey('toolbar_xray'),
+                    icon: Icons.layers_outlined,
+                    label: 'Source Peek',
+                    palette: palette,
+                    onTap: onSourcePeek!,
+                  ),
               ],
             ),
           ],

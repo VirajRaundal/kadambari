@@ -299,7 +299,9 @@ class LibraryController extends AsyncNotifier<LibraryState> {
     state = AsyncData(current.copyWith(sortMode: mode));
   }
 
-  Future<void> importPdfPaths(List<String> paths) async {
+  Future<void> importPdfPaths(List<String> paths) => importBookPaths(paths);
+
+  Future<void> importBookPaths(List<String> paths) async {
     final current = state.valueOrNull ?? await future;
     final cleanPaths = paths
         .map((e) => e.trim())
@@ -326,8 +328,8 @@ class LibraryController extends AsyncNotifier<LibraryState> {
         ),
       );
 
-      final stream = rust_engine.importPdfBook(
-        pdfPath: path,
+      final stream = rust_engine.importBook(
+        filePath: path,
         booksRootDir: latest.booksRootDir,
       );
 

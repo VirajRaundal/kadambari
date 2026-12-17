@@ -267,6 +267,7 @@ sealed class SemanticBlock {
           aspectRatio: (json['aspect_ratio'] as num).toDouble(),
           invertInDarkMode: json['invert_in_dark_mode'] as bool? ?? false,
           caption: json['caption'] as String?,
+          assetRelPath: json['asset_rel_path'] as String?,
           sourceMap: sourceMap,
         ),
       'scene_break' => SceneBreakBlock(
@@ -361,6 +362,7 @@ final class HybridFigureBlock extends SemanticBlock {
   final double aspectRatio;
   final bool invertInDarkMode;
   final String? caption;
+  final String? assetRelPath;
   @override
   final List<SourceAnchorDto> sourceMap;
 
@@ -372,6 +374,7 @@ final class HybridFigureBlock extends SemanticBlock {
     required this.aspectRatio,
     this.invertInDarkMode = false,
     this.caption,
+    this.assetRelPath,
     this.sourceMap = const [],
   });
 }
@@ -452,6 +455,19 @@ enum SplitStrategyUsed {
       };
 }
 
+enum BookSourceFormat {
+  pdf,
+  epub,
+  docx;
+
+  static BookSourceFormat fromWire(String wire) =>
+      switch (wire.trim().toLowerCase()) {
+        'epub' => BookSourceFormat.epub,
+        'docx' || 'doc' => BookSourceFormat.docx,
+        _ => BookSourceFormat.pdf,
+      };
+}
+
 @immutable
 class BookManifest {
   final int schemaVersion;
@@ -459,6 +475,7 @@ class BookManifest {
   final String title;
   final String? author;
   final String language;
+  final BookSourceFormat sourceFormat;
   final int totalSourcePages;
   final int totalWords;
   final SplitStrategyUsed strategyUsed;
@@ -472,6 +489,7 @@ class BookManifest {
     required this.title,
     this.author,
     required this.language,
+    this.sourceFormat = BookSourceFormat.pdf,
     required this.totalSourcePages,
     required this.totalWords,
     required this.strategyUsed,
@@ -489,6 +507,8 @@ class BookManifest {
         title: json['title'] as String,
         author: json['author'] as String?,
         language: json['language'] as String? ?? 'en',
+        sourceFormat:
+            BookSourceFormat.fromWire(json['source_format'] as String? ?? 'pdf'),
         totalSourcePages: (json['total_source_pages'] as num).toInt(),
         totalWords: (json['total_words'] as num).toInt(),
         strategyUsed:

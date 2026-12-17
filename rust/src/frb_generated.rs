@@ -38,7 +38,7 @@ flutter_rust_bridge::frb_generated_boilerplate!(
     default_rust_auto_opaque = RustAutoOpaqueMoi,
 );
 pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_VERSION: &str = "2.12.0";
-pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_CONTENT_HASH: i32 = 1016165868;
+pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_CONTENT_HASH: i32 = 968802820;
 
 // Section: executor
 
@@ -425,6 +425,50 @@ fn wire__crate__api__simple__greet_impl(
                 let output_ok = Result::<_, ()>::Ok(crate::api::simple::greet(api_name))?;
                 Ok(output_ok)
             })())
+        },
+    )
+}
+fn wire__crate__api__engine__import_book_impl(
+    port_: flutter_rust_bridge::for_generated::MessagePort,
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_normal::<flutter_rust_bridge::for_generated::SseCodec, _, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "import_book",
+            port: Some(port_),
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Normal,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer =
+                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            let api_file_path = <String>::sse_decode(&mut deserializer);
+            let api_books_root_dir = <String>::sse_decode(&mut deserializer);
+            let api_sink = <StreamSink<
+                crate::api::engine::ImportProgress,
+                flutter_rust_bridge::for_generated::SseCodec,
+            >>::sse_decode(&mut deserializer);
+            deserializer.end();
+            move |context| {
+                transform_result_sse::<_, flutter_rust_bridge::for_generated::anyhow::Error>(
+                    (move || {
+                        let output_ok = crate::api::engine::import_book(
+                            api_file_path,
+                            api_books_root_dir,
+                            api_sink,
+                        )?;
+                        Ok(output_ok)
+                    })(),
+                )
+            }
         },
     )
 }
@@ -1276,6 +1320,7 @@ impl SseDecode for crate::storage::catalog::BookCatalogItem {
         let mut var_title = <String>::sse_decode(deserializer);
         let mut var_author = <Option<String>>::sse_decode(deserializer);
         let mut var_language = <String>::sse_decode(deserializer);
+        let mut var_sourceFormat = <String>::sse_decode(deserializer);
         let mut var_totalSourcePages = <u32>::sse_decode(deserializer);
         let mut var_totalChapters = <u32>::sse_decode(deserializer);
         let mut var_totalWords = <u32>::sse_decode(deserializer);
@@ -1296,6 +1341,7 @@ impl SseDecode for crate::storage::catalog::BookCatalogItem {
             title: var_title,
             author: var_author,
             language: var_language,
+            source_format: var_sourceFormat,
             total_source_pages: var_totalSourcePages,
             total_chapters: var_totalChapters,
             total_words: var_totalWords,
@@ -1915,59 +1961,60 @@ fn pde_ffi_dispatcher_primary_impl(
             data_len,
         ),
         9 => wire__crate__api__library__get_reading_anchor_impl(port, ptr, rust_vec_len, data_len),
-        11 => wire__crate__api__engine__import_pdf_book_impl(port, ptr, rust_vec_len, data_len),
-        12 => wire__crate__api__simple__init_app_impl(port, ptr, rust_vec_len, data_len),
-        13 => wire__crate__api__engine__init_dehyphen_dictionary_impl(
+        11 => wire__crate__api__engine__import_book_impl(port, ptr, rust_vec_len, data_len),
+        12 => wire__crate__api__engine__import_pdf_book_impl(port, ptr, rust_vec_len, data_len),
+        13 => wire__crate__api__simple__init_app_impl(port, ptr, rust_vec_len, data_len),
+        14 => wire__crate__api__engine__init_dehyphen_dictionary_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        14 => wire__crate__api__library__init_library_db_impl(port, ptr, rust_vec_len, data_len),
-        15 => wire__crate__api__dictionary__init_offline_dictionary_impl(
+        15 => wire__crate__api__library__init_library_db_impl(port, ptr, rust_vec_len, data_len),
+        16 => wire__crate__api__dictionary__init_offline_dictionary_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        16 => {
+        17 => {
             wire__crate__api__library__list_all_annotations_impl(port, ptr, rust_vec_len, data_len)
         }
-        17 => wire__crate__api__library__list_chapter_annotations_impl(
+        18 => wire__crate__api__library__list_chapter_annotations_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        18 => wire__crate__api__library__list_library_books_impl(port, ptr, rust_vec_len, data_len),
-        19 => {
+        19 => wire__crate__api__library__list_library_books_impl(port, ptr, rust_vec_len, data_len),
+        20 => {
             wire__crate__api__library__list_library_shelves_impl(port, ptr, rust_vec_len, data_len)
         }
-        20 => wire__crate__api__dictionary__lookup_offline_word_impl(
+        21 => wire__crate__api__dictionary__lookup_offline_word_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        21 => wire__crate__api__library__read_chapter_json_impl(port, ptr, rust_vec_len, data_len),
-        22 => {
+        22 => wire__crate__api__library__read_chapter_json_impl(port, ptr, rust_vec_len, data_len),
+        23 => {
             wire__crate__api__engine__recompile_book_reflow_impl(port, ptr, rust_vec_len, data_len)
         }
-        23 => wire__crate__api__library__rename_shelf_impl(port, ptr, rust_vec_len, data_len),
-        24 => wire__crate__api__library__reorder_shelves_impl(port, ptr, rust_vec_len, data_len),
-        25 => {
+        24 => wire__crate__api__library__rename_shelf_impl(port, ptr, rust_vec_len, data_len),
+        25 => wire__crate__api__library__reorder_shelves_impl(port, ptr, rust_vec_len, data_len),
+        26 => {
             wire__crate__api__engine__repair_library_bundles_impl(port, ptr, rust_vec_len, data_len)
         }
-        26 => {
+        27 => {
             wire__crate__api__library__save_reading_position_impl(port, ptr, rust_vec_len, data_len)
         }
-        27 => wire__crate__api__library__search_library_fts_impl(port, ptr, rust_vec_len, data_len),
-        28 => wire__crate__api__library__set_book_shelves_impl(port, ptr, rust_vec_len, data_len),
-        29 => {
+        28 => wire__crate__api__library__search_library_fts_impl(port, ptr, rust_vec_len, data_len),
+        29 => wire__crate__api__library__set_book_shelves_impl(port, ptr, rust_vec_len, data_len),
+        30 => {
             wire__crate__api__library__update_book_metadata_impl(port, ptr, rust_vec_len, data_len)
         }
-        30 => wire__crate__api__library__upsert_annotation_impl(port, ptr, rust_vec_len, data_len),
-        31 => wire__crate__api__dictionary__write_zstd_asset_to_file_impl(
+        31 => wire__crate__api__library__upsert_annotation_impl(port, ptr, rust_vec_len, data_len),
+        32 => wire__crate__api__dictionary__write_zstd_asset_to_file_impl(
             port,
             ptr,
             rust_vec_len,
@@ -2022,6 +2069,7 @@ impl flutter_rust_bridge::IntoDart for crate::storage::catalog::BookCatalogItem 
             self.title.into_into_dart().into_dart(),
             self.author.into_into_dart().into_dart(),
             self.language.into_into_dart().into_dart(),
+            self.source_format.into_into_dart().into_dart(),
             self.total_source_pages.into_into_dart().into_dart(),
             self.total_chapters.into_into_dart().into_dart(),
             self.total_words.into_into_dart().into_dart(),
@@ -2435,6 +2483,7 @@ impl SseEncode for crate::storage::catalog::BookCatalogItem {
         <String>::sse_encode(self.title, serializer);
         <Option<String>>::sse_encode(self.author, serializer);
         <String>::sse_encode(self.language, serializer);
+        <String>::sse_encode(self.source_format, serializer);
         <u32>::sse_encode(self.total_source_pages, serializer);
         <u32>::sse_encode(self.total_chapters, serializer);
         <u32>::sse_encode(self.total_words, serializer);

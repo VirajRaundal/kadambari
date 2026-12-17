@@ -13,6 +13,7 @@ class BookCatalogItem {
   final String title;
   final String? author;
   final String language;
+  final String sourceFormat;
   final int totalSourcePages;
   final int totalChapters;
   final int totalWords;
@@ -34,6 +35,7 @@ class BookCatalogItem {
     required this.title,
     this.author,
     required this.language,
+    required this.sourceFormat,
     required this.totalSourcePages,
     required this.totalChapters,
     required this.totalWords,
@@ -57,6 +59,7 @@ class BookCatalogItem {
       title.hashCode ^
       author.hashCode ^
       language.hashCode ^
+      sourceFormat.hashCode ^
       totalSourcePages.hashCode ^
       totalChapters.hashCode ^
       totalWords.hashCode ^
@@ -82,6 +85,7 @@ class BookCatalogItem {
           title == other.title &&
           author == other.author &&
           language == other.language &&
+          sourceFormat == other.sourceFormat &&
           totalSourcePages == other.totalSourcePages &&
           totalChapters == other.totalChapters &&
           totalWords == other.totalWords &&

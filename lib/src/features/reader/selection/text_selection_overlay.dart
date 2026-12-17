@@ -21,7 +21,7 @@ class VellumTextSelectionOverlay extends StatefulWidget {
   final VoidCallback onOpenNote;
   final ValueChanged<String>? onDefineWord;
   final VoidCallback onCopy;
-  final VoidCallback onSourcePeek;
+  final VoidCallback? onSourcePeek;
   final VoidCallback onDismiss;
 
   const VellumTextSelectionOverlay({
@@ -39,7 +39,7 @@ class VellumTextSelectionOverlay extends StatefulWidget {
     required this.onOpenNote,
     this.onDefineWord,
     required this.onCopy,
-    required this.onSourcePeek,
+    this.onSourcePeek,
     required this.onDismiss,
   });
 

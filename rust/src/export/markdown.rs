@@ -178,6 +178,7 @@ mod tests {
             title: "Offline Typography".into(),
             author: Some("Jane Doe".into()),
             language: "en".into(),
+            source_format: "pdf".into(),
             total_source_pages: 120,
             total_chapters: 4,
             total_words: 15_000,

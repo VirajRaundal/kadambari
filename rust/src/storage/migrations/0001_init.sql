@@ -10,6 +10,7 @@ CREATE TABLE books (
     title               TEXT NOT NULL,
     author              TEXT,
     language            TEXT NOT NULL DEFAULT 'en',
+    source_format       TEXT NOT NULL DEFAULT 'pdf',
     total_source_pages  INTEGER NOT NULL,
     total_chapters      INTEGER NOT NULL,
     total_words         INTEGER NOT NULL,

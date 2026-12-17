@@ -284,26 +284,27 @@ Future<void> showBookActionsSheet(
               _showEditMetadataDialog(context, ref, book, palette);
             },
           ),
-          ListTile(
-            key: const ValueKey('book_action_compact_pdf'),
-            leading: Icon(Icons.compress_rounded, color: palette.accent),
-            title: Text(
-              'Compact Original PDF',
-              style: TextStyle(color: palette.foreground),
-            ),
-            subtitle: FutureBuilder<String>(
-              future: pdfSubtitleFuture,
-              initialData: 'Shrink source.pdf for X-Ray Peek (~150 DPI)',
-              builder: (ctx, snap) => Text(
-                snap.data ?? 'Shrink source.pdf for X-Ray Peek (~150 DPI)',
-                style: TextStyle(color: palette.mutedForeground, fontSize: 11.5),
+          if (book.sourceFormat == 'pdf')
+            ListTile(
+              key: const ValueKey('book_action_compact_pdf'),
+              leading: Icon(Icons.compress_rounded, color: palette.accent),
+              title: Text(
+                'Compact Original PDF',
+                style: TextStyle(color: palette.foreground),
               ),
+              subtitle: FutureBuilder<String>(
+                future: pdfSubtitleFuture,
+                initialData: 'Shrink source.pdf for X-Ray Peek (~150 DPI)',
+                builder: (ctx, snap) => Text(
+                  snap.data ?? 'Shrink source.pdf for X-Ray Peek (~150 DPI)',
+                  style: TextStyle(color: palette.mutedForeground, fontSize: 11.5),
+                ),
+              ),
+              onTap: () {
+                Navigator.of(ctx).pop();
+                _compactBookSourcePdf(context, ref, book);
+              },
             ),
-            onTap: () {
-              Navigator.of(ctx).pop();
-              _compactBookSourcePdf(context, ref, book);
-            },
-          ),
           ListTile(
             key: const ValueKey('book_action_export_epub'),
             leading: Icon(Icons.book_outlined, color: palette.accent),

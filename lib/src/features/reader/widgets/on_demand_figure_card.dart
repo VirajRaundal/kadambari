@@ -110,6 +110,7 @@ class FigureCacheManager {
 
 class OnDemandFigureCard extends StatefulWidget {
   final String bookId;
+  final String? bookDir;
   final String pdfPath;
   final HybridFigureBlock block;
   final VellumThemePalette palette;
@@ -119,6 +120,7 @@ class OnDemandFigureCard extends StatefulWidget {
   const OnDemandFigureCard({
     super.key,
     required this.bookId,
+    this.bookDir,
     required this.pdfPath,
     required this.block,
     required this.palette,
@@ -151,7 +153,8 @@ class _OnDemandFigureCardState extends State<OnDemandFigureCard> {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.bookId != widget.bookId ||
         oldWidget.block.sourcePage != widget.block.sourcePage ||
-        oldWidget.block.cropRect != widget.block.cropRect) {
+        oldWidget.block.cropRect != widget.block.cropRect ||
+        oldWidget.block.assetRelPath != widget.block.assetRelPath) {
       _resolvedFile = null;
       _loading = true;
       _failed = false;
@@ -162,6 +165,20 @@ class _OnDemandFigureCardState extends State<OnDemandFigureCard> {
   }
 
   Future<void> _ensureRendered() async {
+    final relAsset = widget.block.assetRelPath;
+    if (relAsset != null && relAsset.isNotEmpty && widget.bookDir != null) {
+      final directFile = File(p.join(widget.bookDir!, relAsset));
+      if (directFile.existsSync()) {
+        if (!mounted) return;
+        setState(() {
+          _resolvedFile = directFile;
+          _loading = false;
+          _failed = false;
+        });
+        return;
+      }
+    }
+
     final dpr = MediaQuery.maybeDevicePixelRatioOf(context) ?? 2.0;
     final screenW = (MediaQuery.maybeSizeOf(context)?.width ?? 390.0) * dpr;
     final targetWidthPx = math.min(screenW.round().clamp(120, 900), 900);

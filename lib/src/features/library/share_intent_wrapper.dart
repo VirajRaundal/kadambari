@@ -42,15 +42,19 @@ class _ShareIntentWrapperState extends ConsumerState<ShareIntentWrapper> {
   }
 
   Future<void> _handleSharedFiles(List<SharedMediaFile> files) async {
-    final pdfPaths = files
+    final docPaths = files
         .map((f) => f.path)
-        .where(
-          (path) =>
-              path.isNotEmpty && path.toLowerCase().endsWith('.pdf'),
-        )
+        .where((path) {
+          if (path.isEmpty) return false;
+          final lower = path.toLowerCase();
+          return lower.endsWith('.pdf') ||
+              lower.endsWith('.epub') ||
+              lower.endsWith('.docx') ||
+              lower.endsWith('.doc');
+        })
         .toList();
-    if (pdfPaths.isEmpty || !mounted) return;
-    await ref.read(libraryControllerProvider.notifier).importPdfPaths(pdfPaths);
+    if (docPaths.isEmpty || !mounted) return;
+    await ref.read(libraryControllerProvider.notifier).importBookPaths(docPaths);
   }
 
   @override

@@ -10,6 +10,7 @@ pub struct BookCatalogItem {
     pub title: String,
     pub author: Option<String>,
     pub language: String,
+    pub source_format: String,
     pub total_source_pages: u32,
     pub total_chapters: u32,
     pub total_words: u32,
@@ -92,6 +93,7 @@ pub struct ImportBookInput {
     pub title: String,
     pub author: Option<String>,
     pub language: String,
+    pub source_format: String,
     pub total_source_pages: u32,
     pub total_chapters: u32,
     pub total_words: u32,
@@ -110,7 +112,8 @@ const BOOK_SELECT_SQL: &str = "
            group_concat(
                CASE WHEN bt.deleted_at_hlc IS NULL AND t.deleted_at_hlc IS NULL THEN t.name END,
                char(31)
-           )
+           ),
+           b.source_format
     FROM books b
     LEFT JOIN reading_anchors ra ON ra.book_id = b.book_id
     LEFT JOIN book_tags bt ON bt.book_id = b.book_id AND bt.deleted_at_hlc IS NULL
@@ -160,16 +163,17 @@ pub fn upsert_imported_book(db: &VellumDb, input: &ImportBookInput) -> Result<St
 
         tx.execute(
             "INSERT INTO books (
-                 book_id, content_sha256, title, author, language,
+                 book_id, content_sha256, title, author, language, source_format,
                  total_source_pages, total_chapters, total_words,
                  cover_rel_path, source_pdf_archived, reflow_config_json,
                  reflow_revision, imported_at_ms, last_opened_at_ms,
                  updated_at_hlc, deleted_at_hlc
-             ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, 1, ?12, ?12, ?13, NULL)
+             ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, 1, ?13, ?13, ?14, NULL)
              ON CONFLICT(content_sha256) DO UPDATE SET
                  title               = excluded.title,
                  author              = excluded.author,
                  language            = excluded.language,
+                 source_format       = excluded.source_format,
                  total_source_pages  = excluded.total_source_pages,
                  total_chapters      = excluded.total_chapters,
                  total_words         = excluded.total_words,
@@ -185,6 +189,7 @@ pub fn upsert_imported_book(db: &VellumDb, input: &ImportBookInput) -> Result<St
                 input.title,
                 input.author,
                 input.language,
+                input.source_format,
                 input.total_source_pages,
                 input.total_chapters,
                 input.total_words,
@@ -847,6 +852,7 @@ fn map_book_catalog_row(r: &rusqlite::Row<'_>) -> rusqlite::Result<BookCatalogIt
         title: r.get(2)?,
         author: r.get(3)?,
         language: r.get(4)?,
+        source_format: r.get(19)?,
         total_source_pages: r.get(5)?,
         total_chapters: r.get(6)?,
         total_words: r.get(7)?,
@@ -914,6 +920,7 @@ mod tests {
                 title: "Types & Systems".into(),
                 author: Some("B. Pierce".into()),
                 language: "en".into(),
+                source_format: "pdf".into(),
                 total_source_pages: 100,
                 total_chapters: 5,
                 total_words: 20_000,
@@ -998,6 +1005,7 @@ mod tests {
                 title: "Types & Languages".into(),
                 author: Some("B. Pierce".into()),
                 language: "en".into(),
+                source_format: "pdf".into(),
                 total_source_pages: 50,
                 total_chapters: 3,
                 total_words: 10_000,
@@ -1065,6 +1073,7 @@ mod tests {
                 title: "Types & Languages".into(),
                 author: Some("B. Pierce".into()),
                 language: "en".into(),
+                source_format: "pdf".into(),
                 total_source_pages: 50,
                 total_chapters: 3,
                 total_words: 10_000,

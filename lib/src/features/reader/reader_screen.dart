@@ -437,6 +437,9 @@ class _VellumReaderScreenState extends ConsumerState<VellumReaderScreen> {
     Offset? tapPosition,
     ActiveTextSelection? selection,
   }) async {
+    if (state.manifest.sourceFormat != BookSourceFormat.pdf) {
+      return;
+    }
     if (widget.onOpenXRayPeek != null && selection == null) {
       widget.onOpenXRayPeek!(
         state,
@@ -596,6 +599,7 @@ class _VellumReaderScreenState extends ConsumerState<VellumReaderScreen> {
   }
 
   Future<void> _openReflowStudio(ReaderState state) async {
+    if (state.manifest.sourceFormat != BookSourceFormat.pdf) return;
     final result = await Navigator.of(context).push<ReflowStudioResult>(
       MaterialPageRoute<ReflowStudioResult>(
         builder: (_) => ReflowStudioScreen(
@@ -1111,13 +1115,16 @@ class _VellumReaderScreenState extends ConsumerState<VellumReaderScreen> {
                           );
                           _clearSelection();
                         },
-                        onSourcePeek: () {
-                          final sel = _activeSelection;
-                          _clearSelection();
-                          if (sel != null) {
-                            _openXRayPeek(state, selection: sel);
-                          }
-                        },
+                        onSourcePeek:
+                            state.manifest.sourceFormat == BookSourceFormat.pdf
+                                ? () {
+                                    final sel = _activeSelection;
+                                    _clearSelection();
+                                    if (sel != null) {
+                                      _openXRayPeek(state, selection: sel);
+                                    }
+                                  }
+                                : null,
                         onDismiss: _clearSelection,
                       ),
                     ),
@@ -1134,8 +1141,14 @@ class _VellumReaderScreenState extends ConsumerState<VellumReaderScreen> {
                     onBack: () => Navigator.of(context).maybePop(),
                     onOpenToc: () => _openTocSheet(state),
                     onOpenSearch: () => _openInBookSearch(state),
-                    onOpenReflow: () => _openReflowStudio(state),
-                    onOpenXRay: () => _openXRayPeek(state),
+                    onOpenReflow:
+                        state.manifest.sourceFormat == BookSourceFormat.pdf
+                            ? () => _openReflowStudio(state)
+                            : null,
+                    onOpenXRay:
+                        state.manifest.sourceFormat == BookSourceFormat.pdf
+                            ? () => _openXRayPeek(state)
+                            : null,
                     onOpenTypography: () => _openTypographySheet(state),
                     onScrubChanged: (v) => _hudScrubNotifier.value = v,
                     onScrubCommitted: (v) async {
@@ -1383,6 +1396,7 @@ class _VellumRenderedPage extends StatelessWidget {
       case HybridFigureBlock():
         return OnDemandFigureCard(
           bookId: bookId,
+          bookDir: bookDir,
           pdfPath: p.join(bookDir, 'source.pdf'),
           block: block,
           palette: palette,
@@ -1477,8 +1491,8 @@ class _FloatingGlassHud extends StatelessWidget {
   final VoidCallback onBack;
   final VoidCallback? onOpenToc;
   final VoidCallback? onOpenSearch;
-  final VoidCallback onOpenReflow;
-  final VoidCallback onOpenXRay;
+  final VoidCallback? onOpenReflow;
+  final VoidCallback? onOpenXRay;
   final VoidCallback onOpenTypography;
   final ValueChanged<double> onScrubChanged;
   final ValueChanged<double> onScrubCommitted;
@@ -1580,21 +1594,27 @@ class _FloatingGlassHud extends StatelessWidget {
                 tooltip: 'Search Book',
                 onPressed: onOpenSearch,
               ),
-              IconButton(
-                key: const ValueKey('hud_reflow_btn'),
-                constraints: const BoxConstraints(minWidth: 38, minHeight: 40),
-                padding: EdgeInsets.zero,
-                icon: Icon(Icons.tune_rounded, color: palette.foreground, size: 21),
-                tooltip: 'Reflow Studio',
-                onPressed: onOpenReflow,
-              ),
-              IconButton(
-                constraints: const BoxConstraints(minWidth: 38, minHeight: 40),
-                padding: EdgeInsets.zero,
-                icon: Icon(Icons.layers_outlined, color: palette.accent, size: 21),
-                tooltip: 'X-Ray Source Peek',
-                onPressed: onOpenXRay,
-              ),
+              if (onOpenReflow != null)
+                IconButton(
+                  key: const ValueKey('hud_reflow_btn'),
+                  constraints:
+                      const BoxConstraints(minWidth: 38, minHeight: 40),
+                  padding: EdgeInsets.zero,
+                  icon: Icon(Icons.tune_rounded,
+                      color: palette.foreground, size: 21),
+                  tooltip: 'Reflow Studio',
+                  onPressed: onOpenReflow,
+                ),
+              if (onOpenXRay != null)
+                IconButton(
+                  constraints:
+                      const BoxConstraints(minWidth: 38, minHeight: 40),
+                  padding: EdgeInsets.zero,
+                  icon: Icon(Icons.layers_outlined,
+                      color: palette.accent, size: 21),
+                  tooltip: 'X-Ray Source Peek',
+                  onPressed: onOpenXRay,
+                ),
             ],
           ),
         ),

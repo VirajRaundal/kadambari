@@ -1,5 +1,5 @@
 use crate::export::xhtml::{escape_xml, render_chapter_xhtml};
-use crate::model::{BookManifest, ChapterDoc, TocNode};
+use crate::model::{BookManifest, ChapterDoc, SemanticBlock, TocNode};
 use crate::pipeline::compiler::read_chapter_doc_zst;
 use anyhow::{Context, Result};
 #[cfg(feature = "cli")]
@@ -134,35 +134,84 @@ type PreparedEpubImages = (Vec<PreparedImage>, HashMap<String, String>, Option<S
 
 fn prepare_epub_images(
     book_dir: &Path,
-    _chapters: &[ChapterDoc],
+    chapters: &[ChapterDoc],
     policy: EpubImagePolicy,
 ) -> Result<PreparedEpubImages> {
     let mut images = Vec::new();
-    let href_map = HashMap::new();
+    let mut href_map = HashMap::new();
     let mut cover_id: Option<String> = None;
 
-    let cover_jpg = book_dir.join("cover.jpg");
-    let cover_webp = book_dir.join("cover.webp");
-    if cover_jpg.exists() {
-        let raw = fs::read(&cover_jpg)?;
+    for (cover_name, media_type) in [
+        ("cover.jpg", "image/jpeg"),
+        ("cover.png", "image/png"),
+        ("cover.webp", "image/webp"),
+    ] {
+        let cover_path = book_dir.join(cover_name);
+        if !cover_path.exists() {
+            continue;
+        }
+        let raw = fs::read(&cover_path)?;
+        let (final_name, final_media, bytes) = if cover_name == "cover.webp" {
+            let (ext, mt, converted) = transcode_asset(&raw, false, policy)?;
+            (format!("cover.{ext}"), mt, converted)
+        } else {
+            (cover_name.to_string(), media_type, raw)
+        };
         cover_id = Some("cover-img".to_string());
         images.push(PreparedImage {
             id: "cover-img".to_string(),
-            zip_path: "OEBPS/images/cover.jpg".to_string(),
-            media_type: "image/jpeg",
-            bytes: raw,
-        });
-    } else if cover_webp.exists() {
-        let raw = fs::read(&cover_webp)?;
-        let (ext, media_type, bytes) = transcode_asset(&raw, false, policy)?;
-        let file_name = format!("cover.{ext}");
-        cover_id = Some("cover-img".to_string());
-        images.push(PreparedImage {
-            id: "cover-img".to_string(),
-            zip_path: format!("OEBPS/images/{file_name}"),
-            media_type,
+            zip_path: format!("OEBPS/images/{final_name}"),
+            media_type: final_media,
             bytes,
         });
+        break;
+    }
+
+    let mut seen_rel = HashMap::<String, String>::new();
+    let mut asset_idx = 0usize;
+    for ch in chapters {
+        for block in &ch.blocks {
+            if let SemanticBlock::HybridFigure {
+                id,
+                source_page,
+                asset_rel_path: Some(rel),
+                ..
+            } = block
+            {
+                let key = format!("fig_{id}_p{source_page}");
+                if let Some(existing_href) = seen_rel.get(rel) {
+                    href_map.insert(key, existing_href.clone());
+                    continue;
+                }
+                let asset_path = book_dir.join(rel);
+                let Ok(bytes) = fs::read(&asset_path) else {
+                    continue;
+                };
+                asset_idx += 1;
+                let ext = asset_path
+                    .extension()
+                    .and_then(|s| s.to_str())
+                    .map(|s| s.to_ascii_lowercase())
+                    .unwrap_or_else(|| "jpg".to_string());
+                let media_type = match ext.as_str() {
+                    "png" => "image/png",
+                    "gif" => "image/gif",
+                    "webp" => "image/webp",
+                    "svg" => "image/svg+xml",
+                    _ => "image/jpeg",
+                };
+                let zip_name = format!("fig_{asset_idx:04}.{ext}");
+                let rel_href = format!("../images/{zip_name}");
+                images.push(PreparedImage {
+                    id: format!("fig-img-{asset_idx:04}"),
+                    zip_path: format!("OEBPS/images/{zip_name}"),
+                    media_type,
+                    bytes,
+                });
+                seen_rel.insert(rel.clone(), rel_href.clone());
+                href_map.insert(key, rel_href);
+            }
+        }
     }
 
     Ok((images, href_map, cover_id))
@@ -400,6 +449,7 @@ mod tests {
                     aspect_ratio: 1.0,
                     invert_in_dark_mode: true,
                     caption: Some("Eq 1".into()),
+                    asset_rel_path: None,
                     source_map: Vec::new(),
                 },
             ],
@@ -411,6 +461,7 @@ mod tests {
             title: "Vellum Export Test".into(),
             author: Some("Ada Lovelace".into()),
             language: "en".into(),
+            source_format: crate::model::BookSourceFormat::Pdf,
             total_source_pages: 1,
             total_words: 10,
             strategy_used: SplitStrategyUsed::Tier1PdfOutline,

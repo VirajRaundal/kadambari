@@ -119,7 +119,7 @@ pub fn compile_geometry_to_bundle(
     );
     compiled.manifest.reflow_config = config.clone();
 
-    write_bundle_atomically(book_dir, &compiled)?;
+    write_bundle_atomically(book_dir, &compiled, false)?;
 
     if let Some(vellum_db) = db {
         vellum_db.replace_book_fts_index(book_id, &compiled.chapters)?;
@@ -169,6 +169,7 @@ fn interleave_hybrid_figures(
                 aspect_ratio: fig.aspect_ratio,
                 invert_in_dark_mode: fig.region.invert_in_dark_mode,
                 caption: fig.region.caption_text,
+                asset_rel_path: None,
                 source_map: vec![SourceAnchor {
                     page: page_idx,
                     rect: fig.region.rect,
@@ -284,17 +285,23 @@ pub fn read_chapter_doc_zst(book_dir: &Path, chapter_index: u32) -> Result<Chapt
 }
 
 /// Writes zstd-compressed chapters atomically into `chapters_tmp` -> `chapters`,
-/// removes any legacy `raw_geometry.rkyv` or pre-rasterized `assets/` directory,
+/// removes any legacy `raw_geometry.rkyv` (and `assets/` when `!preserve_assets`),
 /// and writes `manifest.json` strictly last.
-fn write_bundle_atomically(book_dir: &Path, compiled: &CompiledBook) -> Result<()> {
+pub fn write_bundle_atomically(
+    book_dir: &Path,
+    compiled: &CompiledBook,
+    preserve_assets: bool,
+) -> Result<()> {
     fs::create_dir_all(book_dir)?;
     let stale_geom = book_dir.join("raw_geometry.rkyv");
     if stale_geom.exists() {
         let _ = fs::remove_file(&stale_geom);
     }
-    let stale_assets = book_dir.join("assets");
-    if stale_assets.exists() {
-        let _ = fs::remove_dir_all(&stale_assets);
+    if !preserve_assets {
+        let stale_assets = book_dir.join("assets");
+        if stale_assets.exists() {
+            let _ = fs::remove_dir_all(&stale_assets);
+        }
     }
 
     let tmp_chapters = book_dir.join("chapters_tmp");
@@ -452,6 +459,7 @@ mod tests {
                 title: "Compiler Test".into(),
                 author: None,
                 language: "en".into(),
+                source_format: "pdf".into(),
                 total_source_pages: 2,
                 total_chapters: 1,
                 total_words: 20,
@@ -552,6 +560,7 @@ mod tests {
                 title: "Storage Budget Audit".into(),
                 author: Some("Vellum Benchmark".into()),
                 language: "en".into(),
+                source_format: "pdf".into(),
                 total_source_pages: 40,
                 total_chapters: 4,
                 total_words: 8000,

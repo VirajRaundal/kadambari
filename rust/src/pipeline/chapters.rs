@@ -1,6 +1,6 @@
 use crate::model::{
-    BookManifest, ChapterDoc, ChapterMeta, FootnotePayload, OutlineEntry, ReflowConfig,
-    SemanticBlock, SplitStrategyUsed, TocNode,
+    BookManifest, BookSourceFormat, ChapterDoc, ChapterMeta, FootnotePayload, OutlineEntry,
+    ReflowConfig, SemanticBlock, SplitStrategyUsed, TocNode,
 };
 use std::collections::{HashMap, HashSet};
 
@@ -96,6 +96,7 @@ pub fn compile_chapters_and_manifest(
                 title: meta.title,
                 author: meta.author,
                 language: meta.language,
+                source_format: BookSourceFormat::Pdf,
                 total_source_pages: meta.total_source_pages,
                 total_words: 0,
                 strategy_used: SplitStrategyUsed::Tier3MonolithicChunks,
@@ -219,6 +220,7 @@ pub fn compile_chapters_and_manifest(
             title: meta.title,
             author: meta.author,
             language: meta.language,
+            source_format: BookSourceFormat::Pdf,
             total_source_pages: meta.total_source_pages,
             total_words,
             strategy_used,
