@@ -455,6 +455,27 @@ enum SplitStrategyUsed {
       };
 }
 
+bool isRtlLanguageCode(String language) {
+  final primary = language.trim().toLowerCase().split(RegExp('[-_]')).first;
+  return switch (primary) {
+    'ar' ||
+    'fa' ||
+    'ur' ||
+    'he' ||
+    'iw' ||
+    'ps' ||
+    'sd' ||
+    'ug' ||
+    'yi' ||
+    'ks' ||
+    'dv' ||
+    'syr' ||
+    'ckb' =>
+      true,
+    _ => false,
+  };
+}
+
 enum BookSourceFormat {
   pdf,
   epub,
@@ -475,6 +496,7 @@ class BookManifest {
   final String title;
   final String? author;
   final String language;
+  final bool isRtl;
   final BookSourceFormat sourceFormat;
   final int totalSourcePages;
   final int totalWords;
@@ -489,6 +511,7 @@ class BookManifest {
     required this.title,
     this.author,
     required this.language,
+    this.isRtl = false,
     this.sourceFormat = BookSourceFormat.pdf,
     required this.totalSourcePages,
     required this.totalWords,
@@ -498,31 +521,41 @@ class BookManifest {
     required this.chapters,
   });
 
+  bool resolveIsRtl(ReadingDirectionMode mode) => switch (mode) {
+        ReadingDirectionMode.auto => isRtl,
+        ReadingDirectionMode.ltr => false,
+        ReadingDirectionMode.rtl => true,
+      };
+
   factory BookManifest.fromJsonString(String rawJson) =>
       BookManifest.fromJson(jsonDecode(rawJson) as Map<String, dynamic>);
 
-  factory BookManifest.fromJson(Map<String, dynamic> json) => BookManifest(
-        schemaVersion: (json['schema_version'] as num).toInt(),
-        bookId: json['book_id'] as String,
-        title: json['title'] as String,
-        author: json['author'] as String?,
-        language: json['language'] as String? ?? 'en',
-        sourceFormat:
-            BookSourceFormat.fromWire(json['source_format'] as String? ?? 'pdf'),
-        totalSourcePages: (json['total_source_pages'] as num).toInt(),
-        totalWords: (json['total_words'] as num).toInt(),
-        strategyUsed:
-            SplitStrategyUsed.fromWire(json['strategy_used'] as String? ?? ''),
-        reflowConfig: ReflowConfigDto.fromJson(
-          json['reflow_config'] as Map<String, dynamic>? ?? const {},
-        ),
-        toc: (json['toc'] as List<dynamic>? ?? const [])
-            .map((e) => TocNode.fromJson(e as Map<String, dynamic>))
-            .toList(growable: false),
-        chapters: (json['chapters'] as List<dynamic>? ?? const [])
-            .map((e) => ChapterMeta.fromJson(e as Map<String, dynamic>))
-            .toList(growable: false),
-      );
+  factory BookManifest.fromJson(Map<String, dynamic> json) {
+    final lang = json['language'] as String? ?? 'en';
+    return BookManifest(
+      schemaVersion: (json['schema_version'] as num).toInt(),
+      bookId: json['book_id'] as String,
+      title: json['title'] as String,
+      author: json['author'] as String?,
+      language: lang,
+      isRtl: json['is_rtl'] as bool? ?? isRtlLanguageCode(lang),
+      sourceFormat:
+          BookSourceFormat.fromWire(json['source_format'] as String? ?? 'pdf'),
+      totalSourcePages: (json['total_source_pages'] as num).toInt(),
+      totalWords: (json['total_words'] as num).toInt(),
+      strategyUsed:
+          SplitStrategyUsed.fromWire(json['strategy_used'] as String? ?? ''),
+      reflowConfig: ReflowConfigDto.fromJson(
+        json['reflow_config'] as Map<String, dynamic>? ?? const {},
+      ),
+      toc: (json['toc'] as List<dynamic>? ?? const [])
+          .map((e) => TocNode.fromJson(e as Map<String, dynamic>))
+          .toList(growable: false),
+      chapters: (json['chapters'] as List<dynamic>? ?? const [])
+          .map((e) => ChapterMeta.fromJson(e as Map<String, dynamic>))
+          .toList(growable: false),
+    );
+  }
 }
 
 @immutable
@@ -870,6 +903,7 @@ TextSpan buildBlockTextSpan(
         text: text,
         style: TextStyle(
           fontFamily: settings.fontFamily,
+          fontFamilyFallback: kIndicAndRtlFontFallbacks,
           fontSize: settings.fontSize * scale,
           fontWeight: FontWeight.w700,
           height: (settings.lineHeight * 0.90).clamp(1.15, 1.8),
@@ -880,6 +914,7 @@ TextSpan buildBlockTextSpan(
     case ParagraphBlock(:final text, :final spans):
       final base = TextStyle(
         fontFamily: settings.fontFamily,
+        fontFamilyFallback: kIndicAndRtlFontFallbacks,
         fontSize: settings.fontSize,
         height: settings.lineHeight,
         color: palette.foreground,
@@ -889,6 +924,7 @@ TextSpan buildBlockTextSpan(
     case BlockquoteBlock(:final text, :final spans):
       final base = TextStyle(
         fontFamily: settings.fontFamily,
+        fontFamilyFallback: kIndicAndRtlFontFallbacks,
         fontSize: settings.fontSize * 0.94,
         height: settings.lineHeight,
         fontStyle: FontStyle.italic,
@@ -901,6 +937,7 @@ TextSpan buildBlockTextSpan(
         text: text,
         style: TextStyle(
           fontFamily: 'JetBrainsMono',
+          fontFamilyFallback: kIndicAndRtlFontFallbacks,
           fontSize: settings.fontSize * 0.86,
           height: 1.40,
           color: palette.foreground,
@@ -912,6 +949,7 @@ TextSpan buildBlockTextSpan(
         text: caption ?? '',
         style: TextStyle(
           fontFamily: 'Inter',
+          fontFamilyFallback: kIndicAndRtlFontFallbacks,
           fontSize: (settings.fontSize * 0.82).clamp(11.0, 18.0),
           height: 1.35,
           color: palette.mutedForeground,
@@ -923,6 +961,7 @@ TextSpan buildBlockTextSpan(
         text: glyph ?? '*  *  *',
         style: TextStyle(
           fontFamily: settings.fontFamily,
+          fontFamilyFallback: kIndicAndRtlFontFallbacks,
           fontSize: settings.fontSize,
           height: 1.4,
           letterSpacing: 3.0,

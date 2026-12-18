@@ -2,6 +2,7 @@ use super::{
     count_blocks_words, decode_xml_entity, ext_from_media_or_path, extract_image_dimensions,
     normalize_zip_path, sanitize_title, ExtractedAsset, IngestedBook, RichTextBuilder,
 };
+use crate::lang::detect_language_and_rtl;
 use crate::model::{
     BookManifest, BookSourceFormat, ChapterDoc, ChapterMeta, FootnotePayload, HybridKind,
     NormRect, ReflowConfig, SemanticBlock, SpanStyle, SplitStrategyUsed, TocNode,
@@ -37,6 +38,7 @@ struct OpfPackage {
     language: Option<String>,
     cover_meta_id: Option<String>,
     ncx_id: Option<String>,
+    spine_rtl: bool,
     manifest: HashMap<String, ManifestItem>,
     spine_idrefs: Vec<String>,
 }
@@ -76,6 +78,7 @@ pub fn parse_epub_book(book_id: &str, path: &Path, fallback_title: &str) -> Resu
     let mut extracted_asset_paths: HashMap<String, String> = HashMap::new();
     let mut next_img_idx: u32 = 1;
     let mut cover_rel_path = extract_cover_image(&mut zip, &opf, &mut assets);
+    let mut xhtml_rtl_hint = opf.spine_rtl;
 
     let mut chapters: Vec<ChapterDoc> = Vec::new();
     let mut chapter_metas: Vec<ChapterMeta> = Vec::new();
@@ -107,6 +110,7 @@ pub fn parse_epub_book(book_id: &str, path: &Path, fallback_title: &str) -> Resu
             skip_nav_only: is_nav_doc,
         };
         let parsed = parse_xhtml_chapter(&xhtml, &mut ctx);
+        xhtml_rtl_hint |= parsed.doc_rtl_hint;
         if parsed.blocks.is_empty() {
             continue;
         }
@@ -191,6 +195,14 @@ pub fn parse_epub_book(book_id: &str, path: &Path, fallback_title: &str) -> Resu
         SplitStrategyUsed::Tier1PdfOutline
     };
 
+    let (resolved_language, is_rtl) = detect_language_and_rtl(
+        Some(&language),
+        chapters
+            .iter()
+            .flat_map(|ch| ch.blocks.iter().map(SemanticBlock::text)),
+        xhtml_rtl_hint,
+    );
+
     Ok(IngestedBook {
         compiled: CompiledBook {
             manifest: BookManifest {
@@ -198,7 +210,8 @@ pub fn parse_epub_book(book_id: &str, path: &Path, fallback_title: &str) -> Resu
                 book_id: book_id.to_string(),
                 title,
                 author,
-                language,
+                language: resolved_language,
+                is_rtl,
                 source_format: BookSourceFormat::Epub,
                 total_source_pages,
                 total_words,
@@ -318,6 +331,12 @@ fn parse_opf(xml: &str, opf_dir: &str) -> Result<OpfPackage> {
                 "spine" => {
                     if let Some(toc_id) = attr_val(&e, "toc") {
                         opf.ncx_id = Some(toc_id);
+                    }
+                    if attr_val(&e, "page-progression-direction")
+                        .as_deref()
+                        .is_some_and(|d| d.eq_ignore_ascii_case("rtl"))
+                    {
+                        opf.spine_rtl = true;
                     }
                 }
                 "item" => register_manifest_item(&e, opf_dir, &mut opf),
@@ -663,6 +682,7 @@ struct ParsedXhtmlChapter {
     footnotes: HashMap<String, FootnotePayload>,
     first_heading: Option<String>,
     anchor_ids: Vec<(String, u32)>,
+    doc_rtl_hint: bool,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -735,6 +755,7 @@ struct XhtmlState<'a, 'b> {
     in_table_row: bool,
     table_row_cells: usize,
     in_body: bool,
+    doc_rtl_hint: bool,
 }
 
 impl<'a, 'b> XhtmlState<'a, 'b> {
@@ -770,6 +791,13 @@ impl<'a, 'b> XhtmlState<'a, 'b> {
 
     fn on_start(&mut self, e: &BytesStart<'_>) {
         let tag = e.local_name().as_ref().to_ascii_lowercase();
+        if matches!(tag.as_str(), "html" | "body")
+            && attr_val(e, "dir")
+                .as_deref()
+                .is_some_and(|d| d.eq_ignore_ascii_case("rtl"))
+        {
+            self.doc_rtl_hint = true;
+        }
         if !self.in_body {
             if tag == "body" {
                 self.in_body = true;
@@ -980,6 +1008,7 @@ fn parse_xhtml_chapter(xhtml: &str, ctx: &mut XhtmlParseCtx<'_>) -> ParsedXhtmlC
         in_table_row: false,
         table_row_cells: 0,
         in_body,
+        doc_rtl_hint: false,
     };
 
     let mut reader = Reader::from_str(xhtml);
@@ -1019,6 +1048,7 @@ fn parse_xhtml_chapter(xhtml: &str, ctx: &mut XhtmlParseCtx<'_>) -> ParsedXhtmlC
         footnotes: state.footnotes,
         first_heading: state.first_heading,
         anchor_ids: state.anchor_ids,
+        doc_rtl_hint: state.doc_rtl_hint,
     }
 }
 

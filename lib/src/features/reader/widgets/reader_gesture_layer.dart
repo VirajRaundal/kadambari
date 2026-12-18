@@ -12,6 +12,7 @@ class ReaderGestureLayer extends StatefulWidget {
   final VoidCallback onNextPage;
   final ValueChanged<Offset> onLongPressWord;
   final ValueChanged<Offset> onXRaySourcePeek;
+  final bool isRtl;
 
   const ReaderGestureLayer({
     super.key,
@@ -23,6 +24,7 @@ class ReaderGestureLayer extends StatefulWidget {
     required this.onNextPage,
     required this.onLongPressWord,
     required this.onXRaySourcePeek,
+    this.isRtl = false,
   });
 
   @override
@@ -115,12 +117,22 @@ class _ReaderGestureLayerState extends State<ReaderGestureLayer> {
     }
 
     final dx = details.localPosition.dx;
-    if (dx < width * 0.25) {
-      widget.onPreviousPage();
-    } else if (dx < width * 0.65) {
-      widget.onToggleHud();
+    if (widget.isRtl) {
+      if (dx < width * 0.35) {
+        widget.onNextPage();
+      } else if (dx < width * 0.75) {
+        widget.onToggleHud();
+      } else {
+        widget.onPreviousPage();
+      }
     } else {
-      widget.onNextPage();
+      if (dx < width * 0.25) {
+        widget.onPreviousPage();
+      } else if (dx < width * 0.65) {
+        widget.onToggleHud();
+      } else {
+        widget.onNextPage();
+      }
     }
   }
 

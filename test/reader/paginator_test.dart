@@ -457,5 +457,56 @@ void main() {
       expect(painter.shouldRepaint(painter), isFalse);
       pool.clear();
     });
+
+    test('paginates RTL Urdu and Indic text preserving leading-edge offsets', () async {
+      final urduManifest = BookManifest.fromJson(const {
+        'schema_version': 1,
+        'book_id': 'ur-1',
+        'title': 'اردو کتاب',
+        'language': 'ur',
+        'total_source_pages': 1,
+        'total_words': 30,
+      });
+      expect(urduManifest.isRtl, isTrue);
+      expect(urduManifest.resolveIsRtl(ReadingDirectionMode.auto), isTrue);
+      expect(urduManifest.resolveIsRtl(ReadingDirectionMode.ltr), isFalse);
+
+      final hindiManifest = BookManifest.fromJson(const {
+        'schema_version': 1,
+        'book_id': 'hi-1',
+        'title': 'हिंदी साहित्य',
+        'language': 'hi',
+        'total_source_pages': 1,
+        'total_words': 30,
+      });
+      expect(hindiManifest.isRtl, isFalse);
+
+      const rtlChapter = ChapterDoc(
+        chapterIndex: 0,
+        title: 'باب اول',
+        wordCount: 36,
+        blocks: [
+          ParagraphBlock(
+            id: 1,
+            text: 'یہ ایک طویل اردو پیراگراف ہے جو صفحہ بندی اور دائیں سے بائیں سمت کی جانچ کے لیے لکھا گیا ہے تاکہ تمام سطریں درست طریقے سے تقسیم ہوں اور کوئی لفظ کٹ نہ جائے۔',
+          ),
+        ],
+      );
+      final rtlPool = TextPainterPool();
+      final rtlPages = await ChapterPaginator(
+        settings: const TypographySettings(fontSize: 22.0, horizontalMargin: 20.0),
+        viewportWidth: 260.0,
+        viewportHeight: 160.0,
+        painterPool: rtlPool,
+        textDirection: TextDirection.rtl,
+      ).paginateAll(rtlChapter);
+
+      expect(rtlPages.length, greaterThanOrEqualTo(2));
+      final firstSlice = rtlPages.first.elements.single as TextBlockSlice;
+      final secondSlice = rtlPages[1].elements.single as TextBlockSlice;
+      expect(secondSlice.startUtf16, equals(firstSlice.endUtf16));
+      expect(firstSlice.endUtf16, greaterThan(0));
+      rtlPool.clear();
+    });
   });
 }

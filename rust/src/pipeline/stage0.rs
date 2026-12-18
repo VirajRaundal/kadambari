@@ -1,3 +1,4 @@
+use crate::lang::is_rtl_text;
 use crate::model::{NormRect, RawHorizontalRule, RawPage, RawTextSpan, SpanStyle};
 use std::cmp::Ordering;
 
@@ -213,14 +214,26 @@ fn segment_page_into_ordered_zones(
 
     let mut zones: Vec<ReadingZone> = Vec::new();
     let mut current_col_buckets: Vec<Vec<RawTextSpan>> = vec![Vec::new(); split_xs.len() + 1];
+    let rtl_page = spans_are_rtl(spans);
 
     let flush_columns = |buckets: &mut Vec<Vec<RawTextSpan>>, out: &mut Vec<ReadingZone>| {
-        for (col_idx, bucket) in buckets.iter_mut().enumerate() {
-            if !bucket.is_empty() {
-                out.push(ReadingZone {
-                    column_index: col_idx as u8,
-                    spans: std::mem::take(bucket),
-                });
+        if rtl_page {
+            for (col_idx, bucket) in buckets.iter_mut().enumerate().rev() {
+                if !bucket.is_empty() {
+                    out.push(ReadingZone {
+                        column_index: col_idx as u8,
+                        spans: std::mem::take(bucket),
+                    });
+                }
+            }
+        } else {
+            for (col_idx, bucket) in buckets.iter_mut().enumerate() {
+                if !bucket.is_empty() {
+                    out.push(ReadingZone {
+                        column_index: col_idx as u8,
+                        spans: std::mem::take(bucket),
+                    });
+                }
             }
         }
     };
@@ -435,7 +448,12 @@ fn group_zone_into_visual_lines(
         if absorbed[idx] || cluster.spans.is_empty() {
             continue;
         }
-        cluster.spans.sort_by(|a, b| a.rect.x0.total_cmp(&b.rect.x0));
+        let rtl_line = spans_are_rtl(&cluster.spans);
+        if rtl_line {
+            cluster.spans.sort_by(|a, b| b.rect.x1.total_cmp(&a.rect.x1));
+        } else {
+            cluster.spans.sort_by(|a, b| a.rect.x0.total_cmp(&b.rect.x0));
+        }
 
         let host_yc = cluster.rect.y_center();
         let host_h = cluster.rect.height().max(0.004);
@@ -476,7 +494,11 @@ fn group_zone_into_visual_lines(
             let mut insert_space = false;
             if s_idx > 0 {
                 let prev = &cluster.spans[s_idx - 1];
-                let gap_norm = sp.rect.x0 - prev.rect.x1;
+                let gap_norm = if rtl_line {
+                    prev.rect.x0 - sp.rect.x1
+                } else {
+                    sp.rect.x0 - prev.rect.x1
+                };
                 let ref_em_norm =
                     (prev.font_size_pt.min(sp.font_size_pt) / page_width_pt.max(1.0)).max(0.004);
                 if !prev.text.ends_with(char::is_whitespace)
@@ -585,6 +607,14 @@ fn is_separated_by_horizontal_rule(line_rect: NormRect, rules: &[RawHorizontalRu
             rule.y <= line_rect.y0 + 0.004 && rule.y >= line_rect.y0 - 0.030
         }
     })
+}
+
+fn spans_are_rtl(spans: &[RawTextSpan]) -> bool {
+    let mut joined = String::new();
+    for sp in spans.iter().take(48) {
+        joined.push_str(&sp.text);
+    }
+    is_rtl_text(&joined)
 }
 
 #[cfg(test)]
@@ -732,5 +762,29 @@ mod tests {
         assert_eq!(result.lines.len(), 2);
         assert_eq!(result.lines[0].plain_text(), "Rotated Heading");
         assert_eq!(result.lines[1].plain_text(), "Rotated Body");
+    }
+
+    #[test]
+    fn orders_rtl_spans_and_right_to_left_columns_cleanly() {
+        let mut spans = Vec::new();
+        // Right column (reads FIRST in RTL) covering body height
+        for i in 1..=6 {
+            let y = 0.15 + (i as f32) * 0.08;
+            spans.push(span(&format!("عمود_{i}"), 0.56, y, 0.88, y + 0.03));
+        }
+        // Left column (reads SECOND in RTL)
+        for i in 1..=6 {
+            let y = 0.15 + (i as f32) * 0.08;
+            spans.push(span(&format!("ثان_{i}"), 0.10, y, 0.44, y + 0.03));
+        }
+        // Single RTL line in right column split into two words (logical first word is on the right)
+        spans.push(span("کتاب", 0.72, 0.74, 0.84, 0.77));
+        spans.push(span("اردو", 0.56, 0.74, 0.68, 0.77));
+
+        let result = process_raw_page(base_page(spans, Vec::new()), &Stage0Config::default());
+        let texts: Vec<String> = result.lines.iter().map(VisualLine::plain_text).collect();
+        assert_eq!(texts[0], "عمود_1");
+        assert_eq!(texts[6], "کتاب اردو");
+        assert_eq!(texts[7], "ثان_1");
     }
 }

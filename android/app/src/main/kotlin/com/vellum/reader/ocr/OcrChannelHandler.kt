@@ -7,8 +7,10 @@ import android.os.Handler
 import android.os.Looper
 import com.google.android.gms.tasks.Tasks
 import com.google.mlkit.vision.common.InputImage
+import com.google.mlkit.vision.text.Text
 import com.google.mlkit.vision.text.TextRecognition
 import com.google.mlkit.vision.text.TextRecognizer
+import com.google.mlkit.vision.text.devanagari.DevanagariTextRecognizerOptions
 import com.google.mlkit.vision.text.latin.TextRecognizerOptions
 import io.flutter.plugin.common.MethodCall
 import io.flutter.plugin.common.MethodChannel
@@ -20,11 +22,21 @@ class OcrChannelHandler(
 ) : MethodChannel.MethodCallHandler {
 
     companion object {
-        private val recognizer: TextRecognizer by lazy {
+        private val latinRecognizer: TextRecognizer by lazy {
             TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS)
+        }
+        private val devanagariRecognizer: TextRecognizer by lazy {
+            TextRecognition.getClient(DevanagariTextRecognizerOptions.Builder().build())
         }
         private val ocrExecutor = Executors.newSingleThreadExecutor()
     }
+
+    private data class OcrExtraction(
+        val spans: List<Map<String, Any>>,
+        val avgConfidence: Double,
+        val devanagariChars: Int,
+        val nonWsChars: Int,
+    )
 
     private val mainHandler = Handler(Looper.getMainLooper())
 
@@ -39,10 +51,11 @@ class OcrChannelHandler(
             result.error("INVALID_ARGS", "imagePath is required", null)
             return
         }
+        val scriptHint = (call.argument<String>("script") ?: "auto").lowercase()
 
         ocrExecutor.execute {
             try {
-                val payload = runMlKitOcr(imagePath)
+                val payload = runMlKitOcr(imagePath, scriptHint)
                 mainHandler.post { result.success(payload) }
             } catch (e: Exception) {
                 mainHandler.post {
@@ -56,19 +69,59 @@ class OcrChannelHandler(
         }
     }
 
-    private fun runMlKitOcr(imagePath: String): Map<String, Any> {
+    private fun runMlKitOcr(imagePath: String, scriptHint: String): Map<String, Any> {
         val file = File(imagePath)
         val boundsOpts = BitmapFactory.Options().apply { inJustDecodeBounds = true }
         BitmapFactory.decodeFile(imagePath, boundsOpts)
         val imgWidth = boundsOpts.outWidth.coerceAtLeast(1).toDouble()
         val imgHeight = boundsOpts.outHeight.coerceAtLeast(1).toDouble()
-
         val image = InputImage.fromFilePath(appContext, Uri.fromFile(file))
-        val visionText = Tasks.await(recognizer.process(image))
 
+        val (chosen, detectedScript) = when (scriptHint) {
+            "devanagari" -> {
+                val res = extractSpans(Tasks.await(devanagariRecognizer.process(image)), imgWidth, imgHeight)
+                res to "devanagari"
+            }
+            "latin" -> {
+                val res = extractSpans(Tasks.await(latinRecognizer.process(image)), imgWidth, imgHeight)
+                res to "latin"
+            }
+            else -> {
+                val latin = extractSpans(Tasks.await(latinRecognizer.process(image)), imgWidth, imgHeight)
+                val needsIndicProbe = latin.avgConfidence < 0.65 || latin.nonWsChars < 12
+                if (!needsIndicProbe) {
+                    latin to "latin"
+                } else {
+                    val deva = extractSpans(Tasks.await(devanagariRecognizer.process(image)), imgWidth, imgHeight)
+                    if (deva.devanagariChars >= 6 &&
+                        deva.avgConfidence * (deva.nonWsChars.coerceAtMost(200)) >
+                        latin.avgConfidence * (latin.nonWsChars.coerceAtMost(200))
+                    ) {
+                        deva to "devanagari"
+                    } else {
+                        latin to "latin"
+                    }
+                }
+            }
+        }
+
+        return mapOf(
+            "spans" to chosen.spans,
+            "avgConfidence" to chosen.avgConfidence,
+            "detectedScript" to detectedScript,
+        )
+    }
+
+    private fun extractSpans(
+        visionText: Text,
+        imgWidth: Double,
+        imgHeight: Double,
+    ): OcrExtraction {
         val spans = ArrayList<Map<String, Any>>(128)
         var confidenceSum = 0.0
         var lineCount = 0
+        var devanagariChars = 0
+        var nonWsChars = 0
 
         for (block in visionText.textBlocks) {
             for (line in block.lines) {
@@ -79,6 +132,10 @@ class OcrChannelHandler(
                 for (element in line.elements) {
                     val text = element.text.trim()
                     if (text.isEmpty()) continue
+                    for (ch in text) {
+                        if (!ch.isWhitespace()) nonWsChars++
+                        if (ch in '\u0900'..'\u097F') devanagariChars++
+                    }
                     val box = element.boundingBox ?: line.boundingBox ?: continue
                     val elemConf = (element.confidence ?: 0.85f).toDouble().coerceIn(0.0, 1.0)
 
@@ -97,9 +154,6 @@ class OcrChannelHandler(
         }
 
         val avgConfidence = if (lineCount > 0) confidenceSum / lineCount else 0.0
-        return mapOf(
-            "spans" to spans,
-            "avgConfidence" to avgConfidence,
-        )
+        return OcrExtraction(spans, avgConfidence, devanagariChars, nonWsChars)
     }
 }

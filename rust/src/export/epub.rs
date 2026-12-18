@@ -402,7 +402,13 @@ fn render_content_opf(
             "    <item id=\"ch_{idx:04}\" href=\"chapters/ch_{idx:04}.xhtml\" media-type=\"application/xhtml+xml\" />"
         );
     }
-    out.push_str("  </manifest>\n  <spine toc=\"ncx\">\n");
+    out.push_str("  </manifest>\n");
+    let spine_dir = if manifest.is_rtl {
+        " page-progression-direction=\"rtl\""
+    } else {
+        ""
+    };
+    let _ = writeln!(out, "  <spine toc=\"ncx\"{spine_dir}>");
     for ch in &manifest.chapters {
         let idx = ch.chapter_index + 1;
         let _ = writeln!(out, "    <itemref idref=\"ch_{idx:04}\" />");
@@ -461,6 +467,7 @@ mod tests {
             title: "Vellum Export Test".into(),
             author: Some("Ada Lovelace".into()),
             language: "en".into(),
+            is_rtl: false,
             source_format: crate::model::BookSourceFormat::Pdf,
             total_source_pages: 1,
             total_words: 10,

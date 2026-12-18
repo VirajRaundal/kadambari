@@ -261,7 +261,7 @@ class _VellumTypographySheetState extends State<VellumTypographySheet> {
                 segments: const [
                   ButtonSegment(
                     value: TextAlign.left,
-                    label: Text('Left Align'),
+                    label: Text('Edge Align'),
                   ),
                   ButtonSegment(
                     value: TextAlign.justify,
@@ -306,6 +306,33 @@ class _VellumTypographySheetState extends State<VellumTypographySheet> {
                 selected: {_draft.turnMode},
                 onSelectionChanged: (sel) => _applyImmediate(
                   _draft.copyWith(turnMode: sel.first),
+                ),
+              ),
+              const SizedBox(height: 10),
+              SegmentedButton<ReadingDirectionMode>(
+                key: const ValueKey('toggle_reading_direction'),
+                showSelectedIcon: false,
+                style: ButtonStyle(
+                  visualDensity: VisualDensity.compact,
+                  foregroundColor: WidgetStatePropertyAll(palette.foreground),
+                ),
+                segments: const [
+                  ButtonSegment(
+                    value: ReadingDirectionMode.auto,
+                    label: Text('Auto Dir'),
+                  ),
+                  ButtonSegment(
+                    value: ReadingDirectionMode.ltr,
+                    label: Text('LTR'),
+                  ),
+                  ButtonSegment(
+                    value: ReadingDirectionMode.rtl,
+                    label: Text('RTL'),
+                  ),
+                ],
+                selected: {_draft.directionMode},
+                onSelectionChanged: (sel) => _applyImmediate(
+                  _draft.copyWith(directionMode: sel.first),
                 ),
               ),
             ],

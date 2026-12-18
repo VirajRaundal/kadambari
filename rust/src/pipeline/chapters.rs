@@ -1,3 +1,4 @@
+use crate::lang::detect_language_and_rtl;
 use crate::model::{
     BookManifest, BookSourceFormat, ChapterDoc, ChapterMeta, FootnotePayload, OutlineEntry,
     ReflowConfig, SemanticBlock, SplitStrategyUsed, TocNode,
@@ -96,6 +97,7 @@ pub fn compile_chapters_and_manifest(
                 title: meta.title,
                 author: meta.author,
                 language: meta.language,
+                is_rtl: false,
                 source_format: BookSourceFormat::Pdf,
                 total_source_pages: meta.total_source_pages,
                 total_words: 0,
@@ -213,13 +215,22 @@ pub fn compile_chapters_and_manifest(
         build_toc_tree(&markers, &block_location_map)
     };
 
+    let (detected_lang, is_rtl) = detect_language_and_rtl(
+        Some(&meta.language),
+        chapters
+            .iter()
+            .flat_map(|ch| ch.blocks.iter().map(SemanticBlock::text)),
+        false,
+    );
+
     CompiledBook {
         manifest: BookManifest {
             schema_version: 1,
             book_id: meta.book_id,
             title: meta.title,
             author: meta.author,
-            language: meta.language,
+            language: detected_lang,
+            is_rtl,
             source_format: BookSourceFormat::Pdf,
             total_source_pages: meta.total_source_pages,
             total_words,
@@ -486,6 +497,20 @@ fn matches_structural_heading_pattern(trimmed: &str, centered_top: bool) -> bool
         "conclusion",
         "acknowledgments",
         "acknowledgements",
+        "अध्याय",
+        "प्रकरण",
+        "भाग",
+        "অধ্যায়",
+        "খণ্ড",
+        "அத்தியாயம்",
+        "അദ്ധ്യായം",
+        "అధ్యాయం",
+        "ಅಧ್ಯായ",
+        "પ્રકરણ",
+        "ଅଧ୍ୟାય",
+        "ਅਧਿਆਇ",
+        "باب",
+        "فصل",
     ];
     for w in WORDS {
         if lower == *w {

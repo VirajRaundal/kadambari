@@ -8,6 +8,28 @@ import 'package:path_provider/path_provider.dart';
 
 enum VellumThemeId { paper, sepia, dark, oled, custom }
 
+enum ReadingDirectionMode { auto, ltr, rtl }
+
+const List<String> kIndicAndRtlFontFallbacks = <String>[
+  'Noto Sans Devanagari',
+  'Noto Serif Devanagari',
+  'Noto Sans Bengali',
+  'Noto Sans Gujarati',
+  'Noto Sans Gurmukhi',
+  'Noto Sans Kannada',
+  'Noto Sans Malayalam',
+  'Noto Sans Oriya',
+  'Noto Sans Tamil',
+  'Noto Sans Telugu',
+  'Noto Sans Sinhala',
+  'Noto Sans Meetei Mayek',
+  'Noto Sans Ol Chiki',
+  'Noto Naskh Arabic',
+  'Noto Sans Arabic',
+  'Noto Sans Hebrew',
+  'Noto Sans',
+];
+
 enum PageTurnMode { slide, curl, instant, scroll }
 
 /// Shared RGBA color inversion filter used across dark-mode figure cards,
@@ -370,6 +392,7 @@ class TypographySettings {
   final TextAlign textAlign;
   final bool hyphenationEnabled;
   final PageTurnMode turnMode;
+  final ReadingDirectionMode directionMode;
 
   const TypographySettings({
     this.themeId = VellumThemeId.sepia,
@@ -382,6 +405,7 @@ class TypographySettings {
     this.textAlign = TextAlign.justify,
     this.hyphenationEnabled = true,
     this.turnMode = PageTurnMode.slide,
+    this.directionMode = ReadingDirectionMode.auto,
   });
 
   VellumThemePalette get palette =>
@@ -405,6 +429,7 @@ class TypographySettings {
     TextAlign? textAlign,
     bool? hyphenationEnabled,
     PageTurnMode? turnMode,
+    ReadingDirectionMode? directionMode,
   }) {
     return TypographySettings(
       themeId: themeId ?? this.themeId,
@@ -417,6 +442,7 @@ class TypographySettings {
       textAlign: textAlign ?? this.textAlign,
       hyphenationEnabled: hyphenationEnabled ?? this.hyphenationEnabled,
       turnMode: turnMode ?? this.turnMode,
+      directionMode: directionMode ?? this.directionMode,
     );
   }
 
@@ -431,6 +457,7 @@ class TypographySettings {
         'text_align': textAlign.name,
         'hyphenation_enabled': hyphenationEnabled,
         'turn_mode': turnMode.name,
+        'direction_mode': directionMode.name,
       };
 
   factory TypographySettings.fromJson(Map<String, dynamic> json) {
@@ -447,6 +474,11 @@ class TypographySettings {
     final turnMode = PageTurnMode.values.firstWhere(
       (e) => e.name == turnName,
       orElse: () => PageTurnMode.slide,
+    );
+    final dirName = json['direction_mode'] as String?;
+    final directionMode = ReadingDirectionMode.values.firstWhere(
+      (e) => e.name == dirName,
+      orElse: () => ReadingDirectionMode.auto,
     );
     final rawCustom = json['custom_theme'] ?? json['dark_theme'];
     return TypographySettings(
@@ -465,6 +497,7 @@ class TypographySettings {
       textAlign: align,
       hyphenationEnabled: json['hyphenation_enabled'] as bool? ?? true,
       turnMode: turnMode,
+      directionMode: directionMode,
     );
   }
 
@@ -475,7 +508,8 @@ class TypographySettings {
       paragraphSpacing != other.paragraphSpacing ||
       horizontalMargin != other.horizontalMargin ||
       textAlign != other.textAlign ||
-      hyphenationEnabled != other.hyphenationEnabled;
+      hyphenationEnabled != other.hyphenationEnabled ||
+      directionMode != other.directionMode;
 
   @override
   bool operator ==(Object other) =>
@@ -490,7 +524,8 @@ class TypographySettings {
           horizontalMargin == other.horizontalMargin &&
           textAlign == other.textAlign &&
           hyphenationEnabled == other.hyphenationEnabled &&
-          turnMode == other.turnMode;
+          turnMode == other.turnMode &&
+          directionMode == other.directionMode;
 
   @override
   int get hashCode => Object.hash(
@@ -504,6 +539,7 @@ class TypographySettings {
         textAlign,
         hyphenationEnabled,
         turnMode,
+        directionMode,
       );
 }
 
@@ -532,6 +568,8 @@ class TypographyNotifier extends Notifier<TypographySettings> {
   void setFontFamily(String family) => update(state.copyWith(fontFamily: family));
   void setTurnMode(PageTurnMode mode) => update(state.copyWith(turnMode: mode));
   void setTextAlign(TextAlign align) => update(state.copyWith(textAlign: align));
+  void setDirectionMode(ReadingDirectionMode mode) =>
+      update(state.copyWith(directionMode: mode));
 
   static Future<TypographySettings> loadPersistedSettings() async {
     try {

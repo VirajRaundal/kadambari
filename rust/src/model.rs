@@ -421,6 +421,8 @@ pub struct BookManifest {
     pub author: Option<String>,
     pub language: String,
     #[serde(default)]
+    pub is_rtl: bool,
+    #[serde(default)]
     pub source_format: BookSourceFormat,
     pub total_source_pages: u32,
     pub total_words: u32,

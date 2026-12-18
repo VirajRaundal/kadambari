@@ -17,6 +17,7 @@ class CurlPageDeck extends StatefulWidget {
   final ValueChanged<int> onPageChanged;
   final VellumThemePalette palette;
   final Widget Function(BuildContext context, int index) pageBuilder;
+  final bool isRtl;
 
   const CurlPageDeck({
     super.key,
@@ -26,6 +27,7 @@ class CurlPageDeck extends StatefulWidget {
     required this.onPageChanged,
     required this.palette,
     required this.pageBuilder,
+    this.isRtl = false,
   });
 
   @override
@@ -77,6 +79,7 @@ class _CurlPageDeckState extends State<CurlPageDeck> {
               ),
               PageView.builder(
                 controller: widget.controller,
+                reverse: widget.isRtl,
                 physics: widget.physics,
                 itemCount: widget.itemCount,
                 onPageChanged: widget.onPageChanged,
@@ -137,6 +140,7 @@ class _CurlPageDeckState extends State<CurlPageDeck> {
               paperColor: bg,
               isDark: isDark,
               drawCastShadowOnly: true,
+              isRtl: widget.isRtl,
             ),
           ),
         ),
@@ -144,7 +148,7 @@ class _CurlPageDeckState extends State<CurlPageDeck> {
         // 3. Active page front clipped cleanly along the curved fold crease.
         Positioned.fill(
           child: ClipPath(
-            clipper: _FrontPageClipper(geom),
+            clipper: _FrontPageClipper(geom, isRtl: widget.isRtl),
             child: RepaintBoundary(
               child: widget.pageBuilder(context, baseIndex),
             ),
@@ -160,6 +164,7 @@ class _CurlPageDeckState extends State<CurlPageDeck> {
               paperColor: bg,
               isDark: isDark,
               drawCastShadowOnly: false,
+              isRtl: widget.isRtl,
             ),
           ),
         ),
@@ -282,12 +287,13 @@ class _CurlGeometry {
 
 class _FrontPageClipper extends CustomClipper<Path> {
   final _CurlGeometry geometry;
-  const _FrontPageClipper(this.geometry);
+  final bool isRtl;
+  const _FrontPageClipper(this.geometry, {this.isRtl = false});
 
   @override
   Path getClip(Size size) {
     final h = size.height;
-    return Path()
+    final path = Path()
       ..moveTo(0.0, 0.0)
       ..lineTo(geometry.topCreaseX, 0.0)
       ..quadraticBezierTo(
@@ -298,12 +304,18 @@ class _FrontPageClipper extends CustomClipper<Path> {
       )
       ..lineTo(0.0, h)
       ..close();
+    if (!isRtl) return path;
+    final m = Matrix4.identity()
+      ..translateByDouble(size.width, 0.0, 0.0, 1.0)
+      ..scaleByDouble(-1.0, 1.0, 1.0, 1.0);
+    return path.transform(m.storage);
   }
 
   @override
   bool shouldReclip(covariant _FrontPageClipper old) =>
       old.geometry.progress != geometry.progress ||
-      old.geometry.anchorY != geometry.anchorY;
+      old.geometry.anchorY != geometry.anchorY ||
+      old.isRtl != isRtl;
 }
 
 class _CurlOverlayPainter extends CustomPainter {
@@ -311,18 +323,25 @@ class _CurlOverlayPainter extends CustomPainter {
   final Color paperColor;
   final bool isDark;
   final bool drawCastShadowOnly;
+  final bool isRtl;
 
   const _CurlOverlayPainter({
     required this.geometry,
     required this.paperColor,
     required this.isDark,
     required this.drawCastShadowOnly,
+    this.isRtl = false,
   });
 
   @override
   void paint(Canvas canvas, Size size) {
     final fade = geometry.intensity;
     if (fade <= 0.01) return;
+    if (isRtl) {
+      canvas.save();
+      canvas.translate(size.width, 0);
+      canvas.scale(-1, 1);
+    }
 
     if (drawCastShadowOnly) {
       final shadowW = 36.0 * (0.4 + 0.6 * fade);
@@ -341,6 +360,7 @@ class _CurlOverlayPainter extends CustomPainter {
             const [0.0, 0.35, 1.0],
           ),
       );
+      if (isRtl) canvas.restore();
       return;
     }
 
@@ -365,7 +385,10 @@ class _CurlOverlayPainter extends CustomPainter {
         : (Color.lerp(paperColor, const Color(0xFFF6F1E7), 0.35) ?? paperColor);
     final left = math.min(geometry.topTipX, geometry.botTipX);
     final right = math.max(geometry.topCreaseX, geometry.botCreaseX);
-    if (right <= left + 0.5) return;
+    if (right <= left + 0.5) {
+      if (isRtl) canvas.restore();
+      return;
+    }
 
     canvas.drawPath(flapPath, Paint()..color = baseFlap);
     canvas.drawPath(
@@ -401,6 +424,7 @@ class _CurlOverlayPainter extends CustomPainter {
         ..color = (isDark ? Colors.white : Colors.black)
             .withValues(alpha: (isDark ? 0.14 : 0.10) * fade),
     );
+    if (isRtl) canvas.restore();
   }
 
   @override
@@ -409,5 +433,6 @@ class _CurlOverlayPainter extends CustomPainter {
       old.geometry.anchorY != geometry.anchorY ||
       old.paperColor != paperColor ||
       old.isDark != isDark ||
-      old.drawCastShadowOnly != drawCastShadowOnly;
+      old.drawCastShadowOnly != drawCastShadowOnly ||
+      old.isRtl != isRtl;
 }

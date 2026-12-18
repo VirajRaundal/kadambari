@@ -131,6 +131,9 @@ class ReaderState {
   });
 
   bool get isScrubbingTypography => scrub is ActiveScrub;
+  bool get isRtl => manifest.resolveIsRtl(committedTypography.directionMode);
+  TextDirection get textDirection =>
+      isRtl ? TextDirection.rtl : TextDirection.ltr;
 
   TypographySettings get livePreviewTypography => switch (scrub) {
         ActiveScrub(:final preview) => preview,
@@ -511,6 +514,9 @@ class ReaderController
           entry.chapter,
           next,
           current.viewportSize.width,
+          textDirection: current.manifest.resolveIsRtl(next.directionMode)
+              ? TextDirection.rtl
+              : TextDirection.ltr,
         );
         final refreshedHighlights = _expandHighlights(
           entry.chapter,
@@ -595,6 +601,9 @@ class ReaderController
       typography: typography,
       viewportSize: resolvedViewport,
       contentInsets: resolvedInsets,
+      textDirection: current.manifest.resolveIsRtl(typography.directionMode)
+          ? TextDirection.rtl
+          : TextDirection.ltr,
       generation: gen,
     );
     if (gen != _generation) return null;
@@ -963,6 +972,9 @@ class ReaderController
       typography: typography,
       viewportSize: viewportSize,
       contentInsets: contentInsets,
+      textDirection: manifest.resolveIsRtl(typography.directionMode)
+          ? TextDirection.rtl
+          : TextDirection.ltr,
       generation: generation,
     );
   }
@@ -974,6 +986,7 @@ class ReaderController
     required TypographySettings typography,
     required Size viewportSize,
     EdgeInsets contentInsets = const EdgeInsets.fromLTRB(0, 64, 0, 88),
+    TextDirection textDirection = TextDirection.ltr,
     required int generation,
   }) async {
     final paginator = ChapterPaginator(
@@ -983,6 +996,7 @@ class ReaderController
       topPadding: contentInsets.top,
       bottomPadding: contentInsets.bottom,
       painterPool: painterPool,
+      textDirection: textDirection,
     );
     var latestPages = const <PageSlice>[];
     await for (final batch in paginator.paginateIncremental(chapter)) {

@@ -81,8 +81,8 @@ void main() {
     await tester.pumpAndSettle();
     expect(committedUpdates.last.horizontalMargin, greaterThan(22.0));
 
-    // 5. Left Align / Justify and Slide / Turn / Instant / Scroll toggles fire callbacks.
-    await tester.tap(find.text('Left Align'));
+    // 5. Edge Align / Justify and Slide / Turn / Instant / Scroll toggles fire callbacks.
+    await tester.tap(find.text('Edge Align'));
     await tester.pump();
     expect(committedUpdates.last.textAlign, TextAlign.left);
 
@@ -240,5 +240,68 @@ void main() {
     await tester.pumpAndSettle();
     expect(settledPage, 1);
     expect(find.text('Page 2'), findsOneWidget);
+  });
+
+  testWidgets('ReaderGestureLayer mirrors tap zones in RTL mode and TypographySheet toggles RTL', (
+    WidgetTester tester,
+  ) async {
+    var prevCount = 0;
+    var nextCount = 0;
+    var hudToggleCount = 0;
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: SizedBox(
+            width: 400,
+            height: 600,
+            child: ReaderGestureLayer(
+              isHudVisible: false,
+              isRtl: true,
+              onTryContentHitTest: (_) => false,
+              onToggleHud: () => hudToggleCount++,
+              onPreviousPage: () => prevCount++,
+              onNextPage: () => nextCount++,
+              onLongPressWord: (_) {},
+              onXRaySourcePeek: (_) {},
+              child: const SizedBox.expand(),
+            ),
+          ),
+        ),
+      ),
+    );
+
+    // Left tap advances next page in RTL
+    await tester.tapAt(const Offset(40, 300));
+    await tester.pump();
+    expect(nextCount, 1);
+
+    // Right tap returns to previous page in RTL
+    await tester.tapAt(const Offset(360, 300));
+    await tester.pump();
+    expect(prevCount, 1);
+    expect(hudToggleCount, 0);
+
+    TypographySettings? updated;
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: VellumTypographySheet(
+            initialSettings: const TypographySettings(),
+            onDragStart: () {},
+            onLiveChanged: (_) {},
+            onCommitted: (TypographySettings s) => updated = s,
+          ),
+        ),
+      ),
+    );
+    await tester.drag(
+      find.byType(SingleChildScrollView).first,
+      const Offset(0, -300),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('RTL'));
+    await tester.pumpAndSettle();
+    expect(updated?.directionMode, ReadingDirectionMode.rtl);
   });
 }

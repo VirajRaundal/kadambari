@@ -2,6 +2,7 @@ use super::{
     count_blocks_words, decode_xml_entity, ext_from_media_or_path, extract_image_dimensions,
     normalize_zip_path, sanitize_title, ExtractedAsset, IngestedBook, RichTextBuilder,
 };
+use crate::lang::detect_language_and_rtl;
 use crate::model::{
     BookManifest, BookSourceFormat, ChapterDoc, ChapterMeta, FootnotePayload, HybridKind, NormRect,
     ReflowConfig, SemanticBlock, SpanStyle, SplitStrategyUsed, TocNode,
@@ -162,6 +163,14 @@ pub fn parse_docx_book(book_id: &str, path: &Path, fallback_title: &str) -> Resu
         SplitStrategyUsed::Tier3MonolithicChunks
     };
 
+    let (resolved_language, is_rtl) = detect_language_and_rtl(
+        Some(&language),
+        chapters
+            .iter()
+            .flat_map(|ch| ch.blocks.iter().map(SemanticBlock::text)),
+        doc_xml.contains("<w:bidi") || doc_xml.contains("<w:rtl"),
+    );
+
     Ok(IngestedBook {
         compiled: CompiledBook {
             manifest: BookManifest {
@@ -169,7 +178,8 @@ pub fn parse_docx_book(book_id: &str, path: &Path, fallback_title: &str) -> Resu
                 book_id: book_id.to_string(),
                 title,
                 author,
-                language,
+                language: resolved_language,
+                is_rtl,
                 source_format: BookSourceFormat::Docx,
                 total_source_pages,
                 total_words,

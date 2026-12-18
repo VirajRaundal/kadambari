@@ -315,7 +315,9 @@ class SelectionResolver {
     final norm = selection.normalized;
     final boxes = <Rect>[];
     Rect? firstBox;
+    TextDirection? firstDir;
     Rect? lastBox;
+    TextDirection? lastDir;
     Rect? unionRect;
 
     for (final el in slice.elements) {
@@ -352,8 +354,12 @@ class SelectionResolver {
         final clipped = shifted.intersect(clipBounds);
         if (clipped.width <= 0.1 || clipped.height <= 0.1) continue;
         boxes.add(clipped);
-        firstBox ??= clipped;
+        if (firstBox == null) {
+          firstBox = clipped;
+          firstDir = tb.direction;
+        }
         lastBox = clipped;
+        lastDir = tb.direction;
         unionRect = unionRect == null
             ? clipped
             : unionRect.expandToInclude(clipped);
@@ -366,9 +372,11 @@ class SelectionResolver {
 
     return SelectionGeometry(
       highlightBoxes: boxes,
-      startHandleAnchor: firstBox.bottomLeft,
+      startHandleAnchor:
+          firstDir == TextDirection.rtl ? firstBox.bottomRight : firstBox.bottomLeft,
       startLineHeight: firstBox.height,
-      endHandleAnchor: lastBox.bottomRight,
+      endHandleAnchor:
+          lastDir == TextDirection.rtl ? lastBox.bottomLeft : lastBox.bottomRight,
       endLineHeight: lastBox.height,
       boundingRect: unionRect,
     );

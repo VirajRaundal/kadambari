@@ -43,6 +43,7 @@ class OcrCoordinator {
       final pdfPath = p.join(booksRootDir, bookId, 'source.pdf');
       final tmpDir = await getTemporaryDirectory();
 
+      String scriptHint = 'auto';
       if (priorityPages.isNotEmpty) {
         final batch = await _recognizePages(
           bookId: bookId,
@@ -50,6 +51,8 @@ class OcrCoordinator {
           tmpDirPath: tmpDir.path,
           pages: priorityPages,
           thermalPause: false,
+          scriptHint: scriptHint,
+          onDetectedScript: (s) => scriptHint = s,
         );
         if (batch.isNotEmpty) {
           await rust_engine.commitOcrBatchAndRecompile(
@@ -74,6 +77,8 @@ class OcrCoordinator {
           tmpDirPath: tmpDir.path,
           pages: chunk,
           thermalPause: true,
+          scriptHint: scriptHint,
+          onDetectedScript: (s) => scriptHint = s,
         );
         if (batch.isNotEmpty) {
           await rust_engine.commitOcrBatchAndRecompile(
@@ -96,8 +101,11 @@ class OcrCoordinator {
     required String tmpDirPath,
     required List<int> pages,
     required bool thermalPause,
+    String scriptHint = 'auto',
+    ValueChanged<String>? onDetectedScript,
   }) async {
     final results = <OcrPageInput>[];
+    var activeScript = scriptHint;
 
     final scratchDir = Directory(p.join(tmpDirPath, 'ocr_scratch'));
     if (!scratchDir.existsSync()) {
@@ -124,10 +132,24 @@ class OcrCoordinator {
                 'recognizePage',
                 <String, dynamic>{
                   'imagePath': scratchPath,
-                  'languages': const ['en-US'],
+                  'script': activeScript,
+                  'languages': const [
+                    'en-US',
+                    'hi-IN',
+                    'mr-IN',
+                    'sa-IN',
+                    'ur-PK',
+                    'ar-SA',
+                  ],
                   'accurate': true,
                 },
               );
+
+        final detected = response?['detectedScript'] as String?;
+        if (detected != null && detected.isNotEmpty) {
+          activeScript = detected;
+          onDetectedScript?.call(detected);
+        }
 
         final rawSpans = response?['spans'] as List<dynamic>? ?? const [];
         final words = <OcrWordBox>[];

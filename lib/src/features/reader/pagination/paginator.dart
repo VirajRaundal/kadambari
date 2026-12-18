@@ -34,12 +34,14 @@ class _ChapterLayoutRecipe {
   final ChapterDoc chapter;
   final TypographySettings settings;
   final double viewportWidth;
+  final TextDirection textDirection;
   final Map<int, SemanticBlock> blocksById;
 
   _ChapterLayoutRecipe({
     required this.chapter,
     required this.settings,
     required this.viewportWidth,
+    this.textDirection = TextDirection.ltr,
   }) : blocksById = {for (final b in chapter.blocks) b.id: b};
 }
 
@@ -69,11 +71,13 @@ class TextPainterPool {
   void registerChapter(
     ChapterDoc chapter,
     TypographySettings settings,
-    double viewportWidth,
-  ) {
+    double viewportWidth, {
+    TextDirection textDirection = TextDirection.ltr,
+  }) {
     final existing = _recipes[chapter.chapterIndex];
     final changed = existing == null ||
         existing.viewportWidth != viewportWidth ||
+        existing.textDirection != textDirection ||
         existing.settings.requiresRepagination(settings) ||
         existing.settings.paletteSignature != settings.paletteSignature;
     if (changed) {
@@ -82,6 +86,7 @@ class TextPainterPool {
         chapter: chapter,
         settings: settings,
         viewportWidth: viewportWidth,
+        textDirection: textDirection,
       );
     }
   }
@@ -160,6 +165,7 @@ class TextPainterPool {
       block: block,
       settings: recipe.settings,
       viewportWidth: recipe.viewportWidth,
+      textDirection: recipe.textDirection,
     );
     _painters[bKey] = tp;
     return tp;
@@ -221,6 +227,7 @@ class ChapterPaginator {
   final double? topPadding;
   final double? bottomPadding;
   final TextPainterPool? painterPool;
+  final TextDirection textDirection;
 
   const ChapterPaginator({
     required this.settings,
@@ -230,6 +237,7 @@ class ChapterPaginator {
     this.topPadding,
     this.bottomPadding,
     this.painterPool,
+    this.textDirection = TextDirection.ltr,
   });
 
   double get effectiveTopPadding => topPadding ?? verticalPadding;
@@ -242,7 +250,12 @@ class ChapterPaginator {
   /// Paginates [chapter] incrementally on the UI isolate, yielding progressive
   /// page snapshots approximately every 2.5ms to sustain 120fps responsiveness.
   Stream<List<PageSlice>> paginateIncremental(ChapterDoc chapter) async* {
-    painterPool?.registerChapter(chapter, settings, viewportWidth);
+    painterPool?.registerChapter(
+      chapter,
+      settings,
+      viewportWidth,
+      textDirection: textDirection,
+    );
 
     if (chapter.blocks.isEmpty) {
       yield const <PageSlice>[];
@@ -260,6 +273,7 @@ class ChapterPaginator {
           block: block,
           settings: settings,
           viewportWidth: viewportWidth,
+          textDirection: textDirection,
         ),
       );
     }
@@ -586,6 +600,7 @@ class AnchorPreviewViewport extends StatefulWidget {
   final double height;
   final double topPadding;
   final int maxPreviewBlocks;
+  final TextDirection textDirection;
 
   const AnchorPreviewViewport({
     super.key,
@@ -596,6 +611,7 @@ class AnchorPreviewViewport extends StatefulWidget {
     required this.height,
     this.topPadding = 12.0,
     this.maxPreviewBlocks = 6,
+    this.textDirection = TextDirection.ltr,
   });
 
   @override
@@ -618,6 +634,7 @@ class _AnchorPreviewViewportState extends State<AnchorPreviewViewport> {
         oldWidget.lockedAnchor != widget.lockedAnchor ||
         oldWidget.width != widget.width ||
         oldWidget.height != widget.height ||
+        oldWidget.textDirection != widget.textDirection ||
         oldWidget.settings != widget.settings) {
       _rebuildPreview();
     }
@@ -658,6 +675,7 @@ class _AnchorPreviewViewportState extends State<AnchorPreviewViewport> {
         block: block,
         settings: widget.settings,
         viewportWidth: widget.width,
+        textDirection: widget.textDirection,
       );
       final insetLeft = _insetLeftForBlock(block, widget.settings);
       var clipTop = 0.0;
@@ -765,19 +783,24 @@ TextPainter _layoutBlockTextPainter({
   required SemanticBlock block,
   required TypographySettings settings,
   required double viewportWidth,
+  TextDirection textDirection = TextDirection.ltr,
 }) {
   final insetLeft = _insetLeftForBlock(block, settings);
   final maxWidth =
       (viewportWidth - (insetLeft * 2)).clamp(40.0, double.infinity);
+  final effectiveDir = block is CodeBlock ? TextDirection.ltr : textDirection;
+  final resolvedStartOrJustify = settings.textAlign == TextAlign.justify
+      ? TextAlign.justify
+      : TextAlign.start;
   final align = switch (block) {
-    ParagraphBlock() => settings.textAlign,
-    BlockquoteBlock() => settings.textAlign,
-    _ => TextAlign.left,
+    ParagraphBlock() => resolvedStartOrJustify,
+    BlockquoteBlock() => resolvedStartOrJustify,
+    _ => TextAlign.start,
   };
   final tp = TextPainter(
     text: buildBlockTextSpan(block, settings),
     textAlign: align,
-    textDirection: TextDirection.ltr,
+    textDirection: effectiveDir,
   );
   tp.layout(maxWidth: maxWidth);
   return tp;
@@ -819,7 +842,8 @@ int _lineStartUtf16(
   if (lineIndex <= 0 || textLen == 0) return 0;
   final m = lines[lineIndex];
   final midY = m.baseline - (m.ascent * 0.35);
-  return tp.getPositionForOffset(Offset(0.0, midY)).offset.clamp(0, textLen);
+  final leadingX = tp.textDirection == TextDirection.rtl ? tp.width : 0.0;
+  return tp.getPositionForOffset(Offset(leadingX, midY)).offset.clamp(0, textLen);
 }
 
 int _lineEndUtf16(

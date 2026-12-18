@@ -867,6 +867,7 @@ class _VellumReaderScreenState extends ConsumerState<VellumReaderScreen> {
                 children: [
                   ReaderGestureLayer(
                     isHudVisible: _hudVisible,
+                    isRtl: state.isRtl,
                     onTryContentHitTest: (pos) =>
                         _handleContentHitTest(pos, state),
                     onToggleHud: () =>
@@ -890,6 +891,7 @@ class _VellumReaderScreenState extends ConsumerState<VellumReaderScreen> {
                             ? CurlPageDeck(
                                 controller: pageController!,
                                 itemCount: state.virtualPages.length,
+                                isRtl: state.isRtl,
                                 physics: _activeSelection != null
                                     ? const NeverScrollableScrollPhysics()
                                     : const VellumPagePhysics(),
@@ -908,6 +910,7 @@ class _VellumReaderScreenState extends ConsumerState<VellumReaderScreen> {
                               )
                             : PageView.builder(
                                 controller: pageController,
+                                reverse: state.isRtl,
                                 physics: _activeSelection != null
                                     ? const NeverScrollableScrollPhysics()
                                     : (turnMode == PageTurnMode.instant
@@ -1023,6 +1026,10 @@ class _VellumReaderScreenState extends ConsumerState<VellumReaderScreen> {
                           width: size.width,
                           height: size.height,
                           topPadding: state.contentInsets.top,
+                          textDirection: state.manifest
+                                  .resolveIsRtl(preview.directionMode)
+                              ? TextDirection.rtl
+                              : TextDirection.ltr,
                         ),
                       ),
                     ),
@@ -1710,14 +1717,18 @@ class _FloatingGlassHud extends StatelessWidget {
                           palette.mutedForeground.withValues(alpha: 0.24),
                       thumbColor: palette.accent,
                     ),
-                    child: Slider(
-                      key: const ValueKey('hud_page_scrubber'),
-                      value: (scrubValue ?? state.currentVirtualIndex.toDouble())
-                          .clamp(0.0, maxIdx.toDouble()),
-                      min: 0.0,
-                      max: maxIdx.toDouble(),
-                      onChanged: onScrubChanged,
-                      onChangeEnd: onScrubCommitted,
+                    child: Directionality(
+                      textDirection: state.textDirection,
+                      child: Slider(
+                        key: const ValueKey('hud_page_scrubber'),
+                        value: (scrubValue ??
+                                state.currentVirtualIndex.toDouble())
+                            .clamp(0.0, maxIdx.toDouble()),
+                        min: 0.0,
+                        max: maxIdx.toDouble(),
+                        onChanged: onScrubChanged,
+                        onChangeEnd: onScrubCommitted,
+                      ),
                     ),
                   ),
                 ),
