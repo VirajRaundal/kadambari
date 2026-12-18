@@ -7,22 +7,16 @@ import 'package:vellum/src/rust/api/engine.dart' as rust_engine;
 
 @immutable
 class ReflowStudioResult {
-  final int newRevision;
-  final int elapsedMs;
 
   const ReflowStudioResult({
     required this.newRevision,
     required this.elapsedMs,
   });
+  final int newRevision;
+  final int elapsedMs;
 }
 
 class ReflowStudioScreen extends StatefulWidget {
-  final String bookId;
-  final String booksRootDir;
-  final String pdfPath;
-  final int totalSourcePages;
-  final ReflowConfigDto initialConfig;
-  final VellumThemePalette palette;
 
   const ReflowStudioScreen({
     super.key,
@@ -33,6 +27,12 @@ class ReflowStudioScreen extends StatefulWidget {
     required this.initialConfig,
     required this.palette,
   });
+  final String bookId;
+  final String booksRootDir;
+  final String pdfPath;
+  final int totalSourcePages;
+  final ReflowConfigDto initialConfig;
+  final VellumThemePalette palette;
 
   @override
   State<ReflowStudioScreen> createState() => _ReflowStudioScreenState();
@@ -76,7 +76,7 @@ class _ReflowStudioScreenState extends State<ReflowStudioScreen> {
           elapsedMs: sw.elapsedMilliseconds,
         ),
       );
-    } catch (e) {
+    } on Exception catch (e) {
       if (!mounted) return;
       setState(() => _recompiling = false);
       ScaffoldMessenger.of(context).showSnackBar(

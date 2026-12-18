@@ -12,16 +12,14 @@ typedef OcrChannelInvoker = Future<Map<dynamic, dynamic>?> Function(
   String imagePath,
 );
 
-final ocrCoordinatorProvider = Provider<OcrCoordinator>((ref) {
-  return OcrCoordinator();
-});
+final ocrCoordinatorProvider = Provider<OcrCoordinator>((ref) => OcrCoordinator());
 
 class OcrCoordinator {
+
+  OcrCoordinator({this.channelOverride});
   static const MethodChannel _channel = MethodChannel('com.vellum.reader/ocr');
   final Set<String> _activeBooks = <String>{};
   final OcrChannelInvoker? channelOverride;
-
-  OcrCoordinator({this.channelOverride});
 
   /// Executes progressive two-speed on-device OCR for scanned/corrupted pages:
   /// 1) Immediate priority pass on pages in `0..14` with incremental recompile.
@@ -177,7 +175,7 @@ class OcrCoordinator {
             words: words,
           ),
         );
-      } catch (_) {
+      } on Exception {
         // Skip unreadable page without aborting remaining pages.
       } finally {
         final scratchFile = File(scratchPath);

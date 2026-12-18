@@ -1,14 +1,11 @@
 use super::txt::{decode_cp1252, ingest_plain_text};
 use super::{
-    count_blocks_words, decode_xml_entity, ext_from_media_or_path, extract_image_dimensions,
-    sanitize_title, ExtractedAsset, IngestedBook, RichTextBuilder,
+    decode_xml_entity, ext_from_media_or_path, extract_image_dimensions, sanitize_title,
+    ChapterAccumulator, ExtractedAsset, IngestedBook, RichTextBuilder,
 };
-use crate::lang::detect_language_and_rtl;
 use crate::model::{
-    BookManifest, BookSourceFormat, ChapterDoc, ChapterMeta, HybridKind, InlineSpan, NormRect,
-    ReflowConfig, SemanticBlock, SpanStyle, SplitStrategyUsed, TocNode,
+    BookSourceFormat, HybridKind, InlineSpan, NormRect, SemanticBlock, SpanStyle,
 };
-use crate::pipeline::chapters::CompiledBook;
 use anyhow::{bail, Context, Result};
 use std::collections::HashMap;
 use std::fs;
@@ -174,7 +171,7 @@ pub fn parse_mobi_book(book_id: &str, path: &Path, fallback_title: &str) -> Resu
         book_id,
         &title,
         mobi_author,
-        mobi_lang,
+        mobi_lang.as_deref(),
         &decoded_html,
         &image_by_recindex,
         cover_rel_path,
@@ -489,198 +486,76 @@ fn build_mobi_chapters(
     book_id: &str,
     title: &str,
     author: Option<String>,
-    language_hint: Option<String>,
+    language_hint: Option<&str>,
     html: &str,
     image_by_recindex: &HashMap<u32, (String, f32)>,
     cover_rel_path: Option<String>,
     assets: Vec<ExtractedAsset>,
 ) -> Result<IngestedBook> {
-    let elements = scan_mobi_html(html);
-    let mut chapters: Vec<ChapterDoc> = Vec::new();
-    let mut chapter_metas: Vec<ChapterMeta> = Vec::new();
-    let mut toc: Vec<TocNode> = Vec::new();
-
-    let mut cur_title = title.to_string();
-    let mut cur_blocks: Vec<SemanticBlock> = Vec::new();
-    let mut cur_words: u32 = 0;
-    let mut next_block_id: u32 = 1;
-    let mut part_counter: u32 = 1;
-
-    let flush = |chapters: &mut Vec<ChapterDoc>,
-                 metas: &mut Vec<ChapterMeta>,
-                 toc: &mut Vec<TocNode>,
-                 cur_title: &str,
-                 cur_blocks: &mut Vec<SemanticBlock>| {
-        if cur_blocks.is_empty() {
-            return;
-        }
-        let chapter_index = chapters.len() as u32;
-        let blocks = std::mem::take(cur_blocks);
-        let word_count = count_blocks_words(&blocks);
-        let first_id = blocks.first().map(SemanticBlock::id).unwrap_or(1);
-        let file_name = format!("ch_{:04}.json", chapter_index + 1);
-        chapters.push(ChapterDoc {
-            chapter_index,
-            title: cur_title.to_string(),
-            word_count,
-            blocks,
-            footnotes: HashMap::new(),
-        });
-        metas.push(ChapterMeta {
-            chapter_index,
-            title: cur_title.to_string(),
-            word_count,
-            start_source_page: chapter_index + 1,
-            file_name,
-        });
-        toc.push(TocNode {
-            title: cur_title.to_string(),
-            level: 1,
-            chapter_index,
-            target_block_id: first_id,
-            children: Vec::new(),
-        });
-    };
-
-    for el in elements {
-        let has_content = !cur_blocks.is_empty()
-            && cur_blocks
-                .iter()
-                .any(|b| !matches!(b, SemanticBlock::Heading { .. }));
+    let mut acc = ChapterAccumulator::new(title, MAX_WORDS_PER_MOBI_CHAPTER);
+    for el in scan_mobi_html(html) {
         match el {
-            MobiParsedElement::PageBreak => {
-                if has_content {
-                    flush(&mut chapters, &mut chapter_metas, &mut toc, &cur_title, &mut cur_blocks);
-                    cur_words = 0;
-                    part_counter = 1;
-                    next_block_id = 1;
-                    cur_title = format!("Chapter {}", chapters.len() + 1);
-                }
-            }
+            MobiParsedElement::PageBreak => acc.page_break(),
             MobiParsedElement::Heading { level, text } => {
-                if level <= 2 && has_content {
-                    flush(&mut chapters, &mut chapter_metas, &mut toc, &cur_title, &mut cur_blocks);
-                    cur_words = 0;
-                    part_counter = 1;
-                    next_block_id = 1;
-                }
-                if cur_blocks.is_empty() {
-                    cur_title = text.clone();
-                }
-                cur_words += text.split_whitespace().count() as u32;
-                cur_blocks.push(SemanticBlock::Heading {
-                    id: next_block_id,
-                    level,
-                    text,
-                    source_map: Vec::new(),
-                });
-                next_block_id += 1;
+                let split = acc.has_body_content();
+                acc.push_heading(level, text, split);
             }
             MobiParsedElement::Paragraph { text, spans, indent } => {
-                let words = text.split_whitespace().count() as u32;
-                if cur_words >= MAX_WORDS_PER_MOBI_CHAPTER {
-                    flush(&mut chapters, &mut chapter_metas, &mut toc, &cur_title, &mut cur_blocks);
-                    part_counter += 1;
-                    cur_title = format!("{title} (Part {part_counter})");
-                    cur_words = 0;
-                    next_block_id = 1;
-                }
-                cur_words += words;
-                cur_blocks.push(SemanticBlock::Paragraph {
-                    id: next_block_id,
-                    text,
-                    spans,
-                    indent,
-                    source_map: Vec::new(),
-                });
-                next_block_id += 1;
+                acc.push_paragraph(text, spans, indent);
             }
             MobiParsedElement::Blockquote { text, spans } => {
-                cur_words += text.split_whitespace().count() as u32;
-                cur_blocks.push(SemanticBlock::Blockquote {
-                    id: next_block_id,
-                    text,
-                    spans,
-                    source_map: Vec::new(),
-                });
-                next_block_id += 1;
+                let words = text.split_whitespace().count() as u32;
+                acc.push_block(
+                    SemanticBlock::Blockquote {
+                        id: 0,
+                        text,
+                        spans,
+                        source_map: Vec::new(),
+                    },
+                    words,
+                );
             }
             MobiParsedElement::Code { text } => {
-                cur_words += text.split_whitespace().count() as u32;
-                cur_blocks.push(SemanticBlock::CodeBlock {
-                    id: next_block_id,
-                    text,
-                    preserve_newlines: true,
-                    source_map: Vec::new(),
-                });
-                next_block_id += 1;
+                let words = text.split_whitespace().count() as u32;
+                acc.push_block(
+                    SemanticBlock::CodeBlock {
+                        id: 0,
+                        text,
+                        preserve_newlines: true,
+                        source_map: Vec::new(),
+                    },
+                    words,
+                );
             }
-            MobiParsedElement::SceneBreak => {
-                if !cur_blocks.is_empty() {
-                    cur_blocks.push(SemanticBlock::SceneBreak {
-                        id: next_block_id,
-                        glyph: Some("* * *".to_string()),
-                    });
-                    next_block_id += 1;
-                }
-            }
+            MobiParsedElement::SceneBreak => acc.push_scene_break(),
             MobiParsedElement::Image { recindex } => {
                 if let Some((rel_path, aspect_ratio)) = image_by_recindex.get(&recindex) {
-                    cur_blocks.push(SemanticBlock::HybridFigure {
-                        id: next_block_id,
-                        kind: HybridKind::Figure,
-                        source_page: 0,
-                        crop_rect: NormRect::full_page(),
-                        asset_rel_path: Some(rel_path.clone()),
-                        aspect_ratio: *aspect_ratio,
-                        invert_in_dark_mode: false,
-                        caption: None,
-                        source_map: Vec::new(),
-                    });
-                    next_block_id += 1;
+                    acc.push_block(
+                        SemanticBlock::HybridFigure {
+                            id: 0,
+                            kind: HybridKind::Figure,
+                            source_page: 0,
+                            crop_rect: NormRect::full_page(),
+                            asset_rel_path: Some(rel_path.clone()),
+                            aspect_ratio: *aspect_ratio,
+                            invert_in_dark_mode: false,
+                            caption: None,
+                            source_map: Vec::new(),
+                        },
+                        0,
+                    );
                 }
             }
         }
     }
-    flush(&mut chapters, &mut chapter_metas, &mut toc, &cur_title, &mut cur_blocks);
-
-    if chapters.is_empty() {
-        bail!("MOBI book contains no readable text.");
-    }
-
-    let (language, is_rtl) = detect_language_and_rtl(
-        language_hint.as_deref(),
-        chapters
-            .iter()
-            .take(3)
-            .flat_map(|c| c.blocks.iter().map(SemanticBlock::text)),
-        false,
-    );
-    let total_words: u32 = chapters.iter().map(|c| c.word_count).sum();
-    let total_chapters = chapters.len() as u32;
-
-    Ok(IngestedBook {
-        compiled: CompiledBook {
-            manifest: BookManifest {
-                schema_version: 1,
-                book_id: book_id.to_string(),
-                title: title.to_string(),
-                author,
-                language,
-                is_rtl,
-                source_format: BookSourceFormat::Mobi,
-                total_source_pages: total_chapters,
-                total_words,
-                strategy_used: SplitStrategyUsed::Tier2TypographicHeadings,
-                reflow_config: ReflowConfig::default(),
-                toc,
-                chapters: chapter_metas,
-            },
-            chapters,
-        },
+    acc.finish(
+        book_id,
+        author,
+        language_hint,
+        BookSourceFormat::Mobi,
         cover_rel_path,
         assets,
-    })
+    )
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -691,13 +566,35 @@ enum ActiveContainer {
     Code,
 }
 
+#[derive(Default, Clone, Copy)]
+struct InlineFlags {
+    bold: bool,
+    italic: bool,
+    mono: bool,
+    sup: bool,
+}
+
+impl InlineFlags {
+    fn span_style(self) -> SpanStyle {
+        if self.mono {
+            return SpanStyle::Monospace;
+        }
+        if self.sup && !self.bold && !self.italic {
+            return SpanStyle::Superscript;
+        }
+        match (self.bold, self.italic) {
+            (true, true) => SpanStyle::BoldItalic,
+            (true, false) => SpanStyle::Bold,
+            (false, true) => SpanStyle::Italic,
+            (false, false) => SpanStyle::Normal,
+        }
+    }
+}
+
 /// Lenient HTML 3.2/4 + Mobipocket `<mbp:*>` scanner handling unclosed `<p>`, `<br>`, `<img>`.
 fn scan_mobi_html(html: &str) -> Vec<MobiParsedElement> {
     let mut elements = Vec::new();
-    let mut bold = false;
-    let mut italic = false;
-    let mut mono = false;
-    let mut sup = false;
+    let mut flags = InlineFlags::default();
     let mut skip_depth = 0usize;
     let mut container: Option<ActiveContainer> = None;
     let mut builder = RichTextBuilder::new(false);
@@ -762,10 +659,10 @@ fn scan_mobi_html(html: &str) -> Vec<MobiParsedElement> {
                     continue;
                 }
                 match tag_name.as_str() {
-                    "b" | "strong" => bold = false,
-                    "i" | "em" | "cite" => italic = false,
-                    "code" | "tt" | "kbd" => mono = false,
-                    "sup" => sup = false,
+                    "b" | "strong" => flags.bold = false,
+                    "i" | "em" | "cite" => flags.italic = false,
+                    "code" | "tt" | "kbd" => flags.mono = false,
+                    "sup" => flags.sup = false,
                     "h1" | "h2" | "h3" | "h4" | "h5" | "h6" | "p" | "div" | "blockquote"
                     | "pre" | "li" => flush_active(&mut container, &mut builder, &mut elements),
                     _ => {}
@@ -812,10 +709,10 @@ fn scan_mobi_html(html: &str) -> Vec<MobiParsedElement> {
                         flush_active(&mut container, &mut builder, &mut elements);
                         container = Some(ActiveContainer::Paragraph);
                     }
-                    "b" | "strong" => bold = true,
-                    "i" | "em" | "cite" => italic = true,
-                    "code" | "tt" | "kbd" => mono = true,
-                    "sup" => sup = true,
+                    "b" | "strong" => flags.bold = true,
+                    "i" | "em" | "cite" => flags.italic = true,
+                    "code" | "tt" | "kbd" => flags.mono = true,
+                    "sup" => flags.sup = true,
                     _ => {}
                 }
             }
@@ -830,28 +727,12 @@ fn scan_mobi_html(html: &str) -> Vec<MobiParsedElement> {
                 container = Some(ActiveContainer::Paragraph);
             }
             let decoded = decode_html_entities(text_chunk);
-            let style = current_span_style(bold, italic, mono, sup);
-            builder.push_str(&decoded, style);
+            builder.push_str(&decoded, flags.span_style());
         }
     }
 
     flush_active(&mut container, &mut builder, &mut elements);
     elements
-}
-
-fn current_span_style(bold: bool, italic: bool, mono: bool, sup: bool) -> SpanStyle {
-    if mono {
-        return SpanStyle::Monospace;
-    }
-    if sup && !bold && !italic {
-        return SpanStyle::Superscript;
-    }
-    match (bold, italic) {
-        (true, true) => SpanStyle::BoldItalic,
-        (true, false) => SpanStyle::Bold,
-        (false, true) => SpanStyle::Italic,
-        (false, false) => SpanStyle::Normal,
-    }
 }
 
 fn extract_img_recindex(tag_inner: &str) -> Option<u32> {

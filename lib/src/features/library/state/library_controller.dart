@@ -26,8 +26,8 @@ final class AllBooksFilter extends ShelfFilter {
 }
 
 final class NamedShelfFilter extends ShelfFilter {
-  final String name;
   const NamedShelfFilter(this.name);
+  final String name;
 }
 
 enum LibrarySortMode { recent, title, progress }
@@ -38,9 +38,10 @@ enum LibraryFilterMode {
   unread('Unread', 'Unread Books'),
   finished('Finished', 'Finished Books');
 
+  const LibraryFilterMode(this.label, this.sectionTitle);
+
   final String label;
   final String sectionTitle;
-  const LibraryFilterMode(this.label, this.sectionTitle);
 
   bool matches(BookCatalogItem book) => switch (this) {
         LibraryFilterMode.all => true,
@@ -59,14 +60,6 @@ typedef PendingOcrHandler = void Function(
 
 @immutable
 class ActiveImportJob {
-  final String jobId;
-  final String sourcePath;
-  final String fileName;
-  final String stage;
-  final int currentPage;
-  final int totalPages;
-  final String? bookId;
-  final String? error;
 
   const ActiveImportJob({
     required this.jobId,
@@ -78,6 +71,14 @@ class ActiveImportJob {
     this.bookId,
     this.error,
   });
+  final String jobId;
+  final String sourcePath;
+  final String fileName;
+  final String stage;
+  final int currentPage;
+  final int totalPages;
+  final String? bookId;
+  final String? error;
 
   double get progressFraction =>
       totalPages > 0 ? (currentPage / totalPages).clamp(0.0, 1.0) : 0.0;
@@ -88,8 +89,7 @@ class ActiveImportJob {
     int? totalPages,
     String? bookId,
     String? error,
-  }) {
-    return ActiveImportJob(
+  }) => ActiveImportJob(
       jobId: jobId,
       sourcePath: sourcePath,
       fileName: fileName,
@@ -99,19 +99,10 @@ class ActiveImportJob {
       bookId: bookId ?? this.bookId,
       error: error ?? this.error,
     );
-  }
 }
 
 @immutable
 class LibraryState {
-  final List<BookCatalogItem> books;
-  final List<ShelfSummary> shelves;
-  final List<LibraryAnnotationItem> annotations;
-  final List<ActiveImportJob> activeImports;
-  final ShelfFilter shelfFilter;
-  final LibrarySortMode sortMode;
-  final LibraryFilterMode filterMode;
-  final String booksRootDir;
 
   const LibraryState({
     required this.books,
@@ -123,6 +114,14 @@ class LibraryState {
     this.filterMode = LibraryFilterMode.all,
     required this.booksRootDir,
   });
+  final List<BookCatalogItem> books;
+  final List<ShelfSummary> shelves;
+  final List<LibraryAnnotationItem> annotations;
+  final List<ActiveImportJob> activeImports;
+  final ShelfFilter shelfFilter;
+  final LibrarySortMode sortMode;
+  final LibraryFilterMode filterMode;
+  final String booksRootDir;
 
   String? get selectedTag => shelfFilter.nameOrNull;
 
@@ -141,7 +140,6 @@ class LibraryState {
         ShelfSummary(
           tagId: name,
           name: name,
-          colorHex: null,
           bookCount: counts[name] ?? 0,
         ),
     ];
@@ -251,7 +249,7 @@ class LibraryController extends AsyncNotifier<LibraryState> {
   Future<LibraryState> build() async {
     ref.onDispose(() {
       for (final sub in _subscriptions) {
-        sub.cancel();
+        unawaited(sub.cancel());
       }
       _subscriptions.clear();
     });
@@ -265,7 +263,7 @@ class LibraryController extends AsyncNotifier<LibraryState> {
       repairTasks = await rust_engine.repairLibraryBundles(
         booksRootDir: booksRootDir,
       );
-    } catch (e, st) {
+    } on Exception catch (e, st) {
       debugPrint('Vellum library bundle repair skipped: $e\n$st');
     }
 
@@ -279,7 +277,6 @@ class LibraryController extends AsyncNotifier<LibraryState> {
       shelves: shelves,
       annotations: annotations,
       activeImports: const [],
-      shelfFilter: const AllBooksFilter(),
       sortMode: LibrarySortMode.recent,
       booksRootDir: booksRootDir,
     );
@@ -427,7 +424,7 @@ class LibraryController extends AsyncNotifier<LibraryState> {
         outPath: coverFile.path,
         jpegQuality: 75,
       );
-    } catch (e, st) {
+    } on Exception catch (e, st) {
       debugPrint('Vellum cover render failed: $e\n$st');
     }
   }
@@ -583,7 +580,7 @@ class LibraryController extends AsyncNotifier<LibraryState> {
       if (_subscriptions.isEmpty) {
         await FilePicker.platform.clearTemporaryFiles();
       }
-    } catch (_) {
+    } on Exception {
       // Ignore platforms without file_picker cache implementation (e.g. widget tests).
     }
   }

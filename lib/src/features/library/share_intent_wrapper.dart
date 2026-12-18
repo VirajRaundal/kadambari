@@ -5,9 +5,9 @@ import 'package:receive_sharing_intent/receive_sharing_intent.dart';
 import 'package:vellum/src/features/library/state/library_controller.dart';
 
 class ShareIntentWrapper extends ConsumerStatefulWidget {
-  final Widget child;
 
   const ShareIntentWrapper({super.key, required this.child});
+  final Widget child;
 
   @override
   ConsumerState<ShareIntentWrapper> createState() => _ShareIntentWrapperState();
@@ -19,7 +19,7 @@ class _ShareIntentWrapperState extends ConsumerState<ShareIntentWrapper> {
   @override
   void initState() {
     super.initState();
-    _initShareListeners();
+    unawaited(_initShareListeners());
   }
 
   Future<void> _initShareListeners() async {
@@ -36,7 +36,7 @@ class _ShareIntentWrapperState extends ConsumerState<ShareIntentWrapper> {
         await _handleSharedFiles(initialMedia);
         await ReceiveSharingIntent.instance.reset();
       }
-    } catch (_) {
+    } on Exception {
       // Ignore on unsupported desktop/widget-test platforms.
     }
   }
@@ -64,7 +64,7 @@ class _ShareIntentWrapperState extends ConsumerState<ShareIntentWrapper> {
 
   @override
   void dispose() {
-    _mediaSub?.cancel();
+    unawaited(_mediaSub?.cancel());
     super.dispose();
   }
 

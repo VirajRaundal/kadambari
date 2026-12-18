@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -31,7 +32,7 @@ Future<void> showOfflineDictionarySheet({
             false;
         if (opened) return;
       }
-    } catch (_) {
+    } on Exception {
       // Fall back to bottom sheet UI if platform channel is unavailable.
     }
   }
@@ -52,16 +53,13 @@ Future<void> showOfflineDictionarySheet({
 }
 
 class _LookupStackItem {
-  final String word;
-  final Future<rust_dict.DictionaryEntry?> future;
 
   const _LookupStackItem({required this.word, required this.future});
+  final String word;
+  final Future<rust_dict.DictionaryEntry?> future;
 }
 
 class OfflineDictionarySheet extends StatefulWidget {
-  final String initialWord;
-  final VellumThemePalette palette;
-  final DictionaryLookupFn? lookupOverride;
 
   const OfflineDictionarySheet({
     super.key,
@@ -69,6 +67,9 @@ class OfflineDictionarySheet extends StatefulWidget {
     required this.palette,
     this.lookupOverride,
   });
+  final String initialWord;
+  final VellumThemePalette palette;
+  final DictionaryLookupFn? lookupOverride;
 
   @override
   State<OfflineDictionarySheet> createState() => _OfflineDictionarySheetState();
@@ -189,9 +190,11 @@ class _OfflineDictionarySheetState extends State<OfflineDictionarySheet> {
                             const SizedBox(height: 12),
                             FilledButton.tonalIcon(
                               onPressed: () {
-                                _iosDictChannel.invokeMethod<bool>(
-                                  'openSystemDictionary',
-                                  <String, dynamic>{'term': current.word},
+                                unawaited(
+                                  _iosDictChannel.invokeMethod<bool>(
+                                    'openSystemDictionary',
+                                    <String, dynamic>{'term': current.word},
+                                  ),
                                 );
                               },
                               icon: const Icon(Icons.menu_book_outlined, size: 18),
@@ -322,10 +325,6 @@ class _OfflineDictionarySheetState extends State<OfflineDictionarySheet> {
 }
 
 class _SenseTile extends StatelessWidget {
-  final int index;
-  final rust_dict.DictSense sense;
-  final VellumThemePalette palette;
-  final ValueChanged<String> onTapSynonym;
 
   const _SenseTile({
     required this.index,
@@ -333,10 +332,13 @@ class _SenseTile extends StatelessWidget {
     required this.palette,
     required this.onTapSynonym,
   });
+  final int index;
+  final rust_dict.DictSense sense;
+  final VellumThemePalette palette;
+  final ValueChanged<String> onTapSynonym;
 
   @override
-  Widget build(BuildContext context) {
-    return Padding(
+  Widget build(BuildContext context) => Padding(
       padding: const EdgeInsets.only(bottom: 10),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -408,5 +410,4 @@ class _SenseTile extends StatelessWidget {
         ],
       ),
     );
-  }
 }

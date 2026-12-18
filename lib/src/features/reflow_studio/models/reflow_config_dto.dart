@@ -26,15 +26,15 @@ enum ReflowLayoutProfile {
     subtitle: 'Code indentation & diagrams',
   );
 
-  final String wireValue;
-  final String label;
-  final String subtitle;
-
   const ReflowLayoutProfile({
     required this.wireValue,
     required this.label,
     required this.subtitle,
   });
+
+  final String wireValue;
+  final String label;
+  final String subtitle;
 
   static ReflowLayoutProfile fromWire(String wire) => switch (wire) {
         'auto' => ReflowLayoutProfile.auto,
@@ -46,13 +46,6 @@ enum ReflowLayoutProfile {
 
 @immutable
 class ReflowConfigDto {
-  final ReflowLayoutProfile profile;
-  final ReflowCropRect cropRect;
-  final bool stripHeadersFooters;
-  final bool dehyphenate;
-  final double paragraphGapMultiplier;
-  final bool extractHybridFigures;
-  final bool detectFootnotes;
 
   const ReflowConfigDto({
     this.profile = ReflowLayoutProfile.novel,
@@ -81,6 +74,13 @@ class ReflowConfigDto {
       detectFootnotes: json['detect_footnotes'] as bool? ?? true,
     );
   }
+  final ReflowLayoutProfile profile;
+  final ReflowCropRect cropRect;
+  final bool stripHeadersFooters;
+  final bool dehyphenate;
+  final double paragraphGapMultiplier;
+  final bool extractHybridFigures;
+  final bool detectFootnotes;
 
   Map<String, dynamic> toJson() => {
         'profile': profile.wireValue,
@@ -102,8 +102,7 @@ class ReflowConfigDto {
     double? paragraphGapMultiplier,
     bool? extractHybridFigures,
     bool? detectFootnotes,
-  }) {
-    return ReflowConfigDto(
+  }) => ReflowConfigDto(
       profile: profile ?? this.profile,
       cropRect: cropRect ?? this.cropRect,
       stripHeadersFooters: stripHeadersFooters ?? this.stripHeadersFooters,
@@ -113,10 +112,8 @@ class ReflowConfigDto {
       extractHybridFigures: extractHybridFigures ?? this.extractHybridFigures,
       detectFootnotes: detectFootnotes ?? this.detectFootnotes,
     );
-  }
 
-  ReflowConfigDto applyProfilePreset(ReflowLayoutProfile next) {
-    return switch (next) {
+  ReflowConfigDto applyProfilePreset(ReflowLayoutProfile next) => switch (next) {
       ReflowLayoutProfile.auto => copyWith(
           profile: next,
           stripHeadersFooters: true,
@@ -150,7 +147,6 @@ class ReflowConfigDto {
           detectFootnotes: false,
         ),
     };
-  }
 
   @override
   bool operator ==(Object other) =>

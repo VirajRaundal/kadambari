@@ -18,8 +18,7 @@ Future<void> showGlobalSearchSheet({
   required VellumThemePalette palette,
   required void Function(String bookId, ReadingAnchor anchor) onSelectHit,
   FtsSearchFn? searchOverride,
-}) {
-  return showModalBottomSheet<void>(
+}) => showModalBottomSheet<void>(
     context: context,
     isScrollControlled: true,
     backgroundColor: palette.hudSurface,
@@ -37,14 +36,8 @@ Future<void> showGlobalSearchSheet({
       searchOverride: searchOverride,
     ),
   );
-}
 
 class GlobalSearchSheet extends StatefulWidget {
-  final String? bookIdFilter;
-  final String? bookTitle;
-  final VellumThemePalette palette;
-  final void Function(String bookId, ReadingAnchor anchor) onSelectHit;
-  final FtsSearchFn? searchOverride;
 
   const GlobalSearchSheet({
     super.key,
@@ -54,6 +47,11 @@ class GlobalSearchSheet extends StatefulWidget {
     required this.onSelectHit,
     this.searchOverride,
   });
+  final String? bookIdFilter;
+  final String? bookTitle;
+  final VellumThemePalette palette;
+  final void Function(String bookId, ReadingAnchor anchor) onSelectHit;
+  final FtsSearchFn? searchOverride;
 
   @override
   State<GlobalSearchSheet> createState() => _GlobalSearchSheetState();
@@ -86,7 +84,7 @@ class _GlobalSearchSheetState extends State<GlobalSearchSheet> {
 
     setState(() => _loading = true);
     _debounceTimer = Timer(const Duration(milliseconds: 80), () {
-      _executeSearch(trimmed);
+      unawaited(_executeSearch(trimmed));
     });
   }
 
@@ -104,7 +102,7 @@ class _GlobalSearchSheetState extends State<GlobalSearchSheet> {
         _results = hits;
         _loading = false;
       });
-    } catch (_) {
+    } on Exception {
       if (!mounted || gen != _searchGen) return;
       setState(() {
         _results = const [];
@@ -230,7 +228,6 @@ class _GlobalSearchSheetState extends State<GlobalSearchSheet> {
                             ReadingAnchor(
                               chapterIndex: hit.chapterIndex,
                               blockId: hit.blockId,
-                              utf16Offset: 0,
                             ),
                           ),
                         );

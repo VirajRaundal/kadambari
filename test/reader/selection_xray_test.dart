@@ -135,9 +135,7 @@ void main() {
 
       final pool = TextPainterPool();
       const settings = TypographySettings(
-        fontSize: 18.0,
         horizontalMargin: 20.0,
-        textAlign: TextAlign.justify,
       );
       final pages = await ChapterPaginator(
         settings: settings,
@@ -196,7 +194,7 @@ void main() {
         ],
       );
       final pool = TextPainterPool();
-      const settings = TypographySettings(fontSize: 18.0, horizontalMargin: 20.0);
+      const settings = TypographySettings(horizontalMargin: 20.0);
       final pages = await ChapterPaginator(
         settings: settings,
         viewportWidth: 380.0,
@@ -235,7 +233,7 @@ void main() {
         ],
       );
       final pool = TextPainterPool();
-      const settings = TypographySettings(fontSize: 18.0, horizontalMargin: 20.0);
+      const settings = TypographySettings(horizontalMargin: 20.0);
       final pages = await ChapterPaginator(
         settings: settings,
         viewportWidth: 380.0,

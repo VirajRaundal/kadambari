@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
@@ -356,10 +357,12 @@ class _BookshelfLibraryScreenState
                                 palette: palette,
                                 onTap: () {
                                   if (isSelected) {
-                                    _showShelfActionsSheet(
-                                      context,
-                                      shelf,
-                                      palette,
+                                    unawaited(
+                                      _showShelfActionsSheet(
+                                        context,
+                                        shelf,
+                                        palette,
+                                      ),
                                     );
                                   } else {
                                     ref
@@ -480,8 +483,7 @@ class _BookshelfLibraryScreenState
     BuildContext context,
     ShelfSummary shelf,
     VellumThemePalette palette,
-  ) {
-    return showModalBottomSheet<void>(
+  ) => showModalBottomSheet<void>(
       context: context,
       backgroundColor: palette.hudSurface,
       shape: const RoundedRectangleBorder(
@@ -533,7 +535,9 @@ class _BookshelfLibraryScreenState
                 ),
                 onTap: () {
                   Navigator.pop(sheetCtx);
-                  showAddBooksToShelfDialog(context, ref, shelf.name, palette);
+                  unawaited(
+                    showAddBooksToShelfDialog(context, ref, shelf.name, palette),
+                  );
                 },
               ),
               ListTile(
@@ -548,7 +552,9 @@ class _BookshelfLibraryScreenState
                 ),
                 onTap: () {
                   Navigator.pop(sheetCtx);
-                  showRenameShelfDialog(context, ref, shelf.name, palette);
+                  unawaited(
+                    showRenameShelfDialog(context, ref, shelf.name, palette),
+                  );
                 },
               ),
               ListTile(
@@ -566,7 +572,9 @@ class _BookshelfLibraryScreenState
                 ),
                 onTap: () {
                   Navigator.pop(sheetCtx);
-                  confirmDeleteShelfDialog(context, ref, shelf.name, palette);
+                  unawaited(
+                    confirmDeleteShelfDialog(context, ref, shelf.name, palette),
+                  );
                 },
               ),
             ],
@@ -574,7 +582,6 @@ class _BookshelfLibraryScreenState
         ),
       ),
     );
-  }
 
   Widget _buildBookCoverGridSliver({
     required BuildContext context,
@@ -629,12 +636,6 @@ class _BookshelfLibraryScreenState
 }
 
 class _SectionHeader extends StatelessWidget {
-  final String title;
-  final Key titleKey;
-  final int count;
-  final bool accentHighlight;
-  final VellumThemePalette palette;
-  final EdgeInsets padding;
 
   const _SectionHeader({
     required this.title,
@@ -644,10 +645,15 @@ class _SectionHeader extends StatelessWidget {
     required this.palette,
     required this.padding,
   });
+  final String title;
+  final Key titleKey;
+  final int count;
+  final bool accentHighlight;
+  final VellumThemePalette palette;
+  final EdgeInsets padding;
 
   @override
-  Widget build(BuildContext context) {
-    return Padding(
+  Widget build(BuildContext context) => Padding(
       padding: padding,
       child: Row(
         children: [
@@ -692,15 +698,9 @@ class _SectionHeader extends StatelessWidget {
         ],
       ),
     );
-  }
 }
 
 class _EmptyPlaceholderSliver extends StatelessWidget {
-  final IconData icon;
-  final String title;
-  final String? subtitle;
-  final Widget? action;
-  final VellumThemePalette palette;
 
   const _EmptyPlaceholderSliver({
     required this.icon,
@@ -709,10 +709,14 @@ class _EmptyPlaceholderSliver extends StatelessWidget {
     this.action,
     required this.palette,
   });
+  final IconData icon;
+  final String title;
+  final String? subtitle;
+  final Widget? action;
+  final VellumThemePalette palette;
 
   @override
-  Widget build(BuildContext context) {
-    return SliverFillRemaining(
+  Widget build(BuildContext context) => SliverFillRemaining(
       hasScrollBody: false,
       child: Center(
         child: Padding(
@@ -747,16 +751,9 @@ class _EmptyPlaceholderSliver extends StatelessWidget {
         ),
       ),
     );
-  }
 }
 
 class _ShelfFolderChip extends StatelessWidget {
-  final String label;
-  final int count;
-  final bool selected;
-  final bool isAllBooks;
-  final VellumThemePalette palette;
-  final VoidCallback onTap;
 
   const _ShelfFolderChip({
     super.key,
@@ -767,10 +764,15 @@ class _ShelfFolderChip extends StatelessWidget {
     required this.onTap,
     this.isAllBooks = false,
   });
+  final String label;
+  final int count;
+  final bool selected;
+  final bool isAllBooks;
+  final VellumThemePalette palette;
+  final VoidCallback onTap;
 
   @override
-  Widget build(BuildContext context) {
-    return Material(
+  Widget build(BuildContext context) => Material(
       color: selected
           ? palette.accent.withValues(alpha: 0.16)
           : palette.hudSurface,
@@ -841,19 +843,18 @@ class _ShelfFolderChip extends StatelessWidget {
         ),
       ),
     );
-  }
 }
 
 class _BookCoverImage extends StatelessWidget {
-  final BookCatalogItem book;
-  final String booksRootDir;
-  final VellumThemePalette palette;
 
   const _BookCoverImage({
     required this.book,
     required this.booksRootDir,
     required this.palette,
   });
+  final BookCatalogItem book;
+  final String booksRootDir;
+  final VellumThemePalette palette;
 
   @override
   Widget build(BuildContext context) {
@@ -884,14 +885,13 @@ class _BookCoverImage extends StatelessWidget {
 }
 
 class _ImportingBookCard extends StatelessWidget {
+
+  const _ImportingBookCard({required this.job, required this.palette});
   final ActiveImportJob job;
   final VellumThemePalette palette;
 
-  const _ImportingBookCard({required this.job, required this.palette});
-
   @override
-  Widget build(BuildContext context) {
-    return Container(
+  Widget build(BuildContext context) => Container(
       padding: const EdgeInsets.all(12),
       decoration: BoxDecoration(
         color: palette.hudSurface,
@@ -941,17 +941,9 @@ class _ImportingBookCard extends StatelessWidget {
         ],
       ),
     );
-  }
 }
 
 class _BookGridCard extends StatelessWidget {
-  final BookCatalogItem book;
-  final String booksRootDir;
-  final VellumThemePalette palette;
-  final bool hasNotes;
-  final VoidCallback onOpenNotes;
-  final VoidCallback onTap;
-  final VoidCallback onLongPress;
 
   const _BookGridCard({
     required this.book,
@@ -962,10 +954,16 @@ class _BookGridCard extends StatelessWidget {
     required this.onTap,
     required this.onLongPress,
   });
+  final BookCatalogItem book;
+  final String booksRootDir;
+  final VellumThemePalette palette;
+  final bool hasNotes;
+  final VoidCallback onOpenNotes;
+  final VoidCallback onTap;
+  final VoidCallback onLongPress;
 
   @override
-  Widget build(BuildContext context) {
-    return GestureDetector(
+  Widget build(BuildContext context) => GestureDetector(
       onTap: onTap,
       onLongPress: onLongPress,
       child: Column(
@@ -1100,16 +1098,14 @@ class _BookGridCard extends StatelessWidget {
         ],
       ),
     );
-  }
 }
 
 class _GridBadge extends StatelessWidget {
-  final Widget child;
   const _GridBadge({required this.child});
+  final Widget child;
 
   @override
-  Widget build(BuildContext context) {
-    return Container(
+  Widget build(BuildContext context) => Container(
       constraints: const BoxConstraints(maxWidth: 120),
       padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
       decoration: BoxDecoration(
@@ -1118,7 +1114,6 @@ class _GridBadge extends StatelessWidget {
       ),
       child: child,
     );
-  }
 }
 
 sealed class _ViewSortMenuAction {
@@ -1126,20 +1121,19 @@ sealed class _ViewSortMenuAction {
 }
 
 final class _SelectFilterAction extends _ViewSortMenuAction {
-  final LibraryFilterMode mode;
   const _SelectFilterAction(this.mode);
+  final LibraryFilterMode mode;
 }
 
 final class _SelectSortAction extends _ViewSortMenuAction {
-  final LibrarySortMode mode;
   const _SelectSortAction(this.mode);
+  final LibrarySortMode mode;
 }
 
 PopupMenuEntry<_ViewSortMenuAction> _buildMenuHeader(
   String title,
   VellumThemePalette palette,
-) {
-  return PopupMenuItem<_ViewSortMenuAction>(
+) => PopupMenuItem<_ViewSortMenuAction>(
     enabled: false,
     height: 26,
     child: Text(
@@ -1152,15 +1146,13 @@ PopupMenuEntry<_ViewSortMenuAction> _buildMenuHeader(
       ),
     ),
   );
-}
 
 PopupMenuItem<_ViewSortMenuAction> _buildCheckMenuItem({
   required _ViewSortMenuAction value,
   required String label,
   required bool selected,
   required VellumThemePalette palette,
-}) {
-  return PopupMenuItem<_ViewSortMenuAction>(
+}) => PopupMenuItem<_ViewSortMenuAction>(
     value: value,
     height: 40,
     child: Row(
@@ -1184,4 +1176,3 @@ PopupMenuItem<_ViewSortMenuAction> _buildCheckMenuItem({
       ],
     ),
   );
-}

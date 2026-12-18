@@ -8,15 +8,15 @@ import 'package:vellum/src/features/reader/pagination/models.dart';
 /// Result of a tap/pointer hit-test inside a paginated [PageSlice].
 @immutable
 class PageHitTestResult {
-  final int blockId;
-  final int utf16Offset;
-  final String? footnoteId;
 
   const PageHitTestResult({
     required this.blockId,
     required this.utf16Offset,
     this.footnoteId,
   });
+  final int blockId;
+  final int utf16Offset;
+  final String? footnoteId;
 
   @override
   bool operator ==(Object other) =>
@@ -31,11 +31,6 @@ class PageHitTestResult {
 }
 
 class _ChapterLayoutRecipe {
-  final ChapterDoc chapter;
-  final TypographySettings settings;
-  final double viewportWidth;
-  final TextDirection textDirection;
-  final Map<int, SemanticBlock> blocksById;
 
   _ChapterLayoutRecipe({
     required this.chapter,
@@ -43,18 +38,23 @@ class _ChapterLayoutRecipe {
     required this.viewportWidth,
     this.textDirection = TextDirection.ltr,
   }) : blocksById = {for (final b in chapter.blocks) b.id: b};
+  final ChapterDoc chapter;
+  final TypographySettings settings;
+  final double viewportWidth;
+  final TextDirection textDirection;
+  final Map<int, SemanticBlock> blocksById;
 }
 
 /// Bounded LRU cache of laid-out [TextPainter] instances scoped by up to
 /// [maxPages] recently active pages. Evicted painters are disposed immediately.
 class TextPainterPool {
+
+  TextPainterPool({this.maxPages = 5}) : assert(maxPages >= 1);
   final int maxPages;
   final LinkedHashMap<String, Set<String>> _pageLru = LinkedHashMap();
   final Map<String, TextPainter> _painters = {};
   final Map<int, _ChapterLayoutRecipe> _recipes = {};
   int _disposedCount = 0;
-
-  TextPainterPool({this.maxPages = 5}) : assert(maxPages >= 1);
 
   int get activePageCount => _pageLru.length;
   int get cachedPainterCount => _painters.length;
@@ -220,14 +220,6 @@ class TextPainterPool {
 /// Time-sliced UI-isolate paginator converting [ChapterDoc] blocks into
 /// non-overlapping [PageSlice] screens using native Flutter [TextPainter].
 class ChapterPaginator {
-  final TypographySettings settings;
-  final double viewportWidth;
-  final double viewportHeight;
-  final double verticalPadding;
-  final double? topPadding;
-  final double? bottomPadding;
-  final TextPainterPool? painterPool;
-  final TextDirection textDirection;
 
   const ChapterPaginator({
     required this.settings,
@@ -239,6 +231,14 @@ class ChapterPaginator {
     this.painterPool,
     this.textDirection = TextDirection.ltr,
   });
+  final TypographySettings settings;
+  final double viewportWidth;
+  final double viewportHeight;
+  final double verticalPadding;
+  final double? topPadding;
+  final double? bottomPadding;
+  final TextPainterPool? painterPool;
+  final TextDirection textDirection;
 
   double get effectiveTopPadding => topPadding ?? verticalPadding;
   double get effectiveBottomPadding => bottomPadding ?? verticalPadding;
@@ -266,8 +266,7 @@ class ChapterPaginator {
     final pages = <PageSlice>[];
     final prelaidPainters = <int, TextPainter>{};
 
-    TextPainter getOrLayoutPainter(SemanticBlock block) {
-      return prelaidPainters.putIfAbsent(
+    TextPainter getOrLayoutPainter(SemanticBlock block) => prelaidPainters.putIfAbsent(
         block.id,
         () => _layoutBlockTextPainter(
           block: block,
@@ -276,7 +275,6 @@ class ChapterPaginator {
           textDirection: textDirection,
         ),
       );
-    }
 
     final currentElements = <PageElement>[];
     var cursorY = 0.0;
@@ -593,14 +591,6 @@ PageHitTestResult? hitTestPageSlice({
 /// Lays out only 4–6 blocks starting at [lockedAnchor.blockId], clipped cleanly
 /// to the line containing [lockedAnchor.utf16Offset].
 class AnchorPreviewViewport extends StatefulWidget {
-  final ChapterDoc chapter;
-  final ReadingAnchor lockedAnchor;
-  final TypographySettings settings;
-  final double width;
-  final double height;
-  final double topPadding;
-  final int maxPreviewBlocks;
-  final TextDirection textDirection;
 
   const AnchorPreviewViewport({
     super.key,
@@ -613,6 +603,14 @@ class AnchorPreviewViewport extends StatefulWidget {
     this.maxPreviewBlocks = 6,
     this.textDirection = TextDirection.ltr,
   });
+  final ChapterDoc chapter;
+  final ReadingAnchor lockedAnchor;
+  final TypographySettings settings;
+  final double width;
+  final double height;
+  final double topPadding;
+  final int maxPreviewBlocks;
+  final TextDirection textDirection;
 
   @override
   State<AnchorPreviewViewport> createState() => _AnchorPreviewViewportState();
@@ -716,8 +714,7 @@ class _AnchorPreviewViewportState extends State<AnchorPreviewViewport> {
   }
 
   @override
-  Widget build(BuildContext context) {
-    return Container(
+  Widget build(BuildContext context) => Container(
       width: widget.width,
       height: widget.height,
       color: widget.settings.palette.background,
@@ -726,14 +723,9 @@ class _AnchorPreviewViewportState extends State<AnchorPreviewViewport> {
         painter: _AnchorPreviewPainter(items: _items),
       ),
     );
-  }
 }
 
 class _PreviewItem {
-  final double yOffset;
-  final double height;
-  final double clipTop;
-  final double insetLeft;
 
   const _PreviewItem({
     required this.yOffset,
@@ -741,12 +733,16 @@ class _PreviewItem {
     required this.clipTop,
     required this.insetLeft,
   });
+  final double yOffset;
+  final double height;
+  final double clipTop;
+  final double insetLeft;
 }
 
 class _AnchorPreviewPainter extends CustomPainter {
-  final List<(_PreviewItem, TextPainter)> items;
 
   const _AnchorPreviewPainter({required this.items});
+  final List<(_PreviewItem, TextPainter)> items;
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -806,12 +802,10 @@ TextPainter _layoutBlockTextPainter({
   return tp;
 }
 
-double _insetLeftForBlock(SemanticBlock block, TypographySettings settings) {
-  return switch (block) {
+double _insetLeftForBlock(SemanticBlock block, TypographySettings settings) => switch (block) {
     BlockquoteBlock() || CodeBlock() => settings.horizontalMargin + 14.0,
     _ => settings.horizontalMargin,
   };
-}
 
 int _blockTextLength(SemanticBlock block) => block.textLength;
 

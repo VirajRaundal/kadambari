@@ -49,7 +49,6 @@ void main() {
     test('orphan guard avoids stranding 1 line at bottom of a page', () async {
       const settings = TypographySettings(
         fontSize: 16.0,
-        lineHeight: 1.5,
         paragraphSpacing: 10.0,
         horizontalMargin: 20.0,
       );
@@ -101,7 +100,6 @@ void main() {
     test('widow guard pulls 1 line down rather than stranding 1 line at top', () async {
       const settings = TypographySettings(
         fontSize: 16.0,
-        lineHeight: 1.5,
         paragraphSpacing: 10.0,
         horizontalMargin: 20.0,
       );
@@ -256,7 +254,6 @@ void main() {
         fontSize: 14.0,
         lineHeight: 1.45,
         paragraphSpacing: 10.0,
-        horizontalMargin: 22.0,
       );
       final pages14 = await const ChapterPaginator(
         settings: settings14,
@@ -307,7 +304,7 @@ void main() {
 
   group('TextPainterPool & hitTestPageSlice & AnchorPreviewViewport', () {
     test('evicts pages beyond maxPages=5 and calls dispose() immediately', () {
-      final pool = TextPainterPool(maxPages: 5);
+      final pool = TextPainterPool();
 
       TextPainter buildTp(String text) {
         final tp = TextPainter(
@@ -344,8 +341,8 @@ void main() {
     });
 
     test('hitTestPageSlice resolves tapped blockId, utf16Offset, and footnoteId', () async {
-      final pool = TextPainterPool(maxPages: 5);
-      const settings = TypographySettings(fontSize: 18.0, horizontalMargin: 20.0);
+      final pool = TextPainterPool();
+      const settings = TypographySettings(horizontalMargin: 20.0);
       const paragraph = ParagraphBlock(
         id: 10,
         text: 'Quantum gravity remains open[1] in modern physics.',

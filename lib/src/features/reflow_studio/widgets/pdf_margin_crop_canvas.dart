@@ -12,13 +12,6 @@ typedef ReflowPreviewFrameLoaderFn = Future<PdfRawFrame> Function(
 );
 
 class PdfMarginCropCanvas extends StatefulWidget {
-  final String pdfPath;
-  final int pageIndex;
-  final ReflowCropRect cropRect;
-  final bool nightInvert;
-  final VellumThemePalette palette;
-  final ValueChanged<ReflowCropRect> onCropChanged;
-  final ReflowPreviewFrameLoaderFn? frameLoaderOverride;
 
   const PdfMarginCropCanvas({
     super.key,
@@ -30,6 +23,13 @@ class PdfMarginCropCanvas extends StatefulWidget {
     required this.onCropChanged,
     this.frameLoaderOverride,
   });
+  final String pdfPath;
+  final int pageIndex;
+  final ReflowCropRect cropRect;
+  final bool nightInvert;
+  final VellumThemePalette palette;
+  final ValueChanged<ReflowCropRect> onCropChanged;
+  final ReflowPreviewFrameLoaderFn? frameLoaderOverride;
 
   @override
   State<PdfMarginCropCanvas> createState() => _PdfMarginCropCanvasState();
@@ -44,7 +44,7 @@ class _PdfMarginCropCanvasState extends State<PdfMarginCropCanvas> {
   void initState() {
     super.initState();
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) _loadFrame(widget.pageIndex);
+      if (mounted) unawaited(_loadFrame(widget.pageIndex));
     });
   }
 
@@ -53,7 +53,7 @@ class _PdfMarginCropCanvasState extends State<PdfMarginCropCanvas> {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.pageIndex != widget.pageIndex ||
         oldWidget.pdfPath != widget.pdfPath) {
-      _loadFrame(widget.pageIndex);
+      unawaited(_loadFrame(widget.pageIndex));
     }
   }
 
@@ -91,7 +91,7 @@ class _PdfMarginCropCanvasState extends State<PdfMarginCropCanvas> {
         _loading = false;
       });
       prev?.dispose();
-    } catch (_) {
+    } on Exception {
       if (mounted && gen == _loadGeneration) {
         setState(() => _loading = false);
       }
@@ -255,9 +255,6 @@ class _PdfMarginCropCanvasState extends State<PdfMarginCropCanvas> {
 }
 
 class _EdgeHandle extends StatelessWidget {
-  final bool isHorizontalBar;
-  final Color accent;
-  final ValueChanged<Offset> onDragDelta;
 
   const _EdgeHandle({
     super.key,
@@ -265,10 +262,12 @@ class _EdgeHandle extends StatelessWidget {
     required this.accent,
     required this.onDragDelta,
   });
+  final bool isHorizontalBar;
+  final Color accent;
+  final ValueChanged<Offset> onDragDelta;
 
   @override
-  Widget build(BuildContext context) {
-    return GestureDetector(
+  Widget build(BuildContext context) => GestureDetector(
       behavior: HitTestBehavior.opaque,
       onPanUpdate: (details) => onDragDelta(details.delta),
       child: Center(
@@ -283,14 +282,9 @@ class _EdgeHandle extends StatelessWidget {
         ),
       ),
     );
-  }
 }
 
 class _EdgePercentBadge extends StatelessWidget {
-  final double left;
-  final double top;
-  final String label;
-  final Color accent;
 
   const _EdgePercentBadge({
     required this.left,
@@ -298,10 +292,13 @@ class _EdgePercentBadge extends StatelessWidget {
     required this.label,
     required this.accent,
   });
+  final double left;
+  final double top;
+  final String label;
+  final Color accent;
 
   @override
-  Widget build(BuildContext context) {
-    return Positioned(
+  Widget build(BuildContext context) => Positioned(
       left: left,
       top: top,
       child: IgnorePointer(
@@ -323,17 +320,16 @@ class _EdgePercentBadge extends StatelessWidget {
         ),
       ),
     );
-  }
 }
 
 class _CropMaskPainter extends CustomPainter {
-  final Rect cropRect;
-  final Color accentColor;
 
   const _CropMaskPainter({
     required this.cropRect,
     required this.accentColor,
   });
+  final Rect cropRect;
+  final Color accentColor;
 
   @override
   void paint(Canvas canvas, Size size) {

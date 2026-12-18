@@ -4,10 +4,15 @@ pub mod epub;
 pub mod mobi;
 pub mod txt;
 
-use crate::model::{BookSourceFormat, InlineSpan, SemanticBlock, SpanStyle};
+use crate::lang::detect_language_and_rtl;
+use crate::model::{
+    BookManifest, BookSourceFormat, ChapterDoc, ChapterMeta, InlineSpan, ReflowConfig,
+    SemanticBlock, SpanStyle, SplitStrategyUsed, TocNode,
+};
 use crate::pipeline::chapters::CompiledBook;
 use anyhow::{bail, Result};
 use std::borrow::Cow;
+use std::collections::HashMap;
 use std::fs::File;
 use std::io::Read;
 use std::path::Path;
@@ -407,4 +412,198 @@ pub fn extract_image_dimensions(bytes: &[u8]) -> Option<(u32, u32)> {
         }
     }
     None
+}
+
+/// Shared chapter accumulator eliminating duplicated chapter-chunking, TOC,
+/// and manifest boilerplate across plain-text, `.doc`, and `.mobi` parsers.
+pub struct ChapterAccumulator {
+    book_title: String,
+    cur_title: String,
+    cur_blocks: Vec<SemanticBlock>,
+    cur_words: u32,
+    part_counter: u32,
+    max_words_per_chapter: u32,
+    chapters: Vec<ChapterDoc>,
+    chapter_metas: Vec<ChapterMeta>,
+    toc: Vec<TocNode>,
+}
+
+impl ChapterAccumulator {
+    pub fn new(book_title: &str, max_words_per_chapter: u32) -> Self {
+        Self {
+            book_title: book_title.to_string(),
+            cur_title: book_title.to_string(),
+            cur_blocks: Vec::new(),
+            cur_words: 0,
+            part_counter: 1,
+            max_words_per_chapter,
+            chapters: Vec::new(),
+            chapter_metas: Vec::new(),
+            toc: Vec::new(),
+        }
+    }
+
+    pub fn next_block_id(&self) -> u32 {
+        self.cur_blocks.len() as u32 + 1
+    }
+
+    pub fn has_prose(&self) -> bool {
+        self.cur_blocks
+            .iter()
+            .any(|b| matches!(b, SemanticBlock::Paragraph { .. }))
+    }
+
+    pub fn has_body_content(&self) -> bool {
+        self.cur_blocks
+            .iter()
+            .any(|b| !matches!(b, SemanticBlock::Heading { .. }))
+    }
+
+    pub fn flush(&mut self, next_default_title: Option<String>) {
+        if self.cur_blocks.is_empty() {
+            return;
+        }
+        let chapter_index = self.chapters.len() as u32;
+        let blocks = std::mem::take(&mut self.cur_blocks);
+        let word_count = count_blocks_words(&blocks);
+        let first_id = blocks.first().map(SemanticBlock::id).unwrap_or(1);
+        let file_name = format!("ch_{:04}.json", chapter_index + 1);
+        self.chapters.push(ChapterDoc {
+            chapter_index,
+            title: self.cur_title.clone(),
+            word_count,
+            blocks,
+            footnotes: HashMap::new(),
+        });
+        self.chapter_metas.push(ChapterMeta {
+            chapter_index,
+            title: self.cur_title.clone(),
+            word_count,
+            start_source_page: chapter_index + 1,
+            file_name,
+        });
+        self.toc.push(TocNode {
+            title: self.cur_title.clone(),
+            level: 1,
+            chapter_index,
+            target_block_id: first_id,
+            children: Vec::new(),
+        });
+        self.cur_words = 0;
+        if let Some(title) = next_default_title {
+            self.cur_title = title;
+        }
+    }
+
+    pub fn push_heading(&mut self, level: u8, text: String, split_before: bool) {
+        if level <= 2 && split_before {
+            self.flush(None);
+            self.part_counter = 1;
+        }
+        if self.cur_blocks.is_empty() {
+            self.cur_title = text.clone();
+        }
+        self.cur_words += text.split_whitespace().count() as u32;
+        let id = self.next_block_id();
+        self.cur_blocks.push(SemanticBlock::Heading {
+            id,
+            level,
+            text,
+            source_map: Vec::new(),
+        });
+    }
+
+    pub fn push_paragraph(
+        &mut self,
+        text: String,
+        spans: Vec<InlineSpan>,
+        indent: bool,
+    ) {
+        let words = text.split_whitespace().count() as u32;
+        if self.cur_words >= self.max_words_per_chapter {
+            self.part_counter += 1;
+            let next_title = format!("{} (Part {})", self.book_title, self.part_counter);
+            self.flush(Some(next_title));
+        }
+        self.cur_words += words;
+        let id = self.next_block_id();
+        self.cur_blocks.push(SemanticBlock::Paragraph {
+            id,
+            text,
+            spans,
+            indent,
+            source_map: Vec::new(),
+        });
+    }
+
+    pub fn push_block(&mut self, mut block: SemanticBlock, words: u32) {
+        block.set_id(self.next_block_id());
+        self.cur_words += words;
+        self.cur_blocks.push(block);
+    }
+
+    pub fn push_scene_break(&mut self) {
+        if !self.cur_blocks.is_empty() {
+            let id = self.next_block_id();
+            self.cur_blocks.push(SemanticBlock::SceneBreak {
+                id,
+                glyph: Some("* * *".to_string()),
+            });
+        }
+    }
+
+    pub fn page_break(&mut self) {
+        if self.has_body_content() {
+            let next_num = self.chapters.len() + 2;
+            self.flush(Some(format!("Chapter {next_num}")));
+            self.part_counter = 1;
+        }
+    }
+
+    pub fn finish(
+        mut self,
+        book_id: &str,
+        author: Option<String>,
+        language_hint: Option<&str>,
+        source_format: BookSourceFormat,
+        cover_rel_path: Option<String>,
+        assets: Vec<ExtractedAsset>,
+    ) -> Result<IngestedBook> {
+        self.flush(None);
+        if self.chapters.is_empty() {
+            bail!("Document contains no readable text.");
+        }
+        let (language, is_rtl) = detect_language_and_rtl(
+            language_hint,
+            self.chapters
+                .iter()
+                .take(3)
+                .flat_map(|c| c.blocks.iter().map(SemanticBlock::text)),
+            false,
+        );
+        let total_words: u32 = self.chapters.iter().map(|c| c.word_count).sum();
+        let total_chapters = self.chapters.len() as u32;
+        Ok(IngestedBook {
+            compiled: CompiledBook {
+                manifest: BookManifest {
+                    schema_version: 1,
+                    book_id: book_id.to_string(),
+                    title: self.book_title,
+                    author,
+                    language,
+                    is_rtl,
+                    source_format,
+                    total_source_pages: total_chapters,
+                    total_words,
+                    strategy_used: SplitStrategyUsed::Tier2TypographicHeadings,
+                    reflow_config: ReflowConfig::default(),
+                    toc: self.toc,
+                    chapters: self.chapter_metas,
+                },
+                chapters: self.chapters,
+            },
+            cover_rel_path,
+            assets,
+        })
+    }
 }

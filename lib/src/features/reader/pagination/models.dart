@@ -6,10 +6,6 @@ import 'package:vellum/src/features/reflow_studio/models/reflow_config_dto.dart'
 
 @immutable
 class NormRectDto {
-  final double x0;
-  final double y0;
-  final double x1;
-  final double y1;
 
   const NormRectDto({
     required this.x0,
@@ -18,17 +14,21 @@ class NormRectDto {
     required this.y1,
   });
 
-  static const NormRectDto fullPage =
-      NormRectDto(x0: 0.0, y0: 0.0, x1: 1.0, y1: 1.0);
-  static const NormRectDto trim8Percent =
-      NormRectDto(x0: 0.08, y0: 0.08, x1: 0.92, y1: 0.92);
-
   factory NormRectDto.fromJson(Map<String, dynamic> json) => NormRectDto(
         x0: (json['x0'] as num? ?? 0.0).toDouble().clamp(0.0, 1.0),
         y0: (json['y0'] as num? ?? 0.0).toDouble().clamp(0.0, 1.0),
         x1: (json['x1'] as num? ?? 1.0).toDouble().clamp(0.0, 1.0),
         y1: (json['y1'] as num? ?? 1.0).toDouble().clamp(0.0, 1.0),
       );
+  final double x0;
+  final double y0;
+  final double x1;
+  final double y1;
+
+  static const NormRectDto fullPage =
+      NormRectDto(x0: 0.0, y0: 0.0, x1: 1.0, y1: 1.0);
+  static const NormRectDto trim8Percent =
+      NormRectDto(x0: 0.08, y0: 0.08, x1: 0.92, y1: 0.92);
 
   Map<String, dynamic> toJson() => {'x0': x0, 'y0': y0, 'x1': x1, 'y1': y1};
 
@@ -60,8 +60,6 @@ class NormRectDto {
 
 @immutable
 class SourceAnchorDto {
-  final int page;
-  final NormRectDto rect;
 
   const SourceAnchorDto({required this.page, required this.rect});
 
@@ -70,6 +68,8 @@ class SourceAnchorDto {
         page: (json['page'] as num).toInt(),
         rect: NormRectDto.fromJson(json['rect'] as Map<String, dynamic>),
       );
+  final int page;
+  final NormRectDto rect;
 
   Map<String, dynamic> toJson() => {'page': page, 'rect': rect.toJson()};
 
@@ -87,8 +87,7 @@ class SourceAnchorDto {
 sealed class InlineSpanStyle {
   const InlineSpanStyle();
 
-  factory InlineSpanStyle.fromJson(Map<String, dynamic> json) {
-    return switch (json['kind'] as String? ?? 'normal') {
+  factory InlineSpanStyle.fromJson(Map<String, dynamic> json) => switch (json['kind'] as String? ?? 'normal') {
       'italic' => const ItalicSpanStyle(),
       'bold' => const BoldSpanStyle(),
       'bold_italic' => const BoldItalicSpanStyle(),
@@ -98,7 +97,6 @@ sealed class InlineSpanStyle {
         FootnoteRefSpanStyle(json['footnote_id'] as String? ?? ''),
       _ => const NormalSpanStyle(),
     };
-  }
 }
 
 final class NormalSpanStyle extends InlineSpanStyle {
@@ -126,8 +124,8 @@ final class SuperscriptSpanStyle extends InlineSpanStyle {
 }
 
 final class FootnoteRefSpanStyle extends InlineSpanStyle {
-  final String footnoteId;
   const FootnoteRefSpanStyle(this.footnoteId);
+  final String footnoteId;
 
   @override
   bool operator ==(Object other) =>
@@ -140,9 +138,6 @@ final class FootnoteRefSpanStyle extends InlineSpanStyle {
 
 @immutable
 class InlineSpanDto {
-  final int start;
-  final int end;
-  final InlineSpanStyle style;
 
   const InlineSpanDto({
     required this.start,
@@ -158,6 +153,9 @@ class InlineSpanDto {
       style: InlineSpanStyle.fromJson(styleJson),
     );
   }
+  final int start;
+  final int end;
+  final InlineSpanStyle style;
 
   @override
   bool operator ==(Object other) =>
@@ -173,9 +171,6 @@ class InlineSpanDto {
 
 @immutable
 class FootnotePayloadDto {
-  final String marker;
-  final String text;
-  final int sourcePage;
 
   const FootnotePayloadDto({
     required this.marker,
@@ -189,6 +184,9 @@ class FootnotePayloadDto {
         text: json['text'] as String,
         sourcePage: (json['source_page'] as num).toInt(),
       );
+  final String marker;
+  final String text;
+  final int sourcePage;
 }
 
 enum HybridKindDto {
@@ -205,21 +203,6 @@ enum HybridKindDto {
 
 @immutable
 sealed class SemanticBlock {
-  const SemanticBlock();
-
-  int get id;
-  List<SourceAnchorDto> get sourceMap;
-
-  String get plainText => switch (this) {
-        HeadingBlock(:final text) => text,
-        ParagraphBlock(:final text) => text,
-        BlockquoteBlock(:final text) => text,
-        CodeBlock(:final text) => text,
-        HybridFigureBlock(:final caption) => caption ?? '',
-        SceneBreakBlock(:final glyph) => glyph ?? '',
-      };
-
-  int get textLength => plainText.length;
 
   factory SemanticBlock.fromJson(Map<String, dynamic> json) {
     final type = json['type'] as String;
@@ -277,6 +260,21 @@ sealed class SemanticBlock {
       _ => throw FormatException('Unknown SemanticBlock type: $type'),
     };
   }
+  const SemanticBlock();
+
+  int get id;
+  List<SourceAnchorDto> get sourceMap;
+
+  String get plainText => switch (this) {
+        HeadingBlock(:final text) => text,
+        ParagraphBlock(:final text) => text,
+        BlockquoteBlock(:final text) => text,
+        CodeBlock(:final text) => text,
+        HybridFigureBlock(:final caption) => caption ?? '',
+        SceneBreakBlock(:final glyph) => glyph ?? '',
+      };
+
+  int get textLength => plainText.length;
 
   static List<T> _parseJsonList<T>(
     Object? raw,
@@ -288,12 +286,6 @@ sealed class SemanticBlock {
 }
 
 final class HeadingBlock extends SemanticBlock {
-  @override
-  final int id;
-  final int level;
-  final String text;
-  @override
-  final List<SourceAnchorDto> sourceMap;
 
   const HeadingBlock({
     required this.id,
@@ -301,16 +293,15 @@ final class HeadingBlock extends SemanticBlock {
     required this.text,
     this.sourceMap = const [],
   });
+  @override
+  final int id;
+  final int level;
+  final String text;
+  @override
+  final List<SourceAnchorDto> sourceMap;
 }
 
 final class ParagraphBlock extends SemanticBlock {
-  @override
-  final int id;
-  final String text;
-  final List<InlineSpanDto> spans;
-  final bool indent;
-  @override
-  final List<SourceAnchorDto> sourceMap;
 
   const ParagraphBlock({
     required this.id,
@@ -319,15 +310,16 @@ final class ParagraphBlock extends SemanticBlock {
     this.indent = false,
     this.sourceMap = const [],
   });
-}
-
-final class BlockquoteBlock extends SemanticBlock {
   @override
   final int id;
   final String text;
   final List<InlineSpanDto> spans;
+  final bool indent;
   @override
   final List<SourceAnchorDto> sourceMap;
+}
+
+final class BlockquoteBlock extends SemanticBlock {
 
   const BlockquoteBlock({
     required this.id,
@@ -335,15 +327,15 @@ final class BlockquoteBlock extends SemanticBlock {
     this.spans = const [],
     this.sourceMap = const [],
   });
-}
-
-final class CodeBlock extends SemanticBlock {
   @override
   final int id;
   final String text;
-  final bool preserveNewlines;
+  final List<InlineSpanDto> spans;
   @override
   final List<SourceAnchorDto> sourceMap;
+}
+
+final class CodeBlock extends SemanticBlock {
 
   const CodeBlock({
     required this.id,
@@ -351,20 +343,15 @@ final class CodeBlock extends SemanticBlock {
     this.preserveNewlines = true,
     this.sourceMap = const [],
   });
+  @override
+  final int id;
+  final String text;
+  final bool preserveNewlines;
+  @override
+  final List<SourceAnchorDto> sourceMap;
 }
 
 final class HybridFigureBlock extends SemanticBlock {
-  @override
-  final int id;
-  final HybridKindDto kind;
-  final int sourcePage;
-  final NormRectDto cropRect;
-  final double aspectRatio;
-  final bool invertInDarkMode;
-  final String? caption;
-  final String? assetRelPath;
-  @override
-  final List<SourceAnchorDto> sourceMap;
 
   const HybridFigureBlock({
     required this.id,
@@ -377,14 +364,25 @@ final class HybridFigureBlock extends SemanticBlock {
     this.assetRelPath,
     this.sourceMap = const [],
   });
+  @override
+  final int id;
+  final HybridKindDto kind;
+  final int sourcePage;
+  final NormRectDto cropRect;
+  final double aspectRatio;
+  final bool invertInDarkMode;
+  final String? caption;
+  final String? assetRelPath;
+  @override
+  final List<SourceAnchorDto> sourceMap;
 }
 
 final class SceneBreakBlock extends SemanticBlock {
+
+  const SceneBreakBlock({required this.id, this.glyph});
   @override
   final int id;
   final String? glyph;
-
-  const SceneBreakBlock({required this.id, this.glyph});
 
   @override
   List<SourceAnchorDto> get sourceMap => const [];
@@ -392,11 +390,6 @@ final class SceneBreakBlock extends SemanticBlock {
 
 @immutable
 class TocNode {
-  final String title;
-  final int level;
-  final int chapterIndex;
-  final int targetBlockId;
-  final List<TocNode> children;
 
   const TocNode({
     required this.title,
@@ -415,15 +408,15 @@ class TocNode {
             .map((e) => TocNode.fromJson(e as Map<String, dynamic>))
             .toList(growable: false),
       );
+  final String title;
+  final int level;
+  final int chapterIndex;
+  final int targetBlockId;
+  final List<TocNode> children;
 }
 
 @immutable
 class ChapterMeta {
-  final int chapterIndex;
-  final String title;
-  final int wordCount;
-  final int startSourcePage;
-  final String fileName;
 
   const ChapterMeta({
     required this.chapterIndex,
@@ -440,6 +433,11 @@ class ChapterMeta {
         startSourcePage: (json['start_source_page'] as num).toInt(),
         fileName: json['file_name'] as String,
       );
+  final int chapterIndex;
+  final String title;
+  final int wordCount;
+  final int startSourcePage;
+  final String fileName;
 }
 
 enum SplitStrategyUsed {
@@ -497,19 +495,6 @@ enum BookSourceFormat {
 
 @immutable
 class BookManifest {
-  final int schemaVersion;
-  final String bookId;
-  final String title;
-  final String? author;
-  final String language;
-  final bool isRtl;
-  final BookSourceFormat sourceFormat;
-  final int totalSourcePages;
-  final int totalWords;
-  final SplitStrategyUsed strategyUsed;
-  final ReflowConfigDto reflowConfig;
-  final List<TocNode> toc;
-  final List<ChapterMeta> chapters;
 
   const BookManifest({
     required this.schemaVersion,
@@ -526,12 +511,6 @@ class BookManifest {
     required this.toc,
     required this.chapters,
   });
-
-  bool resolveIsRtl(ReadingDirectionMode mode) => switch (mode) {
-        ReadingDirectionMode.auto => isRtl,
-        ReadingDirectionMode.ltr => false,
-        ReadingDirectionMode.rtl => true,
-      };
 
   factory BookManifest.fromJsonString(String rawJson) =>
       BookManifest.fromJson(jsonDecode(rawJson) as Map<String, dynamic>);
@@ -562,15 +541,29 @@ class BookManifest {
           .toList(growable: false),
     );
   }
+  final int schemaVersion;
+  final String bookId;
+  final String title;
+  final String? author;
+  final String language;
+  final bool isRtl;
+  final BookSourceFormat sourceFormat;
+  final int totalSourcePages;
+  final int totalWords;
+  final SplitStrategyUsed strategyUsed;
+  final ReflowConfigDto reflowConfig;
+  final List<TocNode> toc;
+  final List<ChapterMeta> chapters;
+
+  bool resolveIsRtl(ReadingDirectionMode mode) => switch (mode) {
+        ReadingDirectionMode.auto => isRtl,
+        ReadingDirectionMode.ltr => false,
+        ReadingDirectionMode.rtl => true,
+      };
 }
 
 @immutable
 class ChapterDoc {
-  final int chapterIndex;
-  final String title;
-  final int wordCount;
-  final List<SemanticBlock> blocks;
-  final Map<String, FootnotePayloadDto> footnotes;
 
   const ChapterDoc({
     required this.chapterIndex,
@@ -579,18 +572,6 @@ class ChapterDoc {
     required this.blocks,
     this.footnotes = const {},
   });
-
-  static final Expando<Map<int, SemanticBlock>> _blockIndexCache =
-      Expando<Map<int, SemanticBlock>>();
-
-  SemanticBlock? blockById(int id) {
-    var index = _blockIndexCache[this];
-    if (index == null) {
-      index = {for (final b in blocks) b.id: b};
-      _blockIndexCache[this] = index;
-    }
-    return index[id];
-  }
 
   factory ChapterDoc.fromJsonString(String rawJson) =>
       ChapterDoc.fromJson(jsonDecode(rawJson) as Map<String, dynamic>);
@@ -612,19 +593,36 @@ class ChapterDoc {
       ),
     );
   }
+  final int chapterIndex;
+  final String title;
+  final int wordCount;
+  final List<SemanticBlock> blocks;
+  final Map<String, FootnotePayloadDto> footnotes;
+
+  static final Expando<Map<int, SemanticBlock>> _blockIndexCache =
+      Expando<Map<int, SemanticBlock>>();
+
+  SemanticBlock? blockById(int id) {
+    var index = _blockIndexCache[this];
+    if (index == null) {
+      index = {for (final b in blocks) b.id: b};
+      _blockIndexCache[this] = index;
+    }
+    return index[id];
+  }
 }
 
 @immutable
 class ReadingAnchor implements Comparable<ReadingAnchor> {
-  final int chapterIndex;
-  final int blockId;
-  final int utf16Offset;
 
   const ReadingAnchor({
     required this.chapterIndex,
     required this.blockId,
     this.utf16Offset = 0,
   });
+  final int chapterIndex;
+  final int blockId;
+  final int utf16Offset;
 
   @override
   int compareTo(ReadingAnchor other) {
@@ -659,15 +657,6 @@ class ReadingAnchor implements Comparable<ReadingAnchor> {
 
 @immutable
 class LayoutSignature {
-  final double viewportWidth;
-  final double viewportHeight;
-  final String fontFamily;
-  final double fontSize;
-  final double lineHeight;
-  final double paragraphSpacing;
-  final double horizontalMargin;
-  final TextAlign textAlign;
-  final bool hyphenationEnabled;
 
   const LayoutSignature({
     required this.viewportWidth,
@@ -697,6 +686,15 @@ class LayoutSignature {
         textAlign: settings.textAlign,
         hyphenationEnabled: settings.hyphenationEnabled,
       );
+  final double viewportWidth;
+  final double viewportHeight;
+  final String fontFamily;
+  final double fontSize;
+  final double lineHeight;
+  final double paragraphSpacing;
+  final double horizontalMargin;
+  final TextAlign textAlign;
+  final bool hyphenationEnabled;
 
   @override
   bool operator ==(Object other) =>
@@ -736,6 +734,18 @@ sealed class PageElement {
 }
 
 final class TextBlockSlice extends PageElement {
+
+  const TextBlockSlice({
+    required this.blockId,
+    required this.yOffset,
+    required this.height,
+    required this.clipTop,
+    required this.clipBottom,
+    required this.insetLeft,
+    required this.startUtf16,
+    required this.endUtf16,
+    required this.lineCount,
+  });
   @override
   final int blockId;
   @override
@@ -749,18 +759,6 @@ final class TextBlockSlice extends PageElement {
   final int startUtf16;
   final int endUtf16;
   final int lineCount;
-
-  const TextBlockSlice({
-    required this.blockId,
-    required this.yOffset,
-    required this.height,
-    required this.clipTop,
-    required this.clipBottom,
-    required this.insetLeft,
-    required this.startUtf16,
-    required this.endUtf16,
-    required this.lineCount,
-  });
 
   @override
   bool operator ==(Object other) =>
@@ -791,6 +789,14 @@ final class TextBlockSlice extends PageElement {
 }
 
 final class VisualBlockSlice extends PageElement {
+
+  const VisualBlockSlice({
+    required this.blockId,
+    required this.yOffset,
+    required this.height,
+    required this.insetLeft,
+    required this.block,
+  });
   @override
   final int blockId;
   @override
@@ -800,14 +806,6 @@ final class VisualBlockSlice extends PageElement {
   @override
   final double insetLeft;
   final SemanticBlock block;
-
-  const VisualBlockSlice({
-    required this.blockId,
-    required this.yOffset,
-    required this.height,
-    required this.insetLeft,
-    required this.block,
-  });
 
   @override
   bool operator ==(Object other) =>
@@ -825,11 +823,6 @@ final class VisualBlockSlice extends PageElement {
 
 @immutable
 class PageSlice {
-  final int pageIndex;
-  final int chapterIndex;
-  final List<PageElement> elements;
-  final ReadingAnchor firstAnchor;
-  final ReadingAnchor lastAnchor;
 
   const PageSlice({
     required this.pageIndex,
@@ -838,6 +831,11 @@ class PageSlice {
     required this.firstAnchor,
     required this.lastAnchor,
   });
+  final int pageIndex;
+  final int chapterIndex;
+  final List<PageElement> elements;
+  final ReadingAnchor firstAnchor;
+  final ReadingAnchor lastAnchor;
 
   @override
   bool operator ==(Object other) =>
@@ -861,11 +859,6 @@ class PageSlice {
 
 @immutable
 class HighlightRange {
-  final String annotationId;
-  final int blockId;
-  final int startUtf16;
-  final int endUtf16;
-  final Color color;
 
   const HighlightRange({
     required this.annotationId,
@@ -874,6 +867,11 @@ class HighlightRange {
     required this.endUtf16,
     required this.color,
   });
+  final String annotationId;
+  final int blockId;
+  final int startUtf16;
+  final int endUtf16;
+  final Color color;
 
   @override
   bool operator ==(Object other) =>

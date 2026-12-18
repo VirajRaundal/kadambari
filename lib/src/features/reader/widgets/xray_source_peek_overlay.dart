@@ -19,8 +19,7 @@ Future<void> showXRaySourcePeekOverlay({
   required List<SourceAnchorDto> highlightAnchors,
   required VellumThemePalette palette,
   XRayFrameLoaderFn? frameLoaderOverride,
-}) {
-  return Navigator.of(context).push<void>(
+}) => Navigator.of(context).push<void>(
     PageRouteBuilder<void>(
       opaque: false,
       barrierColor: Colors.black.withValues(alpha: 0.78),
@@ -38,17 +37,8 @@ Future<void> showXRaySourcePeekOverlay({
           FadeTransition(opacity: anim, child: child),
     ),
   );
-}
 
 class XRaySourcePeekOverlay extends StatefulWidget {
-  final String pdfPath;
-  final int initialPageIndex;
-  final int totalPages;
-  final List<SourceAnchorDto> highlightAnchors;
-  final bool initialDarkInvert;
-  final VellumThemePalette palette;
-  final XRayFrameLoaderFn? frameLoaderOverride;
-  final VoidCallback onClose;
 
   const XRaySourcePeekOverlay({
     super.key,
@@ -61,6 +51,14 @@ class XRaySourcePeekOverlay extends StatefulWidget {
     required this.onClose,
     this.frameLoaderOverride,
   });
+  final String pdfPath;
+  final int initialPageIndex;
+  final int totalPages;
+  final List<SourceAnchorDto> highlightAnchors;
+  final bool initialDarkInvert;
+  final VellumThemePalette palette;
+  final XRayFrameLoaderFn? frameLoaderOverride;
+  final VoidCallback onClose;
 
   @override
   State<XRaySourcePeekOverlay> createState() => _XRaySourcePeekOverlayState();
@@ -82,7 +80,7 @@ class _XRaySourcePeekOverlayState extends State<XRaySourcePeekOverlay> {
     _nightInvert = widget.initialDarkInvert;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) {
-        _loadPage(_currentPageIndex);
+        unawaited(_loadPage(_currentPageIndex));
       }
     });
   }
@@ -129,7 +127,7 @@ class _XRaySourcePeekOverlayState extends State<XRaySourcePeekOverlay> {
         _loading = false;
       });
       previous?.dispose();
-    } catch (e) {
+    } on Exception catch (e) {
       if (!mounted || gen != _loadGeneration) return;
       setState(() {
         _loading = false;
@@ -143,7 +141,7 @@ class _XRaySourcePeekOverlayState extends State<XRaySourcePeekOverlay> {
     final next = (_currentPageIndex + delta).clamp(0, maxPage);
     if (next == _currentPageIndex) return;
     setState(() => _currentPageIndex = next);
-    _loadPage(next);
+    unawaited(_loadPage(next));
   }
 
   @override
@@ -299,13 +297,13 @@ class _XRaySourcePeekOverlayState extends State<XRaySourcePeekOverlay> {
 }
 
 class _SpotlightCutoutPainter extends CustomPainter {
-  final List<NormRectDto> rects;
-  final Color accentColor;
 
   const _SpotlightCutoutPainter({
     required this.rects,
     required this.accentColor,
   });
+  final List<NormRectDto> rects;
+  final Color accentColor;
 
   @override
   void paint(Canvas canvas, Size size) {

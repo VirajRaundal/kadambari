@@ -1031,9 +1031,8 @@ fn is_stream_uniform_blank(stream: &lopdf::Stream) -> bool {
     if stream.content.len() > 16_384 && stream.dict.get(b"Filter").is_ok() {
         return false;
     }
-    let raw = match stream.decompressed_content() {
-        Ok(b) => b,
-        Err(_) => return false,
+    let Ok(raw) = stream.decompressed_content() else {
+        return false;
     };
     if raw.len() < 4 || raw.len() > 65_536 {
         return false;

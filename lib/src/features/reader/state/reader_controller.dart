@@ -18,10 +18,6 @@ import 'package:vellum/src/rust/storage/db.dart';
 
 @immutable
 class ReaderOpenArgs {
-  final String bookId;
-  final ReadingAnchor? initialAnchor;
-  final Size initialViewportSize;
-  final EdgeInsets initialContentInsets;
 
   const ReaderOpenArgs({
     required this.bookId,
@@ -29,6 +25,10 @@ class ReaderOpenArgs {
     this.initialViewportSize = const Size(390, 844),
     this.initialContentInsets = const EdgeInsets.fromLTRB(0, 64, 0, 88),
   });
+  final String bookId;
+  final ReadingAnchor? initialAnchor;
+  final Size initialViewportSize;
+  final EdgeInsets initialContentInsets;
 
   @override
   bool operator ==(Object other) =>
@@ -43,19 +43,14 @@ class ReaderOpenArgs {
 
 @immutable
 class VirtualPageRef {
-  final ChapterWindowEntry entry;
-  final PageSlice slice;
 
   const VirtualPageRef({required this.entry, required this.slice});
+  final ChapterWindowEntry entry;
+  final PageSlice slice;
 }
 
 @immutable
 class ChapterWindowEntry {
-  final ChapterDoc chapter;
-  final List<PageSlice> pages;
-  final List<HighlightRange> highlights;
-  final List<StoredHighlight> rawAnnotations;
-  final bool isComplete;
 
   const ChapterWindowEntry({
     required this.chapter,
@@ -64,6 +59,11 @@ class ChapterWindowEntry {
     this.rawAnnotations = const [],
     required this.isComplete,
   });
+  final ChapterDoc chapter;
+  final List<PageSlice> pages;
+  final List<HighlightRange> highlights;
+  final List<StoredHighlight> rawAnnotations;
+  final bool isComplete;
 
   ChapterWindowEntry copyWith({
     ChapterDoc? chapter,
@@ -71,15 +71,13 @@ class ChapterWindowEntry {
     List<HighlightRange>? highlights,
     List<StoredHighlight>? rawAnnotations,
     bool? isComplete,
-  }) {
-    return ChapterWindowEntry(
+  }) => ChapterWindowEntry(
       chapter: chapter ?? this.chapter,
       pages: pages ?? this.pages,
       highlights: highlights ?? this.highlights,
       rawAnnotations: rawAnnotations ?? this.rawAnnotations,
       isComplete: isComplete ?? this.isComplete,
     );
-  }
 }
 
 @immutable
@@ -92,27 +90,14 @@ final class IdleScrub extends ScrubState {
 }
 
 final class ActiveScrub extends ScrubState {
-  final TypographySettings preview;
-  final ReadingAnchor lockedAnchor;
 
   const ActiveScrub({required this.preview, required this.lockedAnchor});
+  final TypographySettings preview;
+  final ReadingAnchor lockedAnchor;
 }
 
 @immutable
 class ReaderState {
-  final BookManifest manifest;
-  final String bookDir;
-  final int currentChapterIndex;
-  final ChapterWindowEntry? prevChapter;
-  final ChapterWindowEntry currentChapter;
-  final ChapterWindowEntry? nextChapter;
-  final List<VirtualPageRef> virtualPages;
-  final int currentVirtualIndex;
-  final ReadingAnchor currentAnchor;
-  final TypographySettings committedTypography;
-  final ScrubState scrub;
-  final Size viewportSize;
-  final EdgeInsets contentInsets;
 
   const ReaderState({
     required this.manifest,
@@ -129,6 +114,19 @@ class ReaderState {
     required this.viewportSize,
     this.contentInsets = const EdgeInsets.fromLTRB(0, 64, 0, 88),
   });
+  final BookManifest manifest;
+  final String bookDir;
+  final int currentChapterIndex;
+  final ChapterWindowEntry? prevChapter;
+  final ChapterWindowEntry currentChapter;
+  final ChapterWindowEntry? nextChapter;
+  final List<VirtualPageRef> virtualPages;
+  final int currentVirtualIndex;
+  final ReadingAnchor currentAnchor;
+  final TypographySettings committedTypography;
+  final ScrubState scrub;
+  final Size viewportSize;
+  final EdgeInsets contentInsets;
 
   bool get isScrubbingTypography => scrub is ActiveScrub;
   bool get isRtl => manifest.resolveIsRtl(committedTypography.directionMode);
@@ -199,8 +197,7 @@ class ReaderState {
     ScrubState? scrub,
     Size? viewportSize,
     EdgeInsets? contentInsets,
-  }) {
-    return ReaderState(
+  }) => ReaderState(
       manifest: manifest ?? this.manifest,
       bookDir: bookDir,
       currentChapterIndex: currentChapterIndex ?? this.currentChapterIndex,
@@ -215,7 +212,6 @@ class ReaderState {
       viewportSize: viewportSize ?? this.viewportSize,
       contentInsets: contentInsets ?? this.contentInsets,
     );
-  }
 }
 
 Future<BookManifest> _decodeManifestFast(String rawJson) =>
@@ -273,7 +269,7 @@ class ReaderController
     final manifest = await _decodeManifestFast(manifestJson);
 
     ReadingAnchor startAnchor = arg.initialAnchor ??
-        const ReadingAnchor(chapterIndex: 0, blockId: 0, utf16Offset: 0);
+        const ReadingAnchor(chapterIndex: 0, blockId: 0);
     if (arg.initialAnchor == null) {
       final stored = await rust_lib.getReadingAnchor(bookId: arg.bookId);
       if (stored != null) {
@@ -291,7 +287,6 @@ class ReaderController
       startAnchor = ReadingAnchor(
         chapterIndex: targetChapter,
         blockId: 0,
-        utf16Offset: 0,
       );
     }
 
@@ -328,7 +323,6 @@ class ReaderController
       currentVirtualIndex: initialPageIdx,
       currentAnchor: startAnchor,
       committedTypography: typography,
-      scrub: const IdleScrub(),
       viewportSize: viewportSize,
       contentInsets: contentInsets,
     );
@@ -655,7 +649,7 @@ class ReaderController
           utf16Offset: stored.utf16Offset,
         );
       }
-    } catch (_) {}
+    } on Exception catch (_) {}
 
     final maxChapter = math.max(0, freshManifest.chapters.length - 1);
     final targetChapter = remappedAnchor.chapterIndex.clamp(0, maxChapter);
@@ -663,7 +657,6 @@ class ReaderController
       remappedAnchor = ReadingAnchor(
         chapterIndex: targetChapter,
         blockId: 0,
-        utf16Offset: 0,
       );
     }
 
@@ -787,7 +780,7 @@ class ReaderController
           createdAtMs: PlatformInt64Util.from(nowMs),
         ),
       );
-    } catch (_) {}
+    } on Exception catch (_) {}
   }
 
   Future<void> deleteHighlightAnnotation(
@@ -808,7 +801,7 @@ class ReaderController
     );
     try {
       await rust_lib.deleteAnnotationTombstone(annotationId: annotationId);
-    } catch (_) {}
+    } on Exception catch (_) {}
   }
 
   void _applyCurrentAnnotations(
@@ -857,7 +850,7 @@ class ReaderController
   void _schedulePrewarmAdjacent(int anchorChapter) {
     _prewarmTimer?.cancel();
     _prewarmTimer = Timer(const Duration(milliseconds: 350), () {
-      _prewarmAdjacent(anchorChapter, _generation);
+      unawaited(_prewarmAdjacent(anchorChapter, _generation));
     });
   }
 
@@ -935,9 +928,8 @@ class ReaderController
           blockId: snapshot.currentAnchor.blockId,
           utf16Offset: snapshot.currentAnchor.utf16Offset,
           progressRatio: snapshot.bookProgressRatio,
-          sourceAnchorJson: null,
         );
-      } catch (_) {
+      } on Exception {
         // Non-fatal in disconnected tests.
       }
     });
@@ -1022,7 +1014,7 @@ class ReaderController
         bookId: bookId,
         chapterIndex: chapterIndex,
       );
-    } catch (_) {
+    } on Exception {
       return const [];
     }
   }
@@ -1069,13 +1061,11 @@ class ReaderController
     ChapterWindowEntry? prev,
     ChapterWindowEntry current,
     ChapterWindowEntry? next,
-  ) {
-    return <VirtualPageRef>[
+  ) => <VirtualPageRef>[
       if (prev != null)
         for (final s in prev.pages) VirtualPageRef(entry: prev, slice: s),
       for (final s in current.pages) VirtualPageRef(entry: current, slice: s),
       if (next != null)
         for (final s in next.pages) VirtualPageRef(entry: next, slice: s),
     ];
-  }
 }

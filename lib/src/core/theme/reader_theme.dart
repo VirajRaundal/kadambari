@@ -43,10 +43,10 @@ const ColorFilter kNightInvertColorFilter = ColorFilter.matrix(<double>[
 
 @immutable
 class VellumFontOption {
-  final String family;
-  final String label;
 
   const VellumFontOption({required this.family, required this.label});
+  final String family;
+  final String label;
 }
 
 const List<VellumFontOption> kVellumFonts = [
@@ -136,25 +136,21 @@ enum VellumThemePreset {
     Color(0xFF2F71E3),
   );
 
-  final String label;
-  final Color background;
-  final Color foreground;
-  final Color accent;
-
   const VellumThemePreset(
     this.label,
     this.background,
     this.foreground,
     this.accent,
   );
+
+  final String label;
+  final Color background;
+  final Color foreground;
+  final Color accent;
 }
 
 @immutable
 class CustomThemeConfig {
-  final VellumThemePreset preset;
-  final Color background;
-  final Color foreground;
-  final Color accent;
 
   const CustomThemeConfig({
     this.preset = VellumThemePreset.defaultDark,
@@ -163,16 +159,40 @@ class CustomThemeConfig {
     this.accent = const Color(0xFF2F71E3),
   });
 
-  static const defaultConfig = CustomThemeConfig();
-
-  factory CustomThemeConfig.fromPreset(VellumThemePreset preset) {
-    return CustomThemeConfig(
+  factory CustomThemeConfig.fromPreset(VellumThemePreset preset) => CustomThemeConfig(
       preset: preset,
       background: preset.background,
       foreground: preset.foreground,
       accent: preset.accent,
     );
+
+  factory CustomThemeConfig.fromJson(Map<String, dynamic> json) {
+    final presetName = json['preset'] as String?;
+    final preset = VellumThemePreset.values.firstWhere(
+      (e) => e.name == presetName,
+      orElse: () => VellumThemePreset.defaultDark,
+    );
+    final bg = json['background'] is int
+        ? Color(json['background'] as int)
+        : preset.background;
+    final fg = json['foreground'] is int
+        ? Color(json['foreground'] as int)
+        : preset.foreground;
+    final ac =
+        json['accent'] is int ? Color(json['accent'] as int) : preset.accent;
+    return CustomThemeConfig(
+      preset: preset,
+      background: bg,
+      foreground: fg,
+      accent: ac,
+    );
   }
+  final VellumThemePreset preset;
+  final Color background;
+  final Color foreground;
+  final Color accent;
+
+  static const defaultConfig = CustomThemeConfig();
 
   CustomThemeConfig withCustomColors({
     Color? background,
@@ -226,28 +246,6 @@ class CustomThemeConfig {
         'accent': accent.toARGB32(),
       };
 
-  factory CustomThemeConfig.fromJson(Map<String, dynamic> json) {
-    final presetName = json['preset'] as String?;
-    final preset = VellumThemePreset.values.firstWhere(
-      (e) => e.name == presetName,
-      orElse: () => VellumThemePreset.defaultDark,
-    );
-    final bg = json['background'] is int
-        ? Color(json['background'] as int)
-        : preset.background;
-    final fg = json['foreground'] is int
-        ? Color(json['foreground'] as int)
-        : preset.foreground;
-    final ac =
-        json['accent'] is int ? Color(json['accent'] as int) : preset.accent;
-    return CustomThemeConfig(
-      preset: preset,
-      background: bg,
-      foreground: fg,
-      accent: ac,
-    );
-  }
-
   @override
   bool operator ==(Object other) =>
       identical(this, other) ||
@@ -268,15 +266,6 @@ class CustomThemeConfig {
 
 @immutable
 class VellumThemePalette {
-  final VellumThemeId id;
-  final String label;
-  final Color background;
-  final Color foreground;
-  final Color mutedForeground;
-  final Color hudSurface;
-  final Color accent;
-  final Color footnotePill;
-  final Brightness brightness;
 
   const VellumThemePalette({
     required this.id,
@@ -289,6 +278,15 @@ class VellumThemePalette {
     required this.footnotePill,
     required this.brightness,
   });
+  final VellumThemeId id;
+  final String label;
+  final Color background;
+  final Color foreground;
+  final Color mutedForeground;
+  final Color hudSurface;
+  final Color accent;
+  final Color footnotePill;
+  final Brightness brightness;
 
   bool get isDark => brightness == Brightness.dark;
 
@@ -382,17 +380,6 @@ class VellumThemePalette {
 
 @immutable
 class TypographySettings {
-  final VellumThemeId themeId;
-  final CustomThemeConfig customTheme;
-  final String fontFamily;
-  final double fontSize;
-  final double lineHeight;
-  final double paragraphSpacing;
-  final double horizontalMargin;
-  final TextAlign textAlign;
-  final bool hyphenationEnabled;
-  final PageTurnMode turnMode;
-  final ReadingDirectionMode directionMode;
 
   const TypographySettings({
     this.themeId = VellumThemeId.sepia,
@@ -407,58 +394,6 @@ class TypographySettings {
     this.turnMode = PageTurnMode.slide,
     this.directionMode = ReadingDirectionMode.auto,
   });
-
-  VellumThemePalette get palette =>
-      VellumThemePalette.fromId(themeId, customTheme: customTheme);
-
-  int get paletteSignature => Object.hash(
-        themeId,
-        palette.background.toARGB32(),
-        palette.foreground.toARGB32(),
-        palette.accent.toARGB32(),
-      );
-
-  TypographySettings copyWith({
-    VellumThemeId? themeId,
-    CustomThemeConfig? customTheme,
-    String? fontFamily,
-    double? fontSize,
-    double? lineHeight,
-    double? paragraphSpacing,
-    double? horizontalMargin,
-    TextAlign? textAlign,
-    bool? hyphenationEnabled,
-    PageTurnMode? turnMode,
-    ReadingDirectionMode? directionMode,
-  }) {
-    return TypographySettings(
-      themeId: themeId ?? this.themeId,
-      customTheme: customTheme ?? this.customTheme,
-      fontFamily: fontFamily ?? this.fontFamily,
-      fontSize: fontSize ?? this.fontSize,
-      lineHeight: lineHeight ?? this.lineHeight,
-      paragraphSpacing: paragraphSpacing ?? this.paragraphSpacing,
-      horizontalMargin: horizontalMargin ?? this.horizontalMargin,
-      textAlign: textAlign ?? this.textAlign,
-      hyphenationEnabled: hyphenationEnabled ?? this.hyphenationEnabled,
-      turnMode: turnMode ?? this.turnMode,
-      directionMode: directionMode ?? this.directionMode,
-    );
-  }
-
-  Map<String, dynamic> toJson() => {
-        'theme_id': themeId.name,
-        'custom_theme': customTheme.toJson(),
-        'font_family': fontFamily,
-        'font_size': fontSize,
-        'line_height': lineHeight,
-        'paragraph_spacing': paragraphSpacing,
-        'horizontal_margin': horizontalMargin,
-        'text_align': textAlign.name,
-        'hyphenation_enabled': hyphenationEnabled,
-        'turn_mode': turnMode.name,
-        'direction_mode': directionMode.name,
-      };
 
   factory TypographySettings.fromJson(Map<String, dynamic> json) {
     final themeName = json['theme_id'] as String?;
@@ -500,6 +435,67 @@ class TypographySettings {
       directionMode: directionMode,
     );
   }
+  final VellumThemeId themeId;
+  final CustomThemeConfig customTheme;
+  final String fontFamily;
+  final double fontSize;
+  final double lineHeight;
+  final double paragraphSpacing;
+  final double horizontalMargin;
+  final TextAlign textAlign;
+  final bool hyphenationEnabled;
+  final PageTurnMode turnMode;
+  final ReadingDirectionMode directionMode;
+
+  VellumThemePalette get palette =>
+      VellumThemePalette.fromId(themeId, customTheme: customTheme);
+
+  int get paletteSignature => Object.hash(
+        themeId,
+        palette.background.toARGB32(),
+        palette.foreground.toARGB32(),
+        palette.accent.toARGB32(),
+      );
+
+  TypographySettings copyWith({
+    VellumThemeId? themeId,
+    CustomThemeConfig? customTheme,
+    String? fontFamily,
+    double? fontSize,
+    double? lineHeight,
+    double? paragraphSpacing,
+    double? horizontalMargin,
+    TextAlign? textAlign,
+    bool? hyphenationEnabled,
+    PageTurnMode? turnMode,
+    ReadingDirectionMode? directionMode,
+  }) => TypographySettings(
+      themeId: themeId ?? this.themeId,
+      customTheme: customTheme ?? this.customTheme,
+      fontFamily: fontFamily ?? this.fontFamily,
+      fontSize: fontSize ?? this.fontSize,
+      lineHeight: lineHeight ?? this.lineHeight,
+      paragraphSpacing: paragraphSpacing ?? this.paragraphSpacing,
+      horizontalMargin: horizontalMargin ?? this.horizontalMargin,
+      textAlign: textAlign ?? this.textAlign,
+      hyphenationEnabled: hyphenationEnabled ?? this.hyphenationEnabled,
+      turnMode: turnMode ?? this.turnMode,
+      directionMode: directionMode ?? this.directionMode,
+    );
+
+  Map<String, dynamic> toJson() => {
+        'theme_id': themeId.name,
+        'custom_theme': customTheme.toJson(),
+        'font_family': fontFamily,
+        'font_size': fontSize,
+        'line_height': lineHeight,
+        'paragraph_spacing': paragraphSpacing,
+        'horizontal_margin': horizontalMargin,
+        'text_align': textAlign.name,
+        'hyphenation_enabled': hyphenationEnabled,
+        'turn_mode': turnMode.name,
+        'direction_mode': directionMode.name,
+      };
 
   bool requiresRepagination(TypographySettings other) =>
       fontFamily != other.fontFamily ||
@@ -544,9 +540,9 @@ class TypographySettings {
 }
 
 class TypographyNotifier extends Notifier<TypographySettings> {
-  final TypographySettings _initial;
 
   TypographyNotifier([this._initial = const TypographySettings()]);
+  final TypographySettings _initial;
 
   @override
   TypographySettings build() => _initial;
@@ -580,7 +576,7 @@ class TypographyNotifier extends Notifier<TypographySettings> {
       if (decoded is Map<String, dynamic>) {
         return TypographySettings.fromJson(decoded);
       }
-    } catch (_) {}
+    } on Exception catch (_) {}
     return const TypographySettings();
   }
 
@@ -589,7 +585,7 @@ class TypographyNotifier extends Notifier<TypographySettings> {
       final docsDir = await getApplicationDocumentsDirectory();
       final file = File(p.join(docsDir.path, 'vellum_appearance.json'));
       await file.writeAsString(jsonEncode(settings.toJson()));
-    } catch (_) {}
+    } on Exception catch (_) {}
   }
 }
 

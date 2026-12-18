@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -8,21 +9,6 @@ import 'package:vellum/src/features/reader/selection/selection_resolver.dart';
 import 'package:vellum/src/features/reader/selection/selection_toolbar.dart';
 
 class VellumTextSelectionOverlay extends StatefulWidget {
-  final ActiveTextSelection selection;
-  final PageSlice slice;
-  final ChapterDoc chapter;
-  final TextPainterPool painterPool;
-  final VellumThemePalette palette;
-  final double viewportWidth;
-  final double viewportHeight;
-  final ValueChanged<ActiveTextSelection> onSelectionChanged;
-  final ValueChanged<HighlightColorToken> onSelectHighlightColor;
-  final VoidCallback? onDeleteHighlight;
-  final VoidCallback onOpenNote;
-  final ValueChanged<String>? onDefineWord;
-  final VoidCallback onCopy;
-  final VoidCallback? onSourcePeek;
-  final VoidCallback onDismiss;
 
   const VellumTextSelectionOverlay({
     super.key,
@@ -42,6 +28,21 @@ class VellumTextSelectionOverlay extends StatefulWidget {
     this.onSourcePeek,
     required this.onDismiss,
   });
+  final ActiveTextSelection selection;
+  final PageSlice slice;
+  final ChapterDoc chapter;
+  final TextPainterPool painterPool;
+  final VellumThemePalette palette;
+  final double viewportWidth;
+  final double viewportHeight;
+  final ValueChanged<ActiveTextSelection> onSelectionChanged;
+  final ValueChanged<HighlightColorToken> onSelectHighlightColor;
+  final VoidCallback? onDeleteHighlight;
+  final VoidCallback onOpenNote;
+  final ValueChanged<String>? onDefineWord;
+  final VoidCallback onCopy;
+  final VoidCallback? onSourcePeek;
+  final VoidCallback onDismiss;
 
   @override
   State<VellumTextSelectionOverlay> createState() =>
@@ -79,7 +80,7 @@ class _VellumTextSelectionOverlayState
     if (updated != widget.selection) {
       if (_lastHapticPoint != pt) {
         _lastHapticPoint = pt;
-        HapticFeedback.selectionClick();
+        unawaited(HapticFeedback.selectionClick());
       }
       widget.onSelectionChanged(updated);
     }
@@ -148,7 +149,7 @@ class _VellumTextSelectionOverlayState
             key: const ValueKey('selection_handle_start'),
             behavior: HitTestBehavior.opaque,
             onPanStart: (_) {
-              HapticFeedback.selectionClick();
+              unawaited(HapticFeedback.selectionClick());
               setState(() => _isDragging = true);
             },
             onPanUpdate: (d) =>
@@ -174,7 +175,7 @@ class _VellumTextSelectionOverlayState
             key: const ValueKey('selection_handle_end'),
             behavior: HitTestBehavior.opaque,
             onPanStart: (_) {
-              HapticFeedback.selectionClick();
+              unawaited(HapticFeedback.selectionClick());
               setState(() => _isDragging = true);
             },
             onPanUpdate: (d) =>
@@ -215,15 +216,15 @@ class _VellumTextSelectionOverlayState
 }
 
 class _ActiveSelectionPainter extends CustomPainter {
-  final SelectionGeometry geometry;
-  final Color washColor;
-  final Color handleColor;
 
   const _ActiveSelectionPainter({
     required this.geometry,
     required this.washColor,
     required this.handleColor,
   });
+  final SelectionGeometry geometry;
+  final Color washColor;
+  final Color handleColor;
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -259,10 +260,10 @@ class _ActiveSelectionPainter extends CustomPainter {
 }
 
 class _TeardropHandlePainter extends CustomPainter {
-  final Color color;
-  final bool isStart;
 
   const _TeardropHandlePainter({required this.color, required this.isStart});
+  final Color color;
+  final bool isStart;
 
   @override
   void paint(Canvas canvas, Size size) {

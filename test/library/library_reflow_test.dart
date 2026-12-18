@@ -39,7 +39,6 @@ class _StubLibraryController extends LibraryController {
             totalSourcePages: 240,
             totalChapters: 12,
             totalWords: 80000,
-            coverRelPath: null,
             sourcePdfArchived: true,
             reflowRevision: 1,
             importedAtMs: PlatformInt64Util.from(1000),
@@ -61,23 +60,18 @@ class _StubLibraryController extends LibraryController {
             totalSourcePages: 320,
             totalChapters: 14,
             totalWords: 95000,
-            coverRelPath: null,
             sourcePdfArchived: false,
             reflowRevision: 1,
             importedAtMs: PlatformInt64Util.from(900),
-            lastOpenedAtMs: null,
-            currentChapterIndex: null,
-            currentBlockId: null,
-            currentUtf16Offset: null,
             progressRatio: 0.0,
             furthestRatio: 0.0,
             tags: const ['CS'],
           ),
         ],
         shelves: const [
-          ShelfSummary(tagId: 't1', name: 'Physics', colorHex: null, bookCount: 1),
-          ShelfSummary(tagId: 't2', name: 'CS', colorHex: null, bookCount: 1),
-          ShelfSummary(tagId: 't3', name: 'Empty', colorHex: null, bookCount: 0),
+          ShelfSummary(tagId: 't1', name: 'Physics', bookCount: 1),
+          ShelfSummary(tagId: 't2', name: 'CS', bookCount: 1),
+          ShelfSummary(tagId: 't3', name: 'Empty', bookCount: 0),
         ],
         annotations: [
           LibraryAnnotationItem(
@@ -192,7 +186,7 @@ void main() {
     expect(jumpedBookId, 'book-42');
     expect(
       jumpedAnchor,
-      const ReadingAnchor(chapterIndex: 3, blockId: 17, utf16Offset: 0),
+      const ReadingAnchor(chapterIndex: 3, blockId: 17),
     );
   });
 

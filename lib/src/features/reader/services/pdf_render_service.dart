@@ -8,11 +8,6 @@ import 'package:path_provider/path_provider.dart';
 
 @immutable
 class PdfRenderedFile {
-  final String path;
-  final int width;
-  final int height;
-  final double pageWidthPt;
-  final double pageHeightPt;
 
   const PdfRenderedFile({
     required this.path,
@@ -21,27 +16,28 @@ class PdfRenderedFile {
     required this.pageWidthPt,
     required this.pageHeightPt,
   });
+  final String path;
+  final int width;
+  final int height;
+  final double pageWidthPt;
+  final double pageHeightPt;
 }
 
 @immutable
 class PdfRawFrame {
-  final int width;
-  final int height;
-  final Uint8List rgbaBytes;
 
   const PdfRawFrame({
     required this.width,
     required this.height,
     required this.rgbaBytes,
   });
+  final int width;
+  final int height;
+  final Uint8List rgbaBytes;
 }
 
 @immutable
 class PdfCompactResult {
-  final int originalBytes;
-  final int compactedBytes;
-  final bool replaced;
-  final int pageCount;
 
   const PdfCompactResult({
     required this.originalBytes,
@@ -49,6 +45,10 @@ class PdfCompactResult {
     required this.replaced,
     required this.pageCount,
   });
+  final int originalBytes;
+  final int compactedBytes;
+  final bool replaced;
+  final int pageCount;
 }
 
 class PdfRenderService {

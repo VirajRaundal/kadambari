@@ -26,7 +26,7 @@ void main() {
       final f3 = File('${tmp.path}/new_p2_3.jpg');
 
       await f1.writeAsBytes(List<int>.filled(1000, 1));
-      await f1.setLastModified(DateTime(2025, 1, 1));
+      await f1.setLastModified(DateTime(2025));
       await f2.writeAsBytes(List<int>.filled(1000, 2));
       await f2.setLastModified(DateTime(2025, 1, 2));
       await f3.writeAsBytes(List<int>.filled(1000, 3));

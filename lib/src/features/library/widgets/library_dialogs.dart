@@ -1,4 +1,6 @@
+import 'dart:async';
 import 'dart:io';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:path/path.dart' as p;
@@ -40,6 +42,12 @@ Widget _sheetHandle(VellumThemePalette palette) => Center(
       ),
     );
 
+ButtonStyle _accentBtnStyle(VellumThemePalette palette, {Color? bg}) =>
+    FilledButton.styleFrom(
+      backgroundColor: bg ?? palette.accent,
+      foregroundColor: Colors.white,
+    );
+
 Future<String?> promptSingleLineTextDialog({
   required BuildContext context,
   required VellumThemePalette palette,
@@ -78,10 +86,7 @@ Future<String?> promptSingleLineTextDialog({
           ),
           FilledButton(
             key: confirmKey,
-            style: FilledButton.styleFrom(
-              backgroundColor: palette.accent,
-              foregroundColor: Colors.white,
-            ),
+            style: _accentBtnStyle(palette),
             onPressed: () {
               final clean = ctrl.text.trim();
               if (clean.isNotEmpty) Navigator.of(dlgCtx).pop(clean);
@@ -135,7 +140,7 @@ Future<void> showRenameShelfDialog(
     await ref
         .read(libraryControllerProvider.notifier)
         .renameShelf(oldName, nextName);
-  } catch (e) {
+  } on Exception catch (e) {
     if (context.mounted) {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(content: Text('Could not rename shelf: $e')),
@@ -168,10 +173,7 @@ Future<void> confirmDeleteShelfDialog(
           child: const Text('Cancel'),
         ),
         FilledButton(
-          style: FilledButton.styleFrom(
-            backgroundColor: Colors.redAccent.shade200,
-            foregroundColor: Colors.white,
-          ),
+          style: _accentBtnStyle(palette, bg: Colors.redAccent.shade200),
           onPressed: () => Navigator.of(dlgCtx).pop(true),
           child: const Text('Delete'),
         ),
@@ -202,19 +204,42 @@ Future<void> showBookActionsSheet(
         }();
 
   Future<void> runExport(
-    String kindLabel,
+    String label,
     Future<String> Function() action,
   ) async {
     try {
-      final path = await action();
-      await Share.shareXFiles([XFile(path)]);
-    } catch (e) {
+      await Share.shareXFiles([XFile(await action())]);
+    } on Exception catch (e) {
       if (context.mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('$kindLabel export failed: $e')),
+          SnackBar(content: Text('$label export failed: $e')),
         );
       }
     }
+  }
+
+  Widget tile({
+    required Key key,
+    required IconData icon,
+    required String title,
+    required VoidCallback onTap,
+    BuildContext? ctx,
+    Widget? subtitle,
+    bool destructive = false,
+  }) {
+    final tint = destructive ? Colors.redAccent.shade200 : palette.accent;
+    final textColor =
+        destructive ? Colors.redAccent.shade200 : palette.foreground;
+    return ListTile(
+      key: key,
+      leading: Icon(icon, color: tint),
+      title: Text(title, style: TextStyle(color: textColor)),
+      subtitle: subtitle,
+      onTap: () {
+        if (ctx != null) Navigator.of(ctx).pop();
+        onTap();
+      },
+    );
   }
 
   return _showVellumSheet<void>(
@@ -242,113 +267,84 @@ Future<void> showBookActionsSheet(
           ),
           Divider(color: palette.mutedForeground.withValues(alpha: 0.16)),
           if (onOpenNotesFolder != null)
-            ListTile(
+            tile(
+              ctx: ctx,
               key: const ValueKey('book_action_open_notes'),
-              leading: Icon(Icons.bookmarks_outlined, color: palette.accent),
-              title: Text(
-                'Book Notes Folder',
-                style: TextStyle(color: palette.foreground),
-              ),
-              onTap: () {
-                Navigator.of(ctx).pop();
-                onOpenNotesFolder();
-              },
+              icon: Icons.bookmarks_outlined,
+              title: 'Book Notes Folder',
+              onTap: onOpenNotesFolder,
             ),
-          ListTile(
+          tile(
+            ctx: ctx,
             key: const ValueKey('book_action_shelves'),
-            leading: Icon(Icons.folder_copy_outlined, color: palette.accent),
-            title: Text(
-              'Shelves & Folders',
-              style: TextStyle(color: palette.foreground),
-            ),
+            icon: Icons.folder_copy_outlined,
+            title: 'Shelves & Folders',
             subtitle: Text(
               book.tags.isEmpty ? 'Not in any shelf' : book.tags.join(' · '),
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
               style: TextStyle(color: palette.mutedForeground, fontSize: 11.5),
             ),
-            onTap: () {
-              Navigator.of(ctx).pop();
-              showBookShelvesSheet(context, ref, book, palette);
-            },
-          ),
-          ListTile(
-            key: const ValueKey('book_action_edit_metadata'),
-            leading: Icon(Icons.edit_outlined, color: palette.accent),
-            title: Text(
-              'Edit Title & Author',
-              style: TextStyle(color: palette.foreground),
+            onTap: () => unawaited(
+              showBookShelvesSheet(context, ref, book, palette),
             ),
-            onTap: () {
-              Navigator.of(ctx).pop();
-              _showEditMetadataDialog(context, ref, book, palette);
-            },
+          ),
+          tile(
+            ctx: ctx,
+            key: const ValueKey('book_action_edit_metadata'),
+            icon: Icons.edit_outlined,
+            title: 'Edit Title & Author',
+            onTap: () => unawaited(
+              _showEditMetadataDialog(context, ref, book, palette),
+            ),
           ),
           if (book.sourceFormat == 'pdf')
-            ListTile(
+            tile(
+              ctx: ctx,
               key: const ValueKey('book_action_compact_pdf'),
-              leading: Icon(Icons.compress_rounded, color: palette.accent),
-              title: Text(
-                'Compact Original PDF',
-                style: TextStyle(color: palette.foreground),
-              ),
+              icon: Icons.compress_rounded,
+              title: 'Compact Original PDF',
               subtitle: FutureBuilder<String>(
                 future: pdfSubtitleFuture,
                 initialData: 'Shrink source.pdf for X-Ray Peek (~150 DPI)',
-                builder: (ctx, snap) => Text(
+                builder: (_, snap) => Text(
                   snap.data ?? 'Shrink source.pdf for X-Ray Peek (~150 DPI)',
                   style: TextStyle(color: palette.mutedForeground, fontSize: 11.5),
                 ),
               ),
-              onTap: () {
-                Navigator.of(ctx).pop();
-                _compactBookSourcePdf(context, ref, book);
-              },
+              onTap: () => unawaited(_compactBookSourcePdf(context, ref, book)),
             ),
-          ListTile(
+          tile(
+            ctx: ctx,
             key: const ValueKey('book_action_export_epub'),
-            leading: Icon(Icons.book_outlined, color: palette.accent),
-            title: Text(
-              'Export Clean EPUB 3',
-              style: TextStyle(color: palette.foreground),
-            ),
-            onTap: () async {
-              Navigator.of(ctx).pop();
-              await runExport(
+            icon: Icons.book_outlined,
+            title: 'Export Clean EPUB 3',
+            onTap: () => unawaited(
+              runExport(
                 'EPUB',
                 () async => (await controller.exportEpub(book)).outputPath,
-              );
-            },
-          ),
-          ListTile(
-            key: const ValueKey('book_action_export_md'),
-            leading: Icon(Icons.notes_rounded, color: palette.accent),
-            title: Text(
-              'Export Highlights (.md)',
-              style: TextStyle(color: palette.foreground),
+              ),
             ),
-            onTap: () async {
-              Navigator.of(ctx).pop();
-              await runExport(
+          ),
+          tile(
+            ctx: ctx,
+            key: const ValueKey('book_action_export_md'),
+            icon: Icons.notes_rounded,
+            title: 'Export Highlights (.md)',
+            onTap: () => unawaited(
+              runExport(
                 'Markdown',
                 () async => (await controller.exportMarkdown(book)).outputPath,
-              );
-            },
+              ),
+            ),
           ),
-          ListTile(
+          tile(
+            ctx: ctx,
             key: const ValueKey('book_action_delete'),
-            leading: Icon(
-              Icons.delete_outline_rounded,
-              color: Colors.redAccent.shade200,
-            ),
-            title: Text(
-              'Remove from Library',
-              style: TextStyle(color: Colors.redAccent.shade200),
-            ),
-            onTap: () async {
-              Navigator.of(ctx).pop();
-              await controller.deleteBook(book.bookId);
-            },
+            icon: Icons.delete_outline_rounded,
+            title: 'Remove from Library',
+            destructive: true,
+            onTap: () => unawaited(controller.deleteBook(book.bookId)),
           ),
           const SizedBox(height: 8),
         ],
@@ -407,10 +403,7 @@ Future<void> _showEditMetadataDialog(
           ),
           FilledButton(
             key: const ValueKey('save_book_metadata_btn'),
-            style: FilledButton.styleFrom(
-              backgroundColor: palette.accent,
-              foregroundColor: Colors.white,
-            ),
+            style: _accentBtnStyle(palette),
             onPressed: () {
               if (titleCtrl.text.trim().isNotEmpty) {
                 Navigator.of(dlgCtx).pop(true);
@@ -462,7 +455,7 @@ Future<void> _compactBookSourcePdf(
         ),
       ),
     );
-  } catch (e) {
+  } on Exception catch (e) {
     messenger.hideCurrentSnackBar();
     messenger.showSnackBar(
       SnackBar(content: Text('PDF compaction failed: $e')),
@@ -535,10 +528,7 @@ Future<void> showBookShelvesSheet(
                   const SizedBox(width: 8),
                   FilledButton(
                     key: const ValueKey('inline_add_shelf_btn'),
-                    style: FilledButton.styleFrom(
-                      backgroundColor: palette.accent,
-                      foregroundColor: Colors.white,
-                    ),
+                    style: _accentBtnStyle(palette),
                     onPressed: () {
                       final name = newShelfCtrl.text.trim();
                       if (name.isEmpty) return;
@@ -607,10 +597,7 @@ Future<void> showBookShelvesSheet(
               const SizedBox(height: 10),
               FilledButton(
                 key: const ValueKey('save_book_shelves_btn'),
-                style: FilledButton.styleFrom(
-                  backgroundColor: palette.accent,
-                  foregroundColor: Colors.white,
-                ),
+                style: _accentBtnStyle(palette),
                 onPressed: () => Navigator.of(ctx).pop(true),
                 child: const Text('Save Shelves'),
               ),
@@ -695,10 +682,7 @@ Future<void> showAddBooksToShelfDialog(
             ),
             const SizedBox(height: 10),
             FilledButton(
-              style: FilledButton.styleFrom(
-                backgroundColor: palette.accent,
-                foregroundColor: Colors.white,
-              ),
+              style: _accentBtnStyle(palette),
               onPressed: () => Navigator.of(ctx).pop(true),
               child: const Text('Update Shelf'),
             ),

@@ -5,9 +5,9 @@ import 'package:path_provider/path_provider.dart';
 import 'package:vellum/src/rust/api/dictionary.dart' as rust_dict;
 
 class UnpackedAssets {
+  const UnpackedAssets({this.dictDbPath, this.dehyphenFstPath});
   final String? dictDbPath;
   final String? dehyphenFstPath;
-  const UnpackedAssets({this.dictDbPath, this.dehyphenFstPath});
 }
 
 class OfflineAssetUnpacker {
@@ -66,7 +66,7 @@ class OfflineAssetUnpacker {
         outPath: targetPath,
       );
       return outFile.path;
-    } catch (_) {
+    } on Exception {
       return outFile.existsSync() ? outFile.path : null;
     }
   }
@@ -90,7 +90,7 @@ class OfflineAssetUnpacker {
       );
       await tmpFile.rename(targetPath);
       return outFile.path;
-    } catch (_) {
+    } on Exception {
       // Gracefully allow dev/test builds before dictionary assets are compiled
       return outFile.existsSync() ? outFile.path : null;
     }

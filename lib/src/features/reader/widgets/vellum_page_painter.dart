@@ -3,10 +3,6 @@ import 'package:vellum/src/features/reader/pagination/models.dart';
 import 'package:vellum/src/features/reader/pagination/paginator.dart';
 
 class VellumPagePainter extends CustomPainter {
-  final PageSlice slice;
-  final ChapterDoc chapter;
-  final TextPainterPool painterPool;
-  final List<HighlightRange> highlights;
 
   VellumPagePainter({
     required this.slice,
@@ -14,6 +10,10 @@ class VellumPagePainter extends CustomPainter {
     required this.painterPool,
     required this.highlights,
   });
+  final PageSlice slice;
+  final ChapterDoc chapter;
+  final TextPainterPool painterPool;
+  final List<HighlightRange> highlights;
 
   @override
   void paint(Canvas canvas, Size size) {

@@ -11,13 +11,6 @@ import 'package:vellum/src/core/theme/reader_theme.dart';
 /// away along a thumb-tracked curved crease with a GPU gradient cast shadow
 /// and matte cylindrical paper curl flap.
 class CurlPageDeck extends StatefulWidget {
-  final PageController controller;
-  final int itemCount;
-  final ScrollPhysics physics;
-  final ValueChanged<int> onPageChanged;
-  final VellumThemePalette palette;
-  final Widget Function(BuildContext context, int index) pageBuilder;
-  final bool isRtl;
 
   const CurlPageDeck({
     super.key,
@@ -29,6 +22,13 @@ class CurlPageDeck extends StatefulWidget {
     required this.pageBuilder,
     this.isRtl = false,
   });
+  final PageController controller;
+  final int itemCount;
+  final ScrollPhysics physics;
+  final ValueChanged<int> onPageChanged;
+  final VellumThemePalette palette;
+  final Widget Function(BuildContext context, int index) pageBuilder;
+  final bool isRtl;
 
   @override
   State<CurlPageDeck> createState() => _CurlPageDeckState();
@@ -51,8 +51,7 @@ class _CurlPageDeckState extends State<CurlPageDeck> {
   }
 
   @override
-  Widget build(BuildContext context) {
-    return LayoutBuilder(
+  Widget build(BuildContext context) => LayoutBuilder(
       builder: (context, constraints) {
         final size = constraints.biggest;
         return Listener(
@@ -92,7 +91,6 @@ class _CurlPageDeckState extends State<CurlPageDeck> {
         );
       },
     );
-  }
 
   Widget _buildFrame(BuildContext context, Size size) {
     if (widget.itemCount <= 0) return const SizedBox.shrink();
@@ -174,15 +172,6 @@ class _CurlPageDeckState extends State<CurlPageDeck> {
 }
 
 class _CurlGeometry {
-  final double progress;
-  final double anchorY;
-  final double topCreaseX;
-  final double midCreaseX;
-  final double botCreaseX;
-  final double topTipX;
-  final double midTipX;
-  final double botTipX;
-  final double intensity;
 
   const _CurlGeometry({
     required this.progress,
@@ -235,6 +224,15 @@ class _CurlGeometry {
       intensity: env,
     );
   }
+  final double progress;
+  final double anchorY;
+  final double topCreaseX;
+  final double midCreaseX;
+  final double botCreaseX;
+  final double topTipX;
+  final double midTipX;
+  final double botTipX;
+  final double intensity;
 
   double get creaseCtrlX =>
       2.0 * midCreaseX - 0.5 * (topCreaseX + botCreaseX);
@@ -286,9 +284,9 @@ class _CurlGeometry {
 }
 
 class _FrontPageClipper extends CustomClipper<Path> {
+  const _FrontPageClipper(this.geometry, {this.isRtl = false});
   final _CurlGeometry geometry;
   final bool isRtl;
-  const _FrontPageClipper(this.geometry, {this.isRtl = false});
 
   @override
   Path getClip(Size size) {
@@ -319,11 +317,6 @@ class _FrontPageClipper extends CustomClipper<Path> {
 }
 
 class _CurlOverlayPainter extends CustomPainter {
-  final _CurlGeometry geometry;
-  final Color paperColor;
-  final bool isDark;
-  final bool drawCastShadowOnly;
-  final bool isRtl;
 
   const _CurlOverlayPainter({
     required this.geometry,
@@ -332,6 +325,11 @@ class _CurlOverlayPainter extends CustomPainter {
     required this.drawCastShadowOnly,
     this.isRtl = false,
   });
+  final _CurlGeometry geometry;
+  final Color paperColor;
+  final bool isDark;
+  final bool drawCastShadowOnly;
+  final bool isRtl;
 
   @override
   void paint(Canvas canvas, Size size) {

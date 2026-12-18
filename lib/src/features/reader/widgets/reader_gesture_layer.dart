@@ -4,15 +4,6 @@ import 'package:flutter/material.dart';
 import 'package:screen_brightness/screen_brightness.dart';
 
 class ReaderGestureLayer extends StatefulWidget {
-  final Widget child;
-  final bool isHudVisible;
-  final bool Function(Offset localPosition) onTryContentHitTest;
-  final VoidCallback onToggleHud;
-  final VoidCallback onPreviousPage;
-  final VoidCallback onNextPage;
-  final ValueChanged<Offset> onLongPressWord;
-  final ValueChanged<Offset> onXRaySourcePeek;
-  final bool isRtl;
 
   const ReaderGestureLayer({
     super.key,
@@ -26,6 +17,15 @@ class ReaderGestureLayer extends StatefulWidget {
     required this.onXRaySourcePeek,
     this.isRtl = false,
   });
+  final Widget child;
+  final bool isHudVisible;
+  final bool Function(Offset localPosition) onTryContentHitTest;
+  final VoidCallback onToggleHud;
+  final VoidCallback onPreviousPage;
+  final VoidCallback onNextPage;
+  final ValueChanged<Offset> onLongPressWord;
+  final ValueChanged<Offset> onXRaySourcePeek;
+  final bool isRtl;
 
   @override
   State<ReaderGestureLayer> createState() => _ReaderGestureLayerState();
@@ -140,7 +140,7 @@ class _ReaderGestureLayerState extends State<ReaderGestureLayer> {
     _brightnessHideTimer?.cancel();
     try {
       _activeBrightness = await ScreenBrightness.instance.application;
-    } catch (_) {
+    } on Exception {
       _activeBrightness = _brightnessOverlayValue ?? 0.5;
     }
     if (!mounted) return;
@@ -155,9 +155,11 @@ class _ReaderGestureLayerState extends State<ReaderGestureLayer> {
     final next = (_activeBrightness + delta).clamp(0.01, 1.0);
     _activeBrightness = next;
     setState(() => _brightnessOverlayValue = next);
-    ScreenBrightness.instance
-        .setApplicationScreenBrightness(next)
-        .catchError((_) {});
+    unawaited(
+      ScreenBrightness.instance
+          .setApplicationScreenBrightness(next)
+          .catchError((_) {}),
+    );
   }
 
   void _onBrightnessDragEnd(DragEndDetails details) {
@@ -170,8 +172,7 @@ class _ReaderGestureLayerState extends State<ReaderGestureLayer> {
   }
 
   @override
-  Widget build(BuildContext context) {
-    return LayoutBuilder(
+  Widget build(BuildContext context) => LayoutBuilder(
       builder: (context, constraints) {
         final width = constraints.maxWidth;
         final height = constraints.maxHeight;
@@ -247,5 +248,4 @@ class _ReaderGestureLayerState extends State<ReaderGestureLayer> {
         );
       },
     );
-  }
 }

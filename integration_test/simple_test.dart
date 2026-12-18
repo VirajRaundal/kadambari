@@ -7,7 +7,7 @@ import 'package:vellum/src/rust/frb_generated.dart';
 
 void main() {
   IntegrationTestWidgetsFlutterBinding.ensureInitialized();
-  setUpAll(() async => await RustLib.init());
+  setUpAll(() async => RustLib.init());
   testWidgets('Can call rust function and render Vellum shell', (
     WidgetTester tester,
   ) async {

@@ -62,6 +62,11 @@ unexpected_cfgs = { level = "allow", check-cfg = ['cfg(frb_expand)'] }
 [lints.clippy]
 all = { level = "warn", priority = -1 }
 cognitive_complexity = "warn"
+fn_params_excessive_bools = "warn"
+manual_let_else = "warn"
+redundant_else = "warn"
+needless_pass_by_value = "warn"
+trivially_copy_pass_by_ref = "warn"
 
 [profile.release]
 opt-level = 3

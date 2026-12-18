@@ -3,16 +3,6 @@ import 'package:vellum/src/core/theme/reader_theme.dart';
 import 'package:vellum/src/features/reader/selection/selection_resolver.dart';
 
 class SelectionFloatingToolbar extends StatelessWidget {
-  final VellumThemePalette palette;
-  final HighlightColorToken activeColor;
-  final bool isExistingHighlight;
-  final String? singleWord;
-  final ValueChanged<HighlightColorToken> onSelectColor;
-  final VoidCallback? onDeleteHighlight;
-  final VoidCallback onNote;
-  final ValueChanged<String>? onDefineWord;
-  final VoidCallback onCopy;
-  final VoidCallback? onSourcePeek;
 
   const SelectionFloatingToolbar({
     super.key,
@@ -27,10 +17,19 @@ class SelectionFloatingToolbar extends StatelessWidget {
     required this.onCopy,
     this.onSourcePeek,
   });
+  final VellumThemePalette palette;
+  final HighlightColorToken activeColor;
+  final bool isExistingHighlight;
+  final String? singleWord;
+  final ValueChanged<HighlightColorToken> onSelectColor;
+  final VoidCallback? onDeleteHighlight;
+  final VoidCallback onNote;
+  final ValueChanged<String>? onDefineWord;
+  final VoidCallback onCopy;
+  final VoidCallback? onSourcePeek;
 
   @override
-  Widget build(BuildContext context) {
-    return Material(
+  Widget build(BuildContext context) => Material(
       color: Colors.transparent,
       child: Container(
         padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
@@ -140,14 +139,9 @@ class SelectionFloatingToolbar extends StatelessWidget {
         ),
       ),
     );
-  }
 }
 
 class _ToolbarAction extends StatelessWidget {
-  final IconData icon;
-  final String label;
-  final VellumThemePalette palette;
-  final VoidCallback onTap;
 
   const _ToolbarAction({
     super.key,
@@ -156,10 +150,13 @@ class _ToolbarAction extends StatelessWidget {
     required this.palette,
     required this.onTap,
   });
+  final IconData icon;
+  final String label;
+  final VellumThemePalette palette;
+  final VoidCallback onTap;
 
   @override
-  Widget build(BuildContext context) {
-    return InkWell(
+  Widget build(BuildContext context) => InkWell(
       borderRadius: BorderRadius.circular(10),
       onTap: onTap,
       child: Padding(
@@ -181,17 +178,16 @@ class _ToolbarAction extends StatelessWidget {
         ),
       ),
     );
-  }
 }
 
 class HighlightNoteResult {
-  final String? noteMarkdown;
-  final HighlightColorToken color;
 
   const HighlightNoteResult({
     required this.noteMarkdown,
     required this.color,
   });
+  final String? noteMarkdown;
+  final HighlightColorToken color;
 }
 
 Future<HighlightNoteResult?> showHighlightNoteSheet({
@@ -200,8 +196,7 @@ Future<HighlightNoteResult?> showHighlightNoteSheet({
   required String quotedText,
   required HighlightColorToken initialColor,
   String? initialNoteMarkdown,
-}) {
-  return showModalBottomSheet<HighlightNoteResult>(
+}) => showModalBottomSheet<HighlightNoteResult>(
     context: context,
     isScrollControlled: true,
     backgroundColor: palette.hudSurface,
@@ -215,13 +210,8 @@ Future<HighlightNoteResult?> showHighlightNoteSheet({
       initialNoteMarkdown: initialNoteMarkdown,
     ),
   );
-}
 
 class _HighlightNoteSheet extends StatefulWidget {
-  final VellumThemePalette palette;
-  final String quotedText;
-  final HighlightColorToken initialColor;
-  final String? initialNoteMarkdown;
 
   const _HighlightNoteSheet({
     required this.palette,
@@ -229,6 +219,10 @@ class _HighlightNoteSheet extends StatefulWidget {
     required this.initialColor,
     this.initialNoteMarkdown,
   });
+  final VellumThemePalette palette;
+  final String quotedText;
+  final HighlightColorToken initialColor;
+  final String? initialNoteMarkdown;
 
   @override
   State<_HighlightNoteSheet> createState() => _HighlightNoteSheetState();

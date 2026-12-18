@@ -3,10 +3,6 @@ import 'package:vellum/src/core/theme/dark_theme_customizer.dart';
 import 'package:vellum/src/core/theme/reader_theme.dart';
 
 class VellumTypographySheet extends StatefulWidget {
-  final TypographySettings initialSettings;
-  final VoidCallback? onDragStart;
-  final ValueChanged<TypographySettings> onLiveChanged;
-  final ValueChanged<TypographySettings> onCommitted;
 
   const VellumTypographySheet({
     super.key,
@@ -15,6 +11,10 @@ class VellumTypographySheet extends StatefulWidget {
     required this.onLiveChanged,
     required this.onCommitted,
   });
+  final TypographySettings initialSettings;
+  final VoidCallback? onDragStart;
+  final ValueChanged<TypographySettings> onLiveChanged;
+  final ValueChanged<TypographySettings> onCommitted;
 
   @override
   State<VellumTypographySheet> createState() => _VellumTypographySheetState();
@@ -344,11 +344,6 @@ class _VellumTypographySheetState extends State<VellumTypographySheet> {
 }
 
 class _ThemeSwatchButton extends StatelessWidget {
-  final VellumThemePalette palette;
-  final bool selected;
-  final Color activeAccent;
-  final Color labelColor;
-  final VoidCallback onTap;
 
   const _ThemeSwatchButton({
     required this.palette,
@@ -357,10 +352,14 @@ class _ThemeSwatchButton extends StatelessWidget {
     required this.labelColor,
     required this.onTap,
   });
+  final VellumThemePalette palette;
+  final bool selected;
+  final Color activeAccent;
+  final Color labelColor;
+  final VoidCallback onTap;
 
   @override
-  Widget build(BuildContext context) {
-    return GestureDetector(
+  Widget build(BuildContext context) => GestureDetector(
       key: ValueKey('theme_swatch_${palette.id.name}'),
       onTap: onTap,
       behavior: HitTestBehavior.opaque,
@@ -402,21 +401,9 @@ class _ThemeSwatchButton extends StatelessWidget {
         ],
       ),
     );
-  }
 }
 
 class _SliderRow extends StatelessWidget {
-  final Key sliderKey;
-  final String label;
-  final String valueText;
-  final double value;
-  final double min;
-  final double max;
-  final int divisions;
-  final VellumThemePalette palette;
-  final ValueChanged<double>? onChangeStart;
-  final ValueChanged<double> onChanged;
-  final ValueChanged<double> onChangeEnd;
 
   const _SliderRow({
     required this.sliderKey,
@@ -431,10 +418,20 @@ class _SliderRow extends StatelessWidget {
     required this.onChanged,
     required this.onChangeEnd,
   });
+  final Key sliderKey;
+  final String label;
+  final String valueText;
+  final double value;
+  final double min;
+  final double max;
+  final int divisions;
+  final VellumThemePalette palette;
+  final ValueChanged<double>? onChangeStart;
+  final ValueChanged<double> onChanged;
+  final ValueChanged<double> onChangeEnd;
 
   @override
-  Widget build(BuildContext context) {
-    return Column(
+  Widget build(BuildContext context) => Column(
       mainAxisSize: MainAxisSize.min,
       children: [
         Row(
@@ -479,5 +476,4 @@ class _SliderRow extends StatelessWidget {
         ),
       ],
     );
-  }
 }

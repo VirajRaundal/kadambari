@@ -18,14 +18,14 @@ typedef FigureCropRenderFn = Future<void> Function({
 
 /// Bounded 15 MB on-disk LRU cache for on-demand rendered [HybridFigureBlock] JPEGs.
 class FigureCacheManager {
-  static const int defaultMaxBytes = 15 * 1024 * 1024;
-  final int maxBytes;
-  final Directory? cacheDirOverride;
 
   FigureCacheManager({
     this.maxBytes = defaultMaxBytes,
     this.cacheDirOverride,
   });
+  static const int defaultMaxBytes = 15 * 1024 * 1024;
+  final int maxBytes;
+  final Directory? cacheDirOverride;
 
   static final FigureCacheManager instance = FigureCacheManager();
 
@@ -62,7 +62,7 @@ class FigureCacheManager {
     if (file.existsSync()) {
       try {
         await file.setLastModified(DateTime.now());
-      } catch (_) {}
+      } on Exception catch (_) {}
     }
   }
 
@@ -91,7 +91,7 @@ class FigureCacheManager {
           size: stat.size,
           modified: stat.modified,
         ));
-      } catch (_) {}
+      } on Exception catch (_) {}
     }
 
     if (totalBytes <= maxBytes) return;
@@ -103,19 +103,12 @@ class FigureCacheManager {
       try {
         await entry.file.delete();
         totalBytes -= entry.size;
-      } catch (_) {}
+      } on Exception catch (_) {}
     }
   }
 }
 
 class OnDemandFigureCard extends StatefulWidget {
-  final String bookId;
-  final String? bookDir;
-  final String pdfPath;
-  final HybridFigureBlock block;
-  final VellumThemePalette palette;
-  final FigureCacheManager? cacheManager;
-  final FigureCropRenderFn? renderOverride;
 
   const OnDemandFigureCard({
     super.key,
@@ -127,6 +120,13 @@ class OnDemandFigureCard extends StatefulWidget {
     this.cacheManager,
     this.renderOverride,
   });
+  final String bookId;
+  final String? bookDir;
+  final String pdfPath;
+  final HybridFigureBlock block;
+  final VellumThemePalette palette;
+  final FigureCacheManager? cacheManager;
+  final FigureCropRenderFn? renderOverride;
 
   @override
   State<OnDemandFigureCard> createState() => _OnDemandFigureCardState();
@@ -144,7 +144,7 @@ class _OnDemandFigureCardState extends State<OnDemandFigureCard> {
   void initState() {
     super.initState();
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) _ensureRendered();
+      if (mounted) unawaited(_ensureRendered());
     });
   }
 
@@ -159,7 +159,7 @@ class _OnDemandFigureCardState extends State<OnDemandFigureCard> {
       _loading = true;
       _failed = false;
       WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted) _ensureRendered();
+        if (mounted) unawaited(_ensureRendered());
       });
     }
   }
@@ -231,7 +231,6 @@ class _OnDemandFigureCardState extends State<OnDemandFigureCard> {
           cropX1: widget.block.cropRect.x1,
           cropY1: widget.block.cropRect.y1,
           targetWidth: fullWidthPx,
-          jpegQuality: 85,
           outPath: file.path,
         );
       }
@@ -243,7 +242,7 @@ class _OnDemandFigureCardState extends State<OnDemandFigureCard> {
         _loading = false;
         _failed = !file.existsSync();
       });
-    } catch (_) {
+    } on Exception {
       if (!mounted) return;
       setState(() {
         _loading = false;

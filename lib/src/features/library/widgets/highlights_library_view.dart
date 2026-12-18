@@ -1,4 +1,6 @@
+import 'dart:async';
 import 'dart:io';
+
 import 'package:flutter/material.dart';
 import 'package:path/path.dart' as p;
 import 'package:vellum/src/core/theme/reader_theme.dart';
@@ -9,6 +11,19 @@ import 'package:vellum/src/rust/storage/catalog.dart';
 
 /// In-app notebook organized into per-book folders and a dedicated notes screen per book.
 class HighlightsLibraryView extends StatefulWidget {
+  const HighlightsLibraryView({
+    super.key,
+    required this.annotations,
+    required this.books,
+    required this.palette,
+    required this.onOpenAnnotation,
+    required this.onUpdateAnnotation,
+    required this.onDeleteAnnotation,
+    this.booksRootDir,
+    this.selectedBookId,
+    this.onSelectedBookChanged,
+  });
+
   final List<LibraryAnnotationItem> annotations;
   final List<BookCatalogItem> books;
   final String? booksRootDir;
@@ -23,19 +38,6 @@ class HighlightsLibraryView extends StatefulWidget {
   }) onUpdateAnnotation;
   final Future<void> Function(String annotationId) onDeleteAnnotation;
 
-  const HighlightsLibraryView({
-    super.key,
-    required this.annotations,
-    required this.books,
-    this.booksRootDir,
-    this.selectedBookId,
-    this.onSelectedBookChanged,
-    required this.palette,
-    required this.onOpenAnnotation,
-    required this.onUpdateAnnotation,
-    required this.onDeleteAnnotation,
-  });
-
   @override
   State<HighlightsLibraryView> createState() => _HighlightsLibraryViewState();
 }
@@ -47,10 +49,9 @@ class _HighlightsLibraryViewState extends State<HighlightsLibraryView> {
   HighlightColorToken? _selectedColor;
   String? _internalSelectedBookId;
 
-  String? get _activeBookId =>
-      widget.onSelectedBookChanged != null
-          ? widget.selectedBookId
-          : _internalSelectedBookId;
+  String? get _activeBookId => widget.onSelectedBookChanged != null
+      ? widget.selectedBookId
+      : _internalSelectedBookId;
 
   void _setActiveBook(String? bookId) {
     if (_query.isNotEmpty) {
@@ -91,9 +92,7 @@ class _HighlightsLibraryViewState extends State<HighlightsLibraryView> {
     for (final item in widget.annotations) {
       byBook.putIfAbsent(item.bookId, () => []).add(item);
     }
-    final catalogById = <String, BookCatalogItem>{
-      for (final b in widget.books) b.bookId: b,
-    };
+    final catalogById = {for (final b in widget.books) b.bookId: b};
 
     final folders = <_BookNotesFolder>[];
     for (final entry in byBook.entries) {
@@ -101,21 +100,18 @@ class _HighlightsLibraryViewState extends State<HighlightsLibraryView> {
       final sample = entry.value.first;
       final title = book?.title ?? sample.bookTitle;
       final author = book?.author ?? sample.bookAuthor;
-
-      final matchingNotes = entry.value
+      final matching = entry.value
           .where((item) => _matchesNoteFilters(item, ''))
           .toList(growable: false);
-      if (matchingNotes.isEmpty) continue;
-
+      if (matching.isEmpty) continue;
       if (q.isNotEmpty) {
         final bookMatches = title.toLowerCase().contains(q) ||
             (author?.toLowerCase().contains(q) ?? false);
-        final noteMatches =
-            matchingNotes.any((item) => _matchesNoteFilters(item, q));
-        if (!bookMatches && !noteMatches) continue;
+        if (!bookMatches && !matching.any((i) => _matchesNoteFilters(i, q))) {
+          continue;
+        }
       }
-
-      matchingNotes.sort(
+      matching.sort(
         (a, b) => b.createdAtMs.toInt().compareTo(a.createdAtMs.toInt()),
       );
       folders.add(
@@ -124,24 +120,16 @@ class _HighlightsLibraryViewState extends State<HighlightsLibraryView> {
           title: title,
           author: author,
           coverRelPath: book?.coverRelPath,
-          latestItem: matchingNotes.first,
+          latestItem: matching.first,
         ),
       );
     }
-
     folders.sort(
       (a, b) => b.latestItem.createdAtMs
           .toInt()
           .compareTo(a.latestItem.createdAtMs.toInt()),
     );
     return folders;
-  }
-
-  List<LibraryAnnotationItem> _buildBookNotes(String bookId) {
-    final q = _query.trim().toLowerCase();
-    return widget.annotations
-        .where((item) => item.bookId == bookId && _matchesNoteFilters(item, q))
-        .toList(growable: false);
   }
 
   String _resolveBookTitle(String bookId) {
@@ -205,23 +193,55 @@ class _HighlightsLibraryViewState extends State<HighlightsLibraryView> {
     }
   }
 
+  Widget _buildFilterChip({
+    required Key chipKey,
+    required VellumThemePalette palette,
+    required bool selected,
+    required Color accentColor,
+    required Widget avatar,
+    required String label,
+    required Color labelColor,
+    required ValueChanged<bool> onSelected,
+  }) =>
+      Padding(
+        padding: const EdgeInsets.only(right: 8),
+        child: FilterChip(
+          key: chipKey,
+          showCheckmark: false,
+          selectedColor: accentColor.withValues(alpha: 0.17),
+          side: BorderSide(
+            color: selected
+                ? accentColor
+                : palette.mutedForeground.withValues(alpha: 0.25),
+          ),
+          avatar: avatar,
+          label: Text(
+            label,
+            style: TextStyle(
+              color: labelColor,
+              fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
+            ),
+          ),
+          selected: selected,
+          onSelected: onSelected,
+        ),
+      );
+
   @override
   Widget build(BuildContext context) {
     final palette = widget.palette;
     final activeBookId = _activeBookId;
-    final activeBookTitle =
-        activeBookId == null ? null : _resolveBookTitle(activeBookId);
-    final folders = activeBookId == null ? _buildFolders() : const <_BookNotesFolder>[];
-    final bookNotes = activeBookId == null
-        ? const <LibraryAnnotationItem>[]
-        : _buildBookNotes(activeBookId);
+    final border = OutlineInputBorder(
+      borderRadius: BorderRadius.circular(14),
+      borderSide: BorderSide(
+        color: palette.mutedForeground.withValues(alpha: 0.18),
+      ),
+    );
 
     return PopScope(
       canPop: activeBookId == null,
       onPopInvokedWithResult: (didPop, _) {
-        if (!didPop && activeBookId != null) {
-          _setActiveBook(null);
-        }
+        if (!didPop && activeBookId != null) _setActiveBook(null);
       },
       child: CustomScrollView(
         slivers: [
@@ -238,7 +258,9 @@ class _HighlightsLibraryViewState extends State<HighlightsLibraryView> {
                   )
                 : null,
             title: Text(
-              activeBookTitle ?? 'Notes & Highlights',
+              activeBookId == null
+                  ? 'Notes & Highlights'
+                  : _resolveBookTitle(activeBookId),
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
               style: TextStyle(
@@ -280,18 +302,8 @@ class _HighlightsLibraryViewState extends State<HighlightsLibraryView> {
                   filled: true,
                   fillColor: palette.hudSurface,
                   contentPadding: const EdgeInsets.symmetric(vertical: 10),
-                  border: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(14),
-                    borderSide: BorderSide(
-                      color: palette.mutedForeground.withValues(alpha: 0.18),
-                    ),
-                  ),
-                  enabledBorder: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(14),
-                    borderSide: BorderSide(
-                      color: palette.mutedForeground.withValues(alpha: 0.18),
-                    ),
-                  ),
+                  border: border,
+                  enabledBorder: border,
                 ),
                 onChanged: (v) => setState(() => _query = v),
               ),
@@ -304,70 +316,39 @@ class _HighlightsLibraryViewState extends State<HighlightsLibraryView> {
                 scrollDirection: Axis.horizontal,
                 padding: const EdgeInsets.symmetric(horizontal: 16),
                 children: [
-                  Padding(
-                    padding: const EdgeInsets.only(right: 8),
-                    child: FilterChip(
-                      key: const ValueKey('notes_filter_with_notes'),
-                      showCheckmark: false,
-                      selectedColor: palette.accent.withValues(alpha: 0.16),
-                      side: BorderSide(
-                        color: _notesOnly
-                            ? palette.accent
-                            : palette.mutedForeground.withValues(alpha: 0.25),
-                      ),
-                      avatar: Icon(
-                        Icons.sticky_note_2_outlined,
-                        size: 16,
-                        color:
-                            _notesOnly ? palette.accent : palette.mutedForeground,
-                      ),
-                      label: Text(
-                        'With Notes',
-                        style: TextStyle(
-                          color: _notesOnly ? palette.accent : palette.foreground,
-                          fontWeight:
-                              _notesOnly ? FontWeight.w700 : FontWeight.w500,
-                        ),
-                      ),
-                      selected: _notesOnly,
-                      onSelected: (v) => setState(() => _notesOnly = v),
+                  _buildFilterChip(
+                    chipKey: const ValueKey('notes_filter_with_notes'),
+                    palette: palette,
+                    selected: _notesOnly,
+                    accentColor: palette.accent,
+                    avatar: Icon(
+                      Icons.sticky_note_2_outlined,
+                      size: 16,
+                      color:
+                          _notesOnly ? palette.accent : palette.mutedForeground,
                     ),
+                    label: 'With Notes',
+                    labelColor: _notesOnly ? palette.accent : palette.foreground,
+                    onSelected: (v) => setState(() => _notesOnly = v),
                   ),
                   for (final token in HighlightColorToken.values)
-                    Padding(
-                      padding: const EdgeInsets.only(right: 8),
-                      child: FilterChip(
-                        key: ValueKey('notes_color_${token.token}'),
-                        showCheckmark: false,
-                        selectedColor: token
-                            .swatch(isDark: palette.isDark)
-                            .withValues(alpha: 0.18),
-                        side: BorderSide(
-                          color: _selectedColor == token
-                              ? token.swatch(isDark: palette.isDark)
-                              : palette.mutedForeground.withValues(alpha: 0.25),
+                    _buildFilterChip(
+                      chipKey: ValueKey('notes_color_${token.token}'),
+                      palette: palette,
+                      selected: _selectedColor == token,
+                      accentColor: token.swatch(isDark: palette.isDark),
+                      avatar: Container(
+                        width: 12,
+                        height: 12,
+                        decoration: BoxDecoration(
+                          shape: BoxShape.circle,
+                          color: token.swatch(isDark: palette.isDark),
                         ),
-                        avatar: Container(
-                          width: 12,
-                          height: 12,
-                          decoration: BoxDecoration(
-                            shape: BoxShape.circle,
-                            color: token.swatch(isDark: palette.isDark),
-                          ),
-                        ),
-                        label: Text(
-                          token.label,
-                          style: TextStyle(
-                            color: palette.foreground,
-                            fontWeight: _selectedColor == token
-                                ? FontWeight.w700
-                                : FontWeight.w500,
-                          ),
-                        ),
-                        selected: _selectedColor == token,
-                        onSelected: (selected) => setState(
-                          () => _selectedColor = selected ? token : null,
-                        ),
+                      ),
+                      label: token.label,
+                      labelColor: palette.foreground,
+                      onSelected: (selected) => setState(
+                        () => _selectedColor = selected ? token : null,
                       ),
                     ),
                 ],
@@ -375,18 +356,16 @@ class _HighlightsLibraryViewState extends State<HighlightsLibraryView> {
             ),
           ),
           if (activeBookId == null)
-            _buildFoldersSliver(palette, folders)
+            _buildFoldersSliver(palette)
           else
-            _buildBookNotesSliver(palette, activeBookId, activeBookTitle!, bookNotes),
+            _buildBookNotesSliver(palette, activeBookId),
         ],
       ),
     );
   }
 
-  Widget _buildFoldersSliver(
-    VellumThemePalette palette,
-    List<_BookNotesFolder> folders,
-  ) {
+  Widget _buildFoldersSliver(VellumThemePalette palette) {
+    final folders = _buildFolders();
     if (folders.isEmpty) {
       return _NotesEmptySliver(
         icon: Icons.folder_outlined,
@@ -399,51 +378,45 @@ class _HighlightsLibraryViewState extends State<HighlightsLibraryView> {
         palette: palette,
       );
     }
-
     return SliverPadding(
       padding: const EdgeInsets.fromLTRB(16, 10, 16, 96),
       sliver: SliverList.separated(
         itemCount: folders.length,
         separatorBuilder: (_, __) => const SizedBox(height: 10),
-        itemBuilder: (context, index) {
-          final folder = folders[index];
-          return _BookNotesFolderCard(
-            folder: folder,
-            booksRootDir: widget.booksRootDir,
-            palette: palette,
-            onTap: () => _setActiveBook(folder.bookId),
-          );
-        },
+        itemBuilder: (_, index) => _BookNotesFolderCard(
+          folder: folders[index],
+          booksRootDir: widget.booksRootDir,
+          palette: palette,
+          onTap: () => _setActiveBook(folders[index].bookId),
+        ),
       ),
     );
   }
 
-  Widget _buildBookNotesSliver(
-    VellumThemePalette palette,
-    String bookId,
-    String bookTitle,
-    List<LibraryAnnotationItem> items,
-  ) {
-    final hasAnyForBook = widget.annotations.any((a) => a.bookId == bookId);
+  Widget _buildBookNotesSliver(VellumThemePalette palette, String bookId) {
+    final q = _query.trim().toLowerCase();
+    final items = widget.annotations
+        .where((item) => item.bookId == bookId && _matchesNoteFilters(item, q))
+        .toList(growable: false);
     if (items.isEmpty) {
+      final hasAny = widget.annotations.any((a) => a.bookId == bookId);
       return _NotesEmptySliver(
         icon: Icons.bookmarks_outlined,
-        title: hasAnyForBook
+        title: hasAny
             ? 'No matching highlights'
-            : 'No notes in "$bookTitle" yet',
-        subtitle: hasAnyForBook
+            : 'No notes in "${_resolveBookTitle(bookId)}" yet',
+        subtitle: hasAny
             ? 'Try clearing your search or filter chips.'
             : 'Long-press any passage while reading this book to highlight text or write a note.',
         palette: palette,
       );
     }
-
     return SliverPadding(
       padding: const EdgeInsets.fromLTRB(16, 8, 16, 96),
       sliver: SliverList.separated(
         itemCount: items.length,
         separatorBuilder: (_, __) => const SizedBox(height: 12),
-        itemBuilder: (context, index) {
+        itemBuilder: (_, index) {
           final item = items[index];
           return _AnnotationCard(
             item: item,
@@ -456,8 +429,8 @@ class _HighlightsLibraryViewState extends State<HighlightsLibraryView> {
                 utf16Offset: item.startUtf16,
               ),
             ),
-            onEdit: () => _editAnnotation(item),
-            onDelete: () => _confirmDelete(item),
+            onEdit: () => unawaited(_editAnnotation(item)),
+            onDelete: () => unawaited(_confirmDelete(item)),
           );
         },
       ),
@@ -465,34 +438,68 @@ class _HighlightsLibraryViewState extends State<HighlightsLibraryView> {
   }
 }
 
+class _NotesCardSurface extends StatelessWidget {
+  const _NotesCardSurface({
+    this.cardKey,
+    required this.palette,
+    required this.onTap,
+    required this.child,
+  });
+
+  final Key? cardKey;
+  final VellumThemePalette palette;
+  final VoidCallback onTap;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => Material(
+        key: cardKey,
+        color: palette.hudSurface,
+        borderRadius: BorderRadius.circular(16),
+        child: InkWell(
+          borderRadius: BorderRadius.circular(16),
+          onTap: onTap,
+          child: Container(
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(16),
+              border: Border.all(
+                color: palette.mutedForeground.withValues(alpha: 0.16),
+              ),
+            ),
+            child: child,
+          ),
+        ),
+      );
+}
+
 class _BookNotesFolder {
+  const _BookNotesFolder({
+    required this.bookId,
+    required this.title,
+    required this.latestItem,
+    this.author,
+    this.coverRelPath,
+  });
+
   final String bookId;
   final String title;
   final String? author;
   final String? coverRelPath;
   final LibraryAnnotationItem latestItem;
-
-  const _BookNotesFolder({
-    required this.bookId,
-    required this.title,
-    this.author,
-    this.coverRelPath,
-    required this.latestItem,
-  });
 }
 
 class _BookNotesFolderCard extends StatelessWidget {
-  final _BookNotesFolder folder;
-  final String? booksRootDir;
-  final VellumThemePalette palette;
-  final VoidCallback onTap;
-
   const _BookNotesFolderCard({
     required this.folder,
     required this.booksRootDir,
     required this.palette,
     required this.onTap,
   });
+
+  final _BookNotesFolder folder;
+  final String? booksRootDir;
+  final VellumThemePalette palette;
+  final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
@@ -502,119 +509,102 @@ class _BookNotesFolderCard extends StatelessWidget {
     final preview = (folder.latestItem.noteMarkdown?.trim().isNotEmpty ?? false)
         ? folder.latestItem.noteMarkdown!.trim()
         : folder.latestItem.quotedText.trim();
-    final folderFallback = Container(
+    final fallback = Container(
       color: palette.accent.withValues(alpha: 0.14),
-      child: Icon(
-        Icons.folder_rounded,
-        color: palette.accent,
-        size: 26,
-      ),
+      child: Icon(Icons.folder_rounded, color: palette.accent, size: 26),
     );
 
-    return Material(
-      key: ValueKey('notes_folder_${folder.bookId}'),
-      color: palette.hudSurface,
-      borderRadius: BorderRadius.circular(16),
-      child: InkWell(
-        borderRadius: BorderRadius.circular(16),
-        onTap: onTap,
-        child: Container(
-          padding: const EdgeInsets.all(12),
-          decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(16),
-            border: Border.all(
-              color: palette.mutedForeground.withValues(alpha: 0.16),
-            ),
-          ),
-          child: Row(
-            children: [
-              SizedBox(
-                width: 48,
-                height: 64,
-                child: Stack(
-                  fit: StackFit.expand,
-                  children: [
-                    ClipRRect(
-                      borderRadius: BorderRadius.circular(8),
-                      child: coverFile != null
-                          ? Image(
-                              image: ResizeImage(
-                                FileImage(coverFile),
-                                width: 144,
-                              ),
-                              fit: BoxFit.cover,
-                              errorBuilder: (ctx, err, stack) => folderFallback,
-                            )
-                          : folderFallback,
-                    ),
-                    if (coverFile != null)
-                      Positioned(
-                        right: 2,
-                        bottom: 2,
-                        child: Container(
-                          padding: const EdgeInsets.all(3),
-                          decoration: BoxDecoration(
-                            color: Colors.black.withValues(alpha: 0.65),
-                            borderRadius: BorderRadius.circular(6),
-                          ),
-                          child: Icon(
-                            Icons.folder_rounded,
-                            size: 11,
-                            color: palette.accent,
-                          ),
+    return _NotesCardSurface(
+      cardKey: ValueKey('notes_folder_${folder.bookId}'),
+      palette: palette,
+      onTap: onTap,
+      child: Padding(
+        padding: const EdgeInsets.all(12),
+        child: Row(
+          children: [
+            SizedBox(
+              width: 48,
+              height: 64,
+              child: Stack(
+                fit: StackFit.expand,
+                children: [
+                  ClipRRect(
+                    borderRadius: BorderRadius.circular(8),
+                    child: coverFile != null
+                        ? Image(
+                            image: ResizeImage(
+                              FileImage(coverFile),
+                              width: 144,
+                            ),
+                            fit: BoxFit.cover,
+                            errorBuilder: (_, __, ___) => fallback,
+                          )
+                        : fallback,
+                  ),
+                  if (coverFile != null)
+                    Positioned(
+                      right: 2,
+                      bottom: 2,
+                      child: Container(
+                        padding: const EdgeInsets.all(3),
+                        decoration: BoxDecoration(
+                          color: Colors.black.withValues(alpha: 0.65),
+                          borderRadius: BorderRadius.circular(6),
+                        ),
+                        child: Icon(
+                          Icons.folder_rounded,
+                          size: 11,
+                          color: palette.accent,
                         ),
                       ),
-                  ],
-                ),
+                    ),
+                ],
               ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      folder.title,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        color: palette.foreground,
-                        fontSize: 15,
-                        fontWeight: FontWeight.w700,
-                      ),
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    folder.title,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      color: palette.foreground,
+                      fontSize: 15,
+                      fontWeight: FontWeight.w700,
                     ),
-                    if (folder.author != null && folder.author!.isNotEmpty) ...[
-                      const SizedBox(height: 2),
-                      Text(
-                        folder.author!,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
-                          color: palette.mutedForeground,
-                          fontSize: 12,
-                        ),
-                      ),
-                    ],
-                    const SizedBox(height: 5),
+                  ),
+                  if (folder.author != null && folder.author!.isNotEmpty) ...[
+                    const SizedBox(height: 2),
                     Text(
-                      preview,
+                      folder.author!,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: TextStyle(
                         color: palette.mutedForeground,
-                        fontSize: 12.5,
-                        fontStyle: FontStyle.italic,
+                        fontSize: 12,
                       ),
                     ),
                   ],
-                ),
+                  const SizedBox(height: 5),
+                  Text(
+                    preview,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      color: palette.mutedForeground,
+                      fontSize: 12.5,
+                      fontStyle: FontStyle.italic,
+                    ),
+                  ),
+                ],
               ),
-              const SizedBox(width: 6),
-              Icon(
-                Icons.chevron_right_rounded,
-                color: palette.mutedForeground,
-              ),
-            ],
-          ),
+            ),
+            const SizedBox(width: 6),
+            Icon(Icons.chevron_right_rounded, color: palette.mutedForeground),
+          ],
         ),
       ),
     );
@@ -622,11 +612,6 @@ class _BookNotesFolderCard extends StatelessWidget {
 }
 
 class _NotesEmptySliver extends StatelessWidget {
-  final IconData icon;
-  final String title;
-  final String subtitle;
-  final VellumThemePalette palette;
-
   const _NotesEmptySliver({
     required this.icon,
     required this.title,
@@ -634,51 +619,48 @@ class _NotesEmptySliver extends StatelessWidget {
     required this.palette,
   });
 
+  final IconData icon;
+  final String title;
+  final String subtitle;
+  final VellumThemePalette palette;
+
   @override
-  Widget build(BuildContext context) {
-    return SliverFillRemaining(
-      hasScrollBody: false,
-      child: Center(
-        child: Padding(
-          padding: const EdgeInsets.all(32),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Icon(icon, size: 50, color: palette.mutedForeground),
-              const SizedBox(height: 12),
-              Text(
-                title,
-                textAlign: TextAlign.center,
-                style: TextStyle(
-                  color: palette.foreground,
-                  fontSize: 16.5,
-                  fontWeight: FontWeight.w700,
+  Widget build(BuildContext context) => SliverFillRemaining(
+        hasScrollBody: false,
+        child: Center(
+          child: Padding(
+            padding: const EdgeInsets.all(32),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(icon, size: 50, color: palette.mutedForeground),
+                const SizedBox(height: 12),
+                Text(
+                  title,
+                  textAlign: TextAlign.center,
+                  style: TextStyle(
+                    color: palette.foreground,
+                    fontSize: 16.5,
+                    fontWeight: FontWeight.w700,
+                  ),
                 ),
-              ),
-              const SizedBox(height: 6),
-              Text(
-                subtitle,
-                textAlign: TextAlign.center,
-                style: TextStyle(
-                  color: palette.mutedForeground,
-                  fontSize: 13.5,
+                const SizedBox(height: 6),
+                Text(
+                  subtitle,
+                  textAlign: TextAlign.center,
+                  style: TextStyle(
+                    color: palette.mutedForeground,
+                    fontSize: 13.5,
+                  ),
                 ),
-              ),
-            ],
+              ],
+            ),
           ),
         ),
-      ),
-    );
-  }
+      );
 }
 
 class _AnnotationCard extends StatelessWidget {
-  final LibraryAnnotationItem item;
-  final VellumThemePalette palette;
-  final VoidCallback onTap;
-  final VoidCallback onEdit;
-  final VoidCallback onDelete;
-
   const _AnnotationCard({
     required this.item,
     required this.palette,
@@ -686,6 +668,12 @@ class _AnnotationCard extends StatelessWidget {
     required this.onEdit,
     required this.onDelete,
   });
+
+  final LibraryAnnotationItem item;
+  final VellumThemePalette palette;
+  final VoidCallback onTap;
+  final VoidCallback onEdit;
+  final VoidCallback onDelete;
 
   @override
   Widget build(BuildContext context) {
@@ -695,138 +683,126 @@ class _AnnotationCard extends StatelessWidget {
     final hasNote =
         item.noteMarkdown != null && item.noteMarkdown!.trim().isNotEmpty;
 
-    return Material(
-      color: palette.hudSurface,
-      borderRadius: BorderRadius.circular(16),
-      child: InkWell(
-        borderRadius: BorderRadius.circular(16),
-        onTap: onTap,
-        child: Container(
-          decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(16),
-            border: Border.all(
-              color: palette.mutedForeground.withValues(alpha: 0.16),
-            ),
-          ),
-          child: IntrinsicHeight(
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Container(
-                  width: 5,
-                  decoration: BoxDecoration(
-                    color: swatch,
-                    borderRadius: const BorderRadius.horizontal(
-                      left: Radius.circular(16),
-                    ),
-                  ),
+    return _NotesCardSurface(
+      palette: palette,
+      onTap: onTap,
+      child: IntrinsicHeight(
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Container(
+              width: 5,
+              decoration: BoxDecoration(
+                color: swatch,
+                borderRadius: const BorderRadius.horizontal(
+                  left: Radius.circular(16),
                 ),
-                Expanded(
-                  child: Padding(
-                    padding: const EdgeInsets.fromLTRB(12, 10, 8, 12),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
+              ),
+            ),
+            Expanded(
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(12, 10, 8, 12),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
                       children: [
-                        Row(
-                          children: [
-                            Container(
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 8,
-                                vertical: 3,
-                              ),
-                              decoration: BoxDecoration(
-                                color: palette.background,
-                                borderRadius: BorderRadius.circular(8),
-                              ),
-                              child: Text(
-                                'Chapter ${item.chapterIndex + 1}',
-                                style: TextStyle(
-                                  color: palette.accent,
-                                  fontSize: 11.5,
-                                  fontWeight: FontWeight.w700,
-                                ),
-                              ),
-                            ),
-                            const Spacer(),
-                            IconButton(
-                              key: ValueKey('edit_note_${item.annotationId}'),
-                              icon: Icon(
-                                Icons.edit_outlined,
-                                size: 18,
-                                color: palette.mutedForeground,
-                              ),
-                              tooltip: 'Edit Note & Color',
-                              visualDensity: VisualDensity.compact,
-                              onPressed: onEdit,
-                            ),
-                            IconButton(
-                              key: ValueKey('delete_note_${item.annotationId}'),
-                              icon: Icon(
-                                Icons.delete_outline_rounded,
-                                size: 18,
-                                color: palette.mutedForeground,
-                              ),
-                              tooltip: 'Delete Highlight',
-                              visualDensity: VisualDensity.compact,
-                              onPressed: onDelete,
-                            ),
-                          ],
-                        ),
-                        const SizedBox(height: 6),
                         Container(
-                          width: double.infinity,
                           padding: const EdgeInsets.symmetric(
-                            horizontal: 10,
-                            vertical: 8,
+                            horizontal: 8,
+                            vertical: 3,
                           ),
                           decoration: BoxDecoration(
-                            color: wash.withValues(alpha: 0.22),
-                            borderRadius: BorderRadius.circular(10),
+                            color: palette.background,
+                            borderRadius: BorderRadius.circular(8),
                           ),
                           child: Text(
-                            item.quotedText,
+                            'Chapter ${item.chapterIndex + 1}',
                             style: TextStyle(
-                              color: palette.foreground,
-                              fontSize: 13.5,
-                              height: 1.45,
+                              color: palette.accent,
+                              fontSize: 11.5,
+                              fontWeight: FontWeight.w700,
                             ),
                           ),
                         ),
-                        if (hasNote) ...[
-                          const SizedBox(height: 8),
-                          Row(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Padding(
-                                padding: const EdgeInsets.only(top: 2),
-                                child: Icon(
-                                  Icons.notes_rounded,
-                                  size: 15,
-                                  color: palette.accent,
-                                ),
-                              ),
-                              const SizedBox(width: 6),
-                              Expanded(
-                                child: Text(
-                                  item.noteMarkdown!.trim(),
-                                  style: TextStyle(
-                                    color: palette.foreground,
-                                    fontSize: 13,
-                                    fontWeight: FontWeight.w500,
-                                    height: 1.4,
-                                  ),
-                                ),
-                              ),
-                            ],
+                        const Spacer(),
+                        IconButton(
+                          key: ValueKey('edit_note_${item.annotationId}'),
+                          icon: Icon(
+                            Icons.edit_outlined,
+                            size: 18,
+                            color: palette.mutedForeground,
                           ),
-                        ],
+                          tooltip: 'Edit Note & Color',
+                          visualDensity: VisualDensity.compact,
+                          onPressed: onEdit,
+                        ),
+                        IconButton(
+                          key: ValueKey('delete_note_${item.annotationId}'),
+                          icon: Icon(
+                            Icons.delete_outline_rounded,
+                            size: 18,
+                            color: palette.mutedForeground,
+                          ),
+                          tooltip: 'Delete Highlight',
+                          visualDensity: VisualDensity.compact,
+                          onPressed: onDelete,
+                        ),
                       ],
                     ),
-                  ),
+                    const SizedBox(height: 6),
+                    Container(
+                      width: double.infinity,
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 10,
+                        vertical: 8,
+                      ),
+                      decoration: BoxDecoration(
+                        color: wash.withValues(alpha: 0.22),
+                        borderRadius: BorderRadius.circular(10),
+                      ),
+                      child: Text(
+                        item.quotedText,
+                        style: TextStyle(
+                          color: palette.foreground,
+                          fontSize: 13.5,
+                          height: 1.45,
+                        ),
+                      ),
+                    ),
+                    if (hasNote) ...[
+                      const SizedBox(height: 8),
+                      Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Padding(
+                            padding: const EdgeInsets.only(top: 2),
+                            child: Icon(
+                              Icons.notes_rounded,
+                              size: 15,
+                              color: palette.accent,
+                            ),
+                          ),
+                          const SizedBox(width: 6),
+                          Expanded(
+                            child: Text(
+                              item.noteMarkdown!.trim(),
+                              style: TextStyle(
+                                color: palette.foreground,
+                                fontSize: 13,
+                                fontWeight: FontWeight.w500,
+                                height: 1.4,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ],
+                  ],
                 ),
-              ],
+              ),
             ),
-          ),
+          ],
         ),
       ),
     );

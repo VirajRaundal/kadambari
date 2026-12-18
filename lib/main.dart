@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:path/path.dart' as p;
@@ -40,13 +41,15 @@ Future<void> main() async {
           pendingOcrHookProvider.overrideWith((ref) {
             final coordinator = ref.read(ocrCoordinatorProvider);
             return (bookId, booksRootDir, pages) {
-              coordinator.runProgressiveOcr(
-                bookId: bookId,
-                booksRootDir: booksRootDir,
-                pendingOcrPages: pages,
-                onBatchCommitted: () {
-                  ref.read(libraryControllerProvider.notifier).refreshBooks();
-                },
+              unawaited(
+                coordinator.runProgressiveOcr(
+                  bookId: bookId,
+                  booksRootDir: booksRootDir,
+                  pendingOcrPages: pages,
+                  onBatchCommitted: () => unawaited(
+                    ref.read(libraryControllerProvider.notifier).refreshBooks(),
+                  ),
+                ),
               );
             };
           }),
@@ -54,7 +57,7 @@ Future<void> main() async {
         child: const VellumApp(),
       ),
     );
-  } catch (err, st) {
+  } on Exception catch (err, st) {
     debugPrint('Vellum startup failed: $err\n$st');
     runApp(_StartupErrorApp(error: err));
   }
@@ -87,12 +90,11 @@ class VellumApp extends ConsumerWidget {
 }
 
 class _StartupErrorApp extends StatelessWidget {
-  final Object error;
   const _StartupErrorApp({required this.error});
+  final Object error;
 
   @override
-  Widget build(BuildContext context) {
-    return MaterialApp(
+  Widget build(BuildContext context) => MaterialApp(
       debugShowCheckedModeBanner: false,
       home: Scaffold(
         backgroundColor: const Color(0xFFF6F1E7),
@@ -133,5 +135,4 @@ class _StartupErrorApp extends StatelessWidget {
         ),
       ),
     );
-  }
 }

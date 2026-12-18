@@ -46,13 +46,6 @@ enum HighlightColorToken {
     darkWash: Color(0x4DA78BFA),
   );
 
-  final String token;
-  final String label;
-  final Color lightSwatch;
-  final Color darkSwatch;
-  final Color lightWash;
-  final Color darkWash;
-
   const HighlightColorToken({
     required this.token,
     required this.label,
@@ -62,29 +55,34 @@ enum HighlightColorToken {
     required this.darkWash,
   });
 
+  final String token;
+  final String label;
+  final Color lightSwatch;
+  final Color darkSwatch;
+  final Color lightWash;
+  final Color darkWash;
+
   Color swatch({required bool isDark}) => isDark ? darkSwatch : lightSwatch;
   Color wash({required bool isDark}) => isDark ? darkWash : lightWash;
 
-  static HighlightColorToken fromToken(String raw) {
-    return switch (raw.toLowerCase()) {
+  static HighlightColorToken fromToken(String raw) => switch (raw.toLowerCase()) {
       'sage' || 'mint' || 'green' => HighlightColorToken.sage,
       'sky' || 'blue' => HighlightColorToken.sky,
       'rose' || 'pink' => HighlightColorToken.rose,
       'violet' || 'purple' => HighlightColorToken.violet,
       _ => HighlightColorToken.amber,
     };
-  }
 }
 
 @immutable
 class SelectionPoint implements Comparable<SelectionPoint> {
-  final int blockId;
-  final int utf16Offset;
 
   const SelectionPoint({
     required this.blockId,
     required this.utf16Offset,
   });
+  final int blockId;
+  final int utf16Offset;
 
   @override
   int compareTo(SelectionPoint other) {
@@ -106,11 +104,6 @@ class SelectionPoint implements Comparable<SelectionPoint> {
 
 @immutable
 class ActiveTextSelection {
-  final SelectionPoint start;
-  final SelectionPoint end;
-  final String? existingAnnotationId;
-  final HighlightColorToken colorToken;
-  final String? existingNoteMarkdown;
 
   const ActiveTextSelection({
     required this.start,
@@ -119,6 +112,11 @@ class ActiveTextSelection {
     this.colorToken = HighlightColorToken.amber,
     this.existingNoteMarkdown,
   });
+  final SelectionPoint start;
+  final SelectionPoint end;
+  final String? existingAnnotationId;
+  final HighlightColorToken colorToken;
+  final String? existingNoteMarkdown;
 
   bool get isExistingHighlight => existingAnnotationId != null;
 
@@ -139,15 +137,13 @@ class ActiveTextSelection {
     String? existingAnnotationId,
     HighlightColorToken? colorToken,
     String? existingNoteMarkdown,
-  }) {
-    return ActiveTextSelection(
+  }) => ActiveTextSelection(
       start: start ?? this.start,
       end: end ?? this.end,
       existingAnnotationId: existingAnnotationId ?? this.existingAnnotationId,
       colorToken: colorToken ?? this.colorToken,
       existingNoteMarkdown: existingNoteMarkdown ?? this.existingNoteMarkdown,
     );
-  }
 
   @override
   bool operator ==(Object other) =>
@@ -171,12 +167,6 @@ class ActiveTextSelection {
 
 @immutable
 class SelectionGeometry {
-  final List<Rect> highlightBoxes;
-  final Offset startHandleAnchor;
-  final double startLineHeight;
-  final Offset endHandleAnchor;
-  final double endLineHeight;
-  final Rect boundingRect;
 
   const SelectionGeometry({
     required this.highlightBoxes,
@@ -186,6 +176,12 @@ class SelectionGeometry {
     required this.endLineHeight,
     required this.boundingRect,
   });
+  final List<Rect> highlightBoxes;
+  final Offset startHandleAnchor;
+  final double startLineHeight;
+  final Offset endHandleAnchor;
+  final double endLineHeight;
+  final Rect boundingRect;
 
   static const empty = SelectionGeometry(
     highlightBoxes: [],
@@ -201,15 +197,15 @@ class SelectionGeometry {
 
 @immutable
 class SelectionPayload {
-  final String quotedText;
-  final List<SourceAnchorDto> sourceAnchors;
-  final String sourceAnchorsJson;
 
   const SelectionPayload({
     required this.quotedText,
     required this.sourceAnchors,
     required this.sourceAnchorsJson,
   });
+  final String quotedText;
+  final List<SourceAnchorDto> sourceAnchors;
+  final String sourceAnchorsJson;
 }
 
 class SelectionResolver {

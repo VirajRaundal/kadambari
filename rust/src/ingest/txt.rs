@@ -1,12 +1,6 @@
-use super::{count_blocks_words, sanitize_title, IngestedBook, RichTextBuilder};
-use crate::lang::detect_language_and_rtl;
-use crate::model::{
-    BookManifest, BookSourceFormat, ChapterDoc, ChapterMeta, InlineSpan, ReflowConfig,
-    SemanticBlock, SpanStyle, SplitStrategyUsed, TocNode,
-};
-use crate::pipeline::chapters::CompiledBook;
+use super::{sanitize_title, ChapterAccumulator, IngestedBook, RichTextBuilder};
+use crate::model::{BookSourceFormat, InlineSpan, SpanStyle};
 use anyhow::{bail, Context, Result};
-use std::collections::HashMap;
 use std::fs;
 use std::path::Path;
 
@@ -140,163 +134,18 @@ pub fn build_book_from_plain_blocks(
     source_format: BookSourceFormat,
     blocks: Vec<PlainBlockKind>,
 ) -> Result<IngestedBook> {
-    let mut chapters: Vec<ChapterDoc> = Vec::new();
-    let mut chapter_metas: Vec<ChapterMeta> = Vec::new();
-    let mut toc: Vec<TocNode> = Vec::new();
-
-    let mut cur_title = title.to_string();
-    let mut cur_blocks: Vec<SemanticBlock> = Vec::new();
-    let mut cur_words: u32 = 0;
-    let mut next_block_id: u32 = 1;
-    let mut part_counter: u32 = 1;
-
-    let flush_chapter = |chapters: &mut Vec<ChapterDoc>,
-                         chapter_metas: &mut Vec<ChapterMeta>,
-                         toc: &mut Vec<TocNode>,
-                         cur_title: &str,
-                         cur_blocks: &mut Vec<SemanticBlock>| {
-        if cur_blocks.is_empty() {
-            return;
-        }
-        let chapter_index = chapters.len() as u32;
-        let blocks = std::mem::take(cur_blocks);
-        let word_count = count_blocks_words(&blocks);
-        let first_block_id = blocks.first().map(SemanticBlock::id).unwrap_or(1);
-        let file_name = format!("ch_{:04}.json", chapter_index + 1);
-        chapters.push(ChapterDoc {
-            chapter_index,
-            title: cur_title.to_string(),
-            word_count,
-            blocks,
-            footnotes: HashMap::new(),
-        });
-        chapter_metas.push(ChapterMeta {
-            chapter_index,
-            title: cur_title.to_string(),
-            word_count,
-            start_source_page: chapter_index + 1,
-            file_name,
-        });
-        toc.push(TocNode {
-            title: cur_title.to_string(),
-            level: 1,
-            chapter_index,
-            target_block_id: first_block_id,
-            children: Vec::new(),
-        });
-    };
-
+    let mut acc = ChapterAccumulator::new(title, MAX_WORDS_PER_TXT_CHAPTER);
     for blk in blocks {
         match blk {
             PlainBlockKind::Heading { level, text } => {
-                let has_prose = cur_blocks
-                    .iter()
-                    .any(|b| matches!(b, SemanticBlock::Paragraph { .. }));
-                if level <= 2 && has_prose {
-                    flush_chapter(
-                        &mut chapters,
-                        &mut chapter_metas,
-                        &mut toc,
-                        &cur_title,
-                        &mut cur_blocks,
-                    );
-                    cur_words = 0;
-                    part_counter = 1;
-                    next_block_id = 1;
-                }
-                if cur_blocks.is_empty() {
-                    cur_title = text.clone();
-                }
-                cur_words += text.split_whitespace().count() as u32;
-                cur_blocks.push(SemanticBlock::Heading {
-                    id: next_block_id,
-                    level,
-                    text,
-                    source_map: Vec::new(),
-                });
-                next_block_id += 1;
+                let split = acc.has_prose();
+                acc.push_heading(level, text, split);
             }
-            PlainBlockKind::Paragraph { text, spans } => {
-                let words = text.split_whitespace().count() as u32;
-                if cur_words >= MAX_WORDS_PER_TXT_CHAPTER {
-                    flush_chapter(
-                        &mut chapters,
-                        &mut chapter_metas,
-                        &mut toc,
-                        &cur_title,
-                        &mut cur_blocks,
-                    );
-                    part_counter += 1;
-                    cur_title = format!("{title} (Part {part_counter})");
-                    cur_words = 0;
-                    next_block_id = 1;
-                }
-                cur_words += words;
-                cur_blocks.push(SemanticBlock::Paragraph {
-                    id: next_block_id,
-                    text,
-                    spans,
-                    indent: true,
-                    source_map: Vec::new(),
-                });
-                next_block_id += 1;
-            }
-            PlainBlockKind::SceneBreak => {
-                if !cur_blocks.is_empty() {
-                    cur_blocks.push(SemanticBlock::SceneBreak {
-                        id: next_block_id,
-                        glyph: Some("* * *".to_string()),
-                    });
-                    next_block_id += 1;
-                }
-            }
+            PlainBlockKind::Paragraph { text, spans } => acc.push_paragraph(text, spans, true),
+            PlainBlockKind::SceneBreak => acc.push_scene_break(),
         }
     }
-    flush_chapter(
-        &mut chapters,
-        &mut chapter_metas,
-        &mut toc,
-        &cur_title,
-        &mut cur_blocks,
-    );
-
-    if chapters.is_empty() {
-        bail!("Document contains no readable text.");
-    }
-
-    let (language, is_rtl) = detect_language_and_rtl(
-        None,
-        chapters
-            .iter()
-            .take(3)
-            .flat_map(|c| c.blocks.iter().map(SemanticBlock::text)),
-        false,
-    );
-    let total_words: u32 = chapters.iter().map(|c| c.word_count).sum();
-    let total_chapters = chapters.len() as u32;
-
-    Ok(IngestedBook {
-        compiled: CompiledBook {
-            manifest: BookManifest {
-                schema_version: 1,
-                book_id: book_id.to_string(),
-                title: title.to_string(),
-                author,
-                language,
-                is_rtl,
-                source_format,
-                total_source_pages: total_chapters,
-                total_words,
-                strategy_used: SplitStrategyUsed::Tier2TypographicHeadings,
-                reflow_config: ReflowConfig::default(),
-                toc,
-                chapters: chapter_metas,
-            },
-            chapters,
-        },
-        cover_rel_path: None,
-        assets: Vec::new(),
-    })
+    acc.finish(book_id, author, None, source_format, None, Vec::new())
 }
 
 fn extract_header_meta(text: &str) -> (Option<String>, Option<String>, usize) {
