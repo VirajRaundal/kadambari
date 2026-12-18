@@ -239,13 +239,31 @@ class _BookshelfLibraryScreenState
           pinned: true,
           backgroundColor: palette.background,
           foregroundColor: palette.foreground,
-          title: Text(
-            'Kadambari',
-            style: TextStyle(
-              fontWeight: FontWeight.w800,
-              letterSpacing: -0.4,
-              color: palette.foreground,
-            ),
+          title: Row(
+            children: [
+              ClipRRect(
+                borderRadius: BorderRadius.circular(8),
+                child: Image.asset(
+                  'assets/logo/kadambari_mark.png',
+                  width: 28,
+                  height: 28,
+                  fit: BoxFit.cover,
+                ),
+              ),
+              const SizedBox(width: 10),
+              Flexible(
+                child: Text(
+                  'Kadambari',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontWeight: FontWeight.w800,
+                    letterSpacing: -0.4,
+                    color: palette.foreground,
+                  ),
+                ),
+              ),
+            ],
           ),
           actions: [
             IconButton(
@@ -486,6 +504,7 @@ class _BookshelfLibraryScreenState
         if (state.books.isEmpty && state.activeImports.isEmpty)
           _EmptyPlaceholderSliver(
             icon: Icons.menu_book_outlined,
+            useBrandLogo: true,
             title: 'Your offline shelf is empty',
             subtitle:
                 'Tap Import Book or share PDF, Word, EPUB, TXT, or MOBI files.',
@@ -771,12 +790,14 @@ class _EmptyPlaceholderSliver extends StatelessWidget {
 
   const _EmptyPlaceholderSliver({
     required this.icon,
+    this.useBrandLogo = false,
     required this.title,
     this.subtitle,
     this.action,
     required this.palette,
   });
   final IconData icon;
+  final bool useBrandLogo;
   final String title;
   final String? subtitle;
   final Widget? action;
@@ -793,8 +814,19 @@ class _EmptyPlaceholderSliver extends StatelessWidget {
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  Icon(icon, size: 48, color: palette.mutedForeground),
-                  const SizedBox(height: 12),
+                  if (useBrandLogo)
+                    ClipRRect(
+                      borderRadius: BorderRadius.circular(20),
+                      child: Image.asset(
+                        'assets/logo/kadambari_logo.png',
+                        width: 92,
+                        height: 92,
+                        fit: BoxFit.cover,
+                      ),
+                    )
+                  else
+                    Icon(icon, size: 48, color: palette.mutedForeground),
+                  const SizedBox(height: 14),
                   Text(
                     title,
                     textAlign: TextAlign.center,

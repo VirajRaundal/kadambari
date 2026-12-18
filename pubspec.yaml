@@ -41,6 +41,7 @@ flutter:
   uses-material-design: true
   assets:
     - assets/dictionaries/
+    - assets/logo/
   fonts:
     - family: Literata
       fonts:
