@@ -264,8 +264,8 @@ class _KadambariReaderScreenState extends ConsumerState<KadambariReaderScreen> {
         unawaited(
           pc.animateToPage(
             target,
-            duration: const Duration(milliseconds: 420),
-            curve: Curves.easeOutCubic,
+            duration: const Duration(milliseconds: 660),
+            curve: Curves.easeInOutCubic,
           ),
         );
       case PageTurnMode.slide:
@@ -988,7 +988,7 @@ class _KadambariReaderScreenState extends ConsumerState<KadambariReaderScreen> {
             isRtl: state.isRtl,
             physics: locked
                 ? const NeverScrollableScrollPhysics()
-                : const KadambariPagePhysics(),
+                : const KadambariCurlPhysics(),
             palette: palette,
             onPageChanged: _onVirtualPageIndexChanged,
             pageBuilder: buildPage,
