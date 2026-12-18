@@ -32,6 +32,25 @@ final class NamedShelfFilter extends ShelfFilter {
 
 enum LibrarySortMode { recent, title, progress }
 
+enum LibraryFilterMode {
+  all('All Books', 'Bookshelf'),
+  reading('Currently Reading', 'Currently Reading'),
+  unread('Unread', 'Unread Books'),
+  finished('Finished', 'Finished Books');
+
+  final String label;
+  final String sectionTitle;
+  const LibraryFilterMode(this.label, this.sectionTitle);
+
+  bool matches(BookCatalogItem book) => switch (this) {
+        LibraryFilterMode.all => true,
+        LibraryFilterMode.reading =>
+          book.progressRatio > 0.0 && book.progressRatio < 0.99,
+        LibraryFilterMode.unread => book.progressRatio <= 0.0,
+        LibraryFilterMode.finished => book.progressRatio >= 0.99,
+      };
+}
+
 typedef PendingOcrHandler = void Function(
   String bookId,
   String booksRootDir,
@@ -91,6 +110,7 @@ class LibraryState {
   final List<ActiveImportJob> activeImports;
   final ShelfFilter shelfFilter;
   final LibrarySortMode sortMode;
+  final LibraryFilterMode filterMode;
   final String booksRootDir;
 
   const LibraryState({
@@ -100,6 +120,7 @@ class LibraryState {
     required this.activeImports,
     this.shelfFilter = const AllBooksFilter(),
     required this.sortMode,
+    this.filterMode = LibraryFilterMode.all,
     required this.booksRootDir,
   });
 
@@ -152,32 +173,35 @@ class LibraryState {
   }
 
   List<BookCatalogItem> get filteredBooks {
-    final base = selectedTag == null
+    final byShelf = selectedTag == null
         ? books
-        : books
-            .where(
-              (b) => b.tags.any(
-                (t) => t.toLowerCase() == selectedTag!.toLowerCase(),
-              ),
-            )
-            .toList();
-    return _sortBookList(base);
+        : books.where(
+            (b) => b.tags.any(
+              (t) => t.toLowerCase() == selectedTag!.toLowerCase(),
+            ),
+          );
+    final byStatus = filterMode == LibraryFilterMode.all
+        ? byShelf
+        : byShelf.where(filterMode.matches);
+    return _sortBookList(byStatus.toList());
   }
 
   /// Books actively being read (progress strictly between 0% and 99%).
   List<BookCatalogItem> get readingNowBooks {
-    if (selectedTag != null) return const [];
-    final active = books
-        .where((b) => b.progressRatio > 0.0 && b.progressRatio < 0.99)
-        .toList();
+    if (selectedTag != null || filterMode != LibraryFilterMode.all) {
+      return const [];
+    }
+    final active = books.where(LibraryFilterMode.reading.matches).toList();
     return _sortBookList(active);
   }
 
   /// Books shown in the main bookshelf grid (excluding Reading Now when in All Books).
   List<BookCatalogItem> get bookshelfOtherBooks {
-    if (selectedTag != null) return filteredBooks;
+    if (selectedTag != null || filterMode != LibraryFilterMode.all) {
+      return filteredBooks;
+    }
     final inactive = books
-        .where((b) => b.progressRatio <= 0.0 || b.progressRatio >= 0.99)
+        .where((b) => !LibraryFilterMode.reading.matches(b))
         .toList();
     return _sortBookList(inactive);
   }
@@ -191,6 +215,7 @@ class LibraryState {
     bool clearSelectedTag = false,
     ShelfFilter? shelfFilter,
     LibrarySortMode? sortMode,
+    LibraryFilterMode? filterMode,
     String? booksRootDir,
   }) {
     final resolvedFilter = shelfFilter ??
@@ -206,6 +231,7 @@ class LibraryState {
       activeImports: activeImports ?? this.activeImports,
       shelfFilter: resolvedFilter,
       sortMode: sortMode ?? this.sortMode,
+      filterMode: filterMode ?? this.filterMode,
       booksRootDir: booksRootDir ?? this.booksRootDir,
     );
   }
@@ -297,6 +323,12 @@ class LibraryController extends AsyncNotifier<LibraryState> {
     final current = state.valueOrNull;
     if (current == null) return;
     state = AsyncData(current.copyWith(sortMode: mode));
+  }
+
+  void setFilterMode(LibraryFilterMode mode) {
+    final current = state.valueOrNull;
+    if (current == null) return;
+    state = AsyncData(current.copyWith(filterMode: mode));
   }
 
   Future<void> importPdfPaths(List<String> paths) => importBookPaths(paths);

@@ -77,6 +77,7 @@ class _StubLibraryController extends LibraryController {
         shelves: const [
           ShelfSummary(tagId: 't1', name: 'Physics', colorHex: null, bookCount: 1),
           ShelfSummary(tagId: 't2', name: 'CS', colorHex: null, bookCount: 1),
+          ShelfSummary(tagId: 't3', name: 'Empty', colorHex: null, bookCount: 0),
         ],
         annotations: [
           LibraryAnnotationItem(
@@ -301,6 +302,47 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('library_sort_btn')));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Title'));
+    await tester.pumpAndSettle();
+
+    // Filter By Reading Status menu works cleanly (Currently Reading / Unread / Finished / All).
+    await tester.tap(find.byKey(const ValueKey('library_filter_btn')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Currently Reading').last);
+    await tester.pumpAndSettle();
+    expect(find.text('Quantum Field Theory'), findsWidgets);
+    expect(find.text('Engineering Compilers'), findsNothing);
+
+    await tester.tap(find.byKey(const ValueKey('library_filter_btn')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Unread').last);
+    await tester.pumpAndSettle();
+    expect(find.text('Engineering Compilers'), findsWidgets);
+    expect(find.text('Quantum Field Theory'), findsNothing);
+
+    await tester.tap(find.byKey(const ValueKey('library_filter_btn')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Finished').last);
+    await tester.pumpAndSettle();
+    expect(find.text('No finished books'), findsOneWidget);
+    await tester.tap(find.text('Show All Books'));
+    await tester.pumpAndSettle();
+
+    // Selecting an empty shelf shows only ONE Add Books CTA and tapping the selected pill opens actions sheet.
+    await tester.tap(find.byKey(const ValueKey('shelf_chip_Empty')));
+    await tester.pumpAndSettle();
+    expect(find.text('Add Books'), findsNothing);
+    expect(find.text('Add Books to Shelf'), findsOneWidget);
+    expect(find.byKey(const ValueKey('shelf_more_Empty')), findsOneWidget);
+
+    await tester.tap(find.byKey(const ValueKey('shelf_chip_Empty')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('shelf_action_add_books')), findsOneWidget);
+    expect(find.byKey(const ValueKey('shelf_action_rename')), findsOneWidget);
+    expect(find.byKey(const ValueKey('shelf_action_delete')), findsOneWidget);
+    Navigator.of(tester.element(find.byKey(const ValueKey('shelf_action_rename')))).pop();
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byKey(const ValueKey('shelf_chip_all')));
     await tester.pumpAndSettle();
 
     // Switch to Notes tab: verify book folders view without count badges.
