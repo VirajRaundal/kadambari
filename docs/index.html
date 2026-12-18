@@ -443,26 +443,24 @@ package: com.vellum.reader
 
         <div class="guide-tabs" role="tablist">
           <button class="guide-tab active" type="button" data-panel="panel-setup">01. Clone &amp; Prerequisites</button>
-          <button class="guide-tab" type="button" data-panel="panel-build">02. Build &amp; Verify APK</button>
-          <button class="guide-tab" type="button" data-panel="panel-customize">03. Where to Modify</button>
-          <button class="guide-tab" type="button" data-panel="panel-ios">04. Free iOS Install</button>
+          <button class="guide-tab" type="button" data-panel="panel-build">02. Android Build &amp; Install</button>
+          <button class="guide-tab" type="button" data-panel="panel-ios">03. iOS Build &amp; Install</button>
+          <button class="guide-tab" type="button" data-panel="panel-customize">04. Where to Modify</button>
         </div>
 
         <div id="panel-setup" class="guide-panel active">
           <h3>Clone the repository &amp; install toolchains</h3>
           <p>
             You will need <strong>Flutter (&ge; 3.27)</strong>, <strong>Rust (stable)</strong>,
-            and the <strong>Android SDK + NDK 28.2.13676358</strong>.
+            and either the <strong>Android SDK + NDK 28.2.13676358</strong> (for Android) or
+            <strong>Xcode + CocoaPods</strong> on macOS (for iOS).
           </p>
           <div class="code-block">
             <button class="copy-btn" type="button">Copy</button>
 <pre><code>git clone https://github.com/VirajRaundal/vellum.git
 cd vellum
 
-# Add Rust Android cross-compilation target
-rustup target add aarch64-linux-android
-
-# Fetch Flutter dependencies &amp; run all tests
+# Run Rust &amp; Flutter test suites before building
 cd rust &amp;&amp; cargo test --all-targets &amp;&amp; cd ..
 flutter pub get
 flutter analyze &amp;&amp; flutter test</code></pre>
@@ -470,21 +468,41 @@ flutter analyze &amp;&amp; flutter test</code></pre>
         </div>
 
         <div id="panel-build" class="guide-panel">
-          <h3>Compile a release APK &amp; install via USB</h3>
+          <h3>Compile &amp; install on Android (USB or APK transfer)</h3>
           <p>
-            Cargokit compiles <code style="font-family:var(--mono);">vellum_core</code> for ARM64
-            automatically during Flutter’s release build. Verify permissions and install directly:
+            Cargokit automatically cross-compiles <code style="font-family:var(--mono);">vellum_core</code>
+            for ARM64. Enable <strong>USB Debugging</strong> in Developer Options to install over USB,
+            or copy the built APK to your phone and tap to install:
           </p>
           <div class="code-block">
             <button class="copy-btn" type="button">Copy</button>
-<pre><code># Build split ARM64 release APK
+<pre><code># One-time Rust ARM64 target setup
+rustup target add aarch64-linux-android
+
+# Build split ARM64 release APK
 flutter build apk --release --target-platform android-arm64 --split-per-abi
 
 # Prove zero network permissions in the compiled binary
 aapt2 dump permissions build/app/outputs/flutter-apk/app-arm64-v8a-release.apk
 
-# Install onto your phone without wiping existing books (-r upgrades in place)
+# Install onto your phone over USB (-r upgrades in place without losing books)
 adb install -r build/app/outputs/flutter-apk/app-arm64-v8a-release.apk</code></pre>
+          </div>
+        </div>
+
+        <div id="panel-ios" class="guide-panel">
+          <h3>Build &amp; sideload on iPhone for free (no $99 Apple Developer account required)</h3>
+          <p>
+            Use Xcode’s free Personal Team signing on macOS to compile <code style="font-family:var(--mono);">vellum_core</code>
+            and deploy straight onto your iPhone over USB (enable <em>Developer Mode</em> in iOS Privacy &amp; Security):
+          </p>
+          <div class="code-block">
+            <button class="copy-btn" type="button">Copy</button>
+<pre><code>cd ios &amp;&amp; pod install &amp;&amp; cd ..
+open ios/Runner.xcworkspace
+# In Xcode: Runner target -&gt; Signing &amp; Capabilities -&gt; select your Apple ID Team
+# Change Bundle Identifier to something unique (e.g. com.yourname.vellum)
+# Select your plugged-in iPhone and press Run (Cmd+R)</code></pre>
           </div>
         </div>
 
@@ -511,20 +529,6 @@ adb install -r build/app/outputs/flutter-apk/app-arm64-v8a-release.apk</code></p
               <code>rust/src/ingest/ &amp; rust/src/pipeline/</code>
               <div>Extend file format parsers or tune geometric PDF-to-reflow heuristics in Rust.</div>
             </div>
-          </div>
-        </div>
-
-        <div id="panel-ios" class="guide-panel">
-          <h3>Build &amp; sideload on iPhone for free (no $99 Apple Developer account required)</h3>
-          <p>
-            Use Xcode’s free Personal Team signing to deploy Vellum straight onto your iPhone over USB:
-          </p>
-          <div class="code-block">
-            <button class="copy-btn" type="button">Copy</button>
-<pre><code>cd ios &amp;&amp; pod install &amp;&amp; cd ..
-open ios/Runner.xcworkspace
-# In Xcode: Runner target -&gt; Signing &amp; Capabilities -&gt; choose your Apple ID Team
-# Set a unique Bundle Identifier, select your plugged-in iPhone, and press Run (Cmd+R)</code></pre>
           </div>
         </div>
       </div>
