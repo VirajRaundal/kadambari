@@ -10,8 +10,8 @@ class KadambariPagePhysics extends PageScrollPhysics {
   @override
   SpringDescription get spring => const SpringDescription(
         mass: 0.75,
-        stiffness: 360.0,
-        damping: 33.0,
+        stiffness: 290.0,
+        damping: 30.0,
       );
 
   @override

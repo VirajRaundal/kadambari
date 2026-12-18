@@ -37,6 +37,44 @@ class CurlPageDeck extends StatefulWidget {
 class _CurlPageDeckState extends State<CurlPageDeck> {
   final ValueNotifier<double> _dragAnchorY = ValueNotifier<double>(0.62);
   bool _pointerActive = false;
+  int? _cachedBaseIndex;
+  Widget? _cachedBaseWidget;
+  int? _cachedNextIndex;
+  Widget? _cachedNextWidget;
+
+  @override
+  void didUpdateWidget(covariant CurlPageDeck oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    // Invalidate cached page subtrees when item count, theme, or builder changes.
+    if (oldWidget.itemCount != widget.itemCount ||
+        oldWidget.isRtl != widget.isRtl ||
+        oldWidget.palette != widget.palette ||
+        oldWidget.pageBuilder != widget.pageBuilder) {
+      _cachedBaseIndex = null;
+      _cachedBaseWidget = null;
+      _cachedNextIndex = null;
+      _cachedNextWidget = null;
+    }
+  }
+
+  Widget _cachedPageFor(BuildContext context, int index, {required bool isBase}) {
+    if (isBase) {
+      if (_cachedBaseIndex == index && _cachedBaseWidget != null) {
+        return _cachedBaseWidget!;
+      }
+      _cachedBaseIndex = index;
+      return _cachedBaseWidget = RepaintBoundary(
+        child: widget.pageBuilder(context, index),
+      );
+    }
+    if (_cachedNextIndex == index && _cachedNextWidget != null) {
+      return _cachedNextWidget!;
+    }
+    _cachedNextIndex = index;
+    return _cachedNextWidget = RepaintBoundary(
+      child: widget.pageBuilder(context, index),
+    );
+  }
 
   @override
   void dispose() {
@@ -108,10 +146,10 @@ class _CurlPageDeckState extends State<CurlPageDeck> {
     final t = (page - baseIndex).clamp(0.0, 1.0);
 
     if (t <= 0.001 || baseIndex == nextIndex) {
-      return RepaintBoundary(child: widget.pageBuilder(context, baseIndex));
+      return _cachedPageFor(context, baseIndex, isBase: true);
     }
     if (t >= 0.999) {
-      return RepaintBoundary(child: widget.pageBuilder(context, nextIndex));
+      return _cachedPageFor(context, nextIndex, isBase: false);
     }
 
     final geom = _CurlGeometry.compute(
@@ -127,7 +165,7 @@ class _CurlPageDeckState extends State<CurlPageDeck> {
       children: [
         // 1. Flat, stationary incoming page underneath.
         Positioned.fill(
-          child: RepaintBoundary(child: widget.pageBuilder(context, nextIndex)),
+          child: _cachedPageFor(context, nextIndex, isBase: false),
         ),
 
         // 2. Fast GPU linear-gradient shadow cast right onto the incoming page.
@@ -147,9 +185,7 @@ class _CurlPageDeckState extends State<CurlPageDeck> {
         Positioned.fill(
           child: ClipPath(
             clipper: _FrontPageClipper(geom, isRtl: widget.isRtl),
-            child: RepaintBoundary(
-              child: widget.pageBuilder(context, baseIndex),
-            ),
+            child: _cachedPageFor(context, baseIndex, isBase: true),
           ),
         ),
 
@@ -290,23 +326,32 @@ class _FrontPageClipper extends CustomClipper<Path> {
 
   @override
   Path getClip(Size size) {
+    final w = size.width;
     final h = size.height;
-    final path = Path()
-      ..moveTo(0.0, 0.0)
-      ..lineTo(geometry.topCreaseX, 0.0)
+    if (!isRtl) {
+      return Path()
+        ..moveTo(0.0, 0.0)
+        ..lineTo(geometry.topCreaseX, 0.0)
+        ..quadraticBezierTo(
+          geometry.creaseCtrlX,
+          h * geometry.anchorY,
+          geometry.botCreaseX,
+          h,
+        )
+        ..lineTo(0.0, h)
+        ..close();
+    }
+    return Path()
+      ..moveTo(w, 0.0)
+      ..lineTo(w - geometry.topCreaseX, 0.0)
       ..quadraticBezierTo(
-        geometry.creaseCtrlX,
+        w - geometry.creaseCtrlX,
         h * geometry.anchorY,
-        geometry.botCreaseX,
+        w - geometry.botCreaseX,
         h,
       )
-      ..lineTo(0.0, h)
+      ..lineTo(w, h)
       ..close();
-    if (!isRtl) return path;
-    final m = Matrix4.identity()
-      ..translateByDouble(size.width, 0.0, 0.0, 1.0)
-      ..scaleByDouble(-1.0, 1.0, 1.0, 1.0);
-    return path.transform(m.storage);
   }
 
   @override

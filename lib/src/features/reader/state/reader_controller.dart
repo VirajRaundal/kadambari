@@ -232,7 +232,7 @@ final readerControllerProvider = AutoDisposeAsyncNotifierProviderFamily<
 
 class ReaderController
     extends AutoDisposeFamilyAsyncNotifier<ReaderState, ReaderOpenArgs> {
-  final TextPainterPool painterPool = TextPainterPool(maxPages: 12);
+  final TextPainterPool painterPool = TextPainterPool(maxPages: 20);
   Timer? _saveDebounceTimer;
   Timer? _prewarmTimer;
   int _generation = 0;
@@ -308,7 +308,7 @@ class ReaderController
     final initialPageIdx = findPageForAnchor(currentEntry.pages, startAnchor);
     final virtualPages = _flattenWindow(null, currentEntry, null);
     if (initialPageIdx < virtualPages.length) {
-      painterPool.warmPage(virtualPages[initialPageIdx].slice);
+      _warmWindowAround(virtualPages, initialPageIdx);
     }
 
     _schedulePrewarmAdjacent(targetChapter);
@@ -342,7 +342,7 @@ class ReaderController
 
     final refPage = current.virtualPages[virtualIndex];
     final slice = refPage.slice;
-    painterPool.warmPage(slice);
+    _warmWindowAround(current.virtualPages, virtualIndex);
 
     final newAnchor = slice.firstAnchor;
     final settledChapter = slice.chapterIndex;
@@ -606,7 +606,7 @@ class ReaderController
     final targetIdx = findPageForAnchor(repaginated.pages, anchor);
     final flattened = _flattenWindow(null, repaginated, null);
     if (targetIdx < flattened.length) {
-      painterPool.warmPage(flattened[targetIdx].slice);
+      _warmWindowAround(flattened, targetIdx);
     }
 
     state = AsyncData(
@@ -1056,6 +1056,23 @@ class ReaderController
       }
     }
     return ranges;
+  }
+
+  /// Eagerly warms laid-out [TextPainter]s for `[centerIndex - 1 .. centerIndex + 1]`
+  /// so the first frame of a swipe, curl, or scroll never pays synchronous text layout cost.
+  void _warmWindowAround(List<VirtualPageRef> pages, int centerIndex) {
+    if (pages.isEmpty) return;
+    final start = (centerIndex - 1).clamp(0, pages.length - 1);
+    final end = (centerIndex + 1).clamp(0, pages.length - 1);
+    for (var i = start; i <= end; i++) {
+      final slice = pages[i].slice;
+      painterPool.warmPage(slice);
+      for (final el in slice.elements) {
+        if (el is TextBlockSlice) {
+          painterPool.acquire(slice.chapterIndex, el.blockId);
+        }
+      }
+    }
   }
 
   static List<VirtualPageRef> _flattenWindow(

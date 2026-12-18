@@ -4,6 +4,7 @@ import 'dart:ui';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart' show ScrollCacheExtent;
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:kadambari/src/core/responsive/responsive_layout.dart';
@@ -57,6 +58,8 @@ class _KadambariReaderScreenState extends ConsumerState<KadambariReaderScreen> {
   bool _initializedOpenArgs = false;
   bool _isSyncingController = false;
   bool _isRebasingScroll = false;
+  bool _scrollInitiatedStateUpdate = false;
+  int? _deferredRebaseVirtualIndex;
 
   ActiveTextSelection? _activeSelection;
   int? _selectionVirtualIndex;
@@ -696,8 +699,34 @@ class _KadambariReaderScreenState extends ConsumerState<KadambariReaderScreen> {
 
   Future<void> _onVirtualPageIndexChanged(int index) async {
     if (_isSyncingController) return;
-    if (_hudVisible && mounted) setState(() => _hudVisible = false);
+    final curState = ref.read(readerControllerProvider(_openArgs)).valueOrNull;
+    final pc = _pageController;
+    final isMidGlide = pc != null &&
+        pc.hasClients &&
+        pc.position.isScrollingNotifier.value;
+    final crossesChapter = curState != null &&
+        index >= 0 &&
+        index < curState.virtualPages.length &&
+        curState.virtualPages[index].slice.chapterIndex !=
+            curState.currentChapterIndex;
+    if (crossesChapter && isMidGlide) {
+      _deferredRebaseVirtualIndex = index;
+      return;
+    }
+    _deferredRebaseVirtualIndex = null;
     final rebased = await _controller.onVirtualPageSettled(index);
+    if (rebased != null && mounted) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _syncPageController(rebased);
+      });
+    }
+  }
+
+  Future<void> _flushDeferredPageRebase() async {
+    final pending = _deferredRebaseVirtualIndex;
+    if (pending == null) return;
+    _deferredRebaseVirtualIndex = null;
+    final rebased = await _controller.onVirtualPageSettled(pending);
     if (rebased != null && mounted) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (mounted) _syncPageController(rebased);
@@ -713,11 +742,57 @@ class _KadambariReaderScreenState extends ConsumerState<KadambariReaderScreen> {
         final nextVal = next.valueOrNull;
         if (nextVal == null) return;
         final prevVal = prev?.valueOrNull;
+        final mode = nextVal.committedTypography.turnMode;
+        if (mode == PageTurnMode.scroll) {
+          if (_scrollInitiatedStateUpdate) return;
+          final modeSwitched = prevVal?.committedTypography.turnMode != mode;
+          if (prevVal == null || modeSwitched) {
+            WidgetsBinding.instance.addPostFrameCallback((_) {
+              if (mounted) _syncPageController(nextVal.currentVirtualIndex);
+            });
+            return;
+          }
+          // Preserve exact visual pixel scroll offset when prevChapter prepends above.
+          if (prevVal.prevChapter == null &&
+              nextVal.prevChapter != null &&
+              nextVal.prevChapter!.pages.isNotEmpty) {
+            final sc = _scrollController;
+            if (sc != null && sc.hasClients) {
+              final frames = _computeScrollFrames(
+                nextVal,
+                nextVal.viewportSize.height,
+              );
+              final prependedCount = nextVal.prevChapter!.pages.length;
+              if (prependedCount < frames.length) {
+                final shiftY = frames[prependedCount].startOffset;
+                WidgetsBinding.instance.addPostFrameCallback((_) {
+                  if (mounted && sc.hasClients) {
+                    _withControllerSync(
+                      () => sc.jumpTo(
+                        (sc.offset + shiftY).clamp(
+                          sc.position.minScrollExtent,
+                          sc.position.maxScrollExtent,
+                        ),
+                      ),
+                    );
+                  }
+                });
+              }
+            }
+          }
+          return;
+        }
         if (prevVal == null ||
             prevVal.currentVirtualIndex != nextVal.currentVirtualIndex ||
             prevVal.virtualPages.length != nextVal.virtualPages.length ||
-            prevVal.committedTypography.turnMode !=
-                nextVal.committedTypography.turnMode) {
+            prevVal.committedTypography.turnMode != mode) {
+          final pc = _pageController;
+          final isAlreadyOnTarget = pc != null &&
+              pc.hasClients &&
+              pc.page?.round() == nextVal.currentVirtualIndex &&
+              prevVal?.virtualPages.length == nextVal.virtualPages.length &&
+              prevVal?.committedTypography.turnMode == mode;
+          if (isAlreadyOnTarget) return;
           WidgetsBinding.instance.addPostFrameCallback((_) {
             if (mounted) _syncPageController(nextVal.currentVirtualIndex);
           });
@@ -898,30 +973,50 @@ class _KadambariReaderScreenState extends ConsumerState<KadambariReaderScreen> {
           viewportSize: viewportSize,
         );
       case PageTurnMode.curl:
-        return CurlPageDeck(
-          controller: _ensurePageController(state.currentVirtualIndex),
-          itemCount: state.virtualPages.length,
-          isRtl: state.isRtl,
-          physics: locked
-              ? const NeverScrollableScrollPhysics()
-              : const KadambariPagePhysics(),
-          palette: palette,
-          onPageChanged: _onVirtualPageIndexChanged,
-          pageBuilder: buildPage,
+        return NotificationListener<ScrollNotification>(
+          onNotification: (n) {
+            if (n is ScrollStartNotification && _hudVisible && mounted) {
+              setState(() => _hudVisible = false);
+            } else if (n is ScrollEndNotification) {
+              unawaited(_flushDeferredPageRebase());
+            }
+            return false;
+          },
+          child: CurlPageDeck(
+            controller: _ensurePageController(state.currentVirtualIndex),
+            itemCount: state.virtualPages.length,
+            isRtl: state.isRtl,
+            physics: locked
+                ? const NeverScrollableScrollPhysics()
+                : const KadambariPagePhysics(),
+            palette: palette,
+            onPageChanged: _onVirtualPageIndexChanged,
+            pageBuilder: buildPage,
+          ),
         );
       case PageTurnMode.instant:
       case PageTurnMode.slide:
-        return PageView.builder(
-          controller: _ensurePageController(state.currentVirtualIndex),
-          reverse: state.isRtl,
-          physics: locked
-              ? const NeverScrollableScrollPhysics()
-              : (turnMode == PageTurnMode.instant
-                  ? const ClampingScrollPhysics()
-                  : const KadambariPagePhysics()),
-          itemCount: state.virtualPages.length,
-          onPageChanged: _onVirtualPageIndexChanged,
-          itemBuilder: (ctx, i) => RepaintBoundary(child: buildPage(ctx, i)),
+        return NotificationListener<ScrollNotification>(
+          onNotification: (n) {
+            if (n is ScrollStartNotification && _hudVisible && mounted) {
+              setState(() => _hudVisible = false);
+            } else if (n is ScrollEndNotification) {
+              unawaited(_flushDeferredPageRebase());
+            }
+            return false;
+          },
+          child: PageView.builder(
+            controller: _ensurePageController(state.currentVirtualIndex),
+            reverse: state.isRtl,
+            physics: locked
+                ? const NeverScrollableScrollPhysics()
+                : (turnMode == PageTurnMode.instant
+                    ? const ClampingScrollPhysics()
+                    : const KadambariPagePhysics()),
+            itemCount: state.virtualPages.length,
+            onPageChanged: _onVirtualPageIndexChanged,
+            itemBuilder: (ctx, i) => RepaintBoundary(child: buildPage(ctx, i)),
+          ),
         );
     }
   }
@@ -1111,11 +1206,13 @@ class _KadambariReaderScreenState extends ConsumerState<KadambariReaderScreen> {
   }) =>
       NotificationListener<ScrollNotification>(
         onNotification: (notification) {
+          if (notification is ScrollStartNotification && _hudVisible && mounted) {
+            setState(() => _hudVisible = false);
+          }
           if (_isSyncingController || _isRebasingScroll || frames.isEmpty) {
             return false;
           }
-          if (notification is! ScrollEndNotification &&
-              notification is! ScrollUpdateNotification) {
+          if (notification is! ScrollEndNotification) {
             return false;
           }
           final visibleH = math.max(
@@ -1126,14 +1223,12 @@ class _KadambariReaderScreenState extends ConsumerState<KadambariReaderScreen> {
             frames,
             scrollController.offset + visibleH * 0.25,
           );
-          final nearEdge = activeIdx <= 1 || activeIdx >= frames.length - 2;
-          if (notification is! ScrollEndNotification && !nearEdge) return false;
 
           final delta = scrollController.offset - frames[activeIdx].startOffset;
           _isRebasingScroll = true;
+          _scrollInitiatedStateUpdate = true;
           unawaited(
             _controller.onVirtualPageSettled(activeIdx).then((rebased) {
-              _isRebasingScroll = false;
               if (rebased == null || !mounted || !scrollController.hasClients) {
                 return;
               }
@@ -1149,6 +1244,9 @@ class _KadambariReaderScreenState extends ConsumerState<KadambariReaderScreen> {
                 );
                 _withControllerSync(() => scrollController.jumpTo(nextOff));
               }
+            }).whenComplete(() {
+              _isRebasingScroll = false;
+              _scrollInitiatedStateUpdate = false;
             }),
           );
           return false;
@@ -1162,9 +1260,12 @@ class _KadambariReaderScreenState extends ConsumerState<KadambariReaderScreen> {
             child: ListView.builder(
               key: const ValueKey('reader_vertical_scroll_list'),
               controller: scrollController,
+              scrollCacheExtent: const ScrollCacheExtent.viewport(1.2),
               physics: _activeSelection != null
                   ? const NeverScrollableScrollPhysics()
-                  : const BouncingScrollPhysics(),
+                  : const BouncingScrollPhysics(
+                      parent: AlwaysScrollableScrollPhysics(),
+                    ),
               padding: const EdgeInsets.only(top: 4, bottom: 28),
               itemCount: state.virtualPages.length,
               itemBuilder: (_, index) {
