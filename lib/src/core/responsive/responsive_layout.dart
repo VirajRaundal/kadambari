@@ -1,17 +1,17 @@
 import 'package:flutter/material.dart';
 
 /// Material 3 width breakpoints without third-party scaling packages.
-enum VellumWindowClass {
+enum KadambariWindowClass {
   compact,
   standard,
   medium,
   expanded;
 
   bool get isTabletOrWide =>
-      this == VellumWindowClass.medium || this == VellumWindowClass.expanded;
+      this == KadambariWindowClass.medium || this == KadambariWindowClass.expanded;
 }
 
-abstract final class VellumResponsive {
+abstract final class KadambariResponsive {
   static const double compactMaxWidth = 360.0;
   static const double mediumMinWidth = 600.0;
   static const double expandedMinWidth = 840.0;
@@ -24,14 +24,14 @@ abstract final class VellumResponsive {
     FontFeature.tabularFigures(),
   ];
 
-  static VellumWindowClass windowClassForWidth(double width) {
-    if (width < compactMaxWidth) return VellumWindowClass.compact;
-    if (width < mediumMinWidth) return VellumWindowClass.standard;
-    if (width < expandedMinWidth) return VellumWindowClass.medium;
-    return VellumWindowClass.expanded;
+  static KadambariWindowClass windowClassForWidth(double width) {
+    if (width < compactMaxWidth) return KadambariWindowClass.compact;
+    if (width < mediumMinWidth) return KadambariWindowClass.standard;
+    if (width < expandedMinWidth) return KadambariWindowClass.medium;
+    return KadambariWindowClass.expanded;
   }
 
-  static VellumWindowClass windowClassOf(BuildContext context) =>
+  static KadambariWindowClass windowClassOf(BuildContext context) =>
       windowClassForWidth(MediaQuery.sizeOf(context).width);
 
   static bool useNavigationRail(BuildContext context) =>
@@ -39,10 +39,10 @@ abstract final class VellumResponsive {
 
   static double horizontalPaddingForWidth(double width) =>
       switch (windowClassForWidth(width)) {
-        VellumWindowClass.compact => 16.0,
-        VellumWindowClass.standard => 20.0,
-        VellumWindowClass.medium => 24.0,
-        VellumWindowClass.expanded => 32.0,
+        KadambariWindowClass.compact => 16.0,
+        KadambariWindowClass.standard => 20.0,
+        KadambariWindowClass.medium => 24.0,
+        KadambariWindowClass.expanded => 32.0,
       };
 
   static double horizontalPaddingOf(BuildContext context) =>
@@ -64,11 +64,11 @@ abstract final class VellumResponsive {
 }
 
 /// Centers and constrains single-column feeds, forms, and settings on tablets.
-class VellumConstrainedBody extends StatelessWidget {
-  const VellumConstrainedBody({
+class KadambariConstrainedBody extends StatelessWidget {
+  const KadambariConstrainedBody({
     super.key,
     required this.child,
-    this.maxWidth = VellumResponsive.contentMaxWidth,
+    this.maxWidth = KadambariResponsive.contentMaxWidth,
   });
 
   final Widget child;
@@ -85,11 +85,11 @@ class VellumConstrainedBody extends StatelessWidget {
 }
 
 /// Ensures short screens and soft keyboards scroll smoothly without overflows.
-class VellumScrollableDialogContent extends StatelessWidget {
-  const VellumScrollableDialogContent({
+class KadambariScrollableDialogContent extends StatelessWidget {
+  const KadambariScrollableDialogContent({
     super.key,
     required this.child,
-    this.maxWidth = VellumResponsive.modalMaxWidth,
+    this.maxWidth = KadambariResponsive.modalMaxWidth,
   });
 
   final Widget child;

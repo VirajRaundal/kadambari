@@ -10,7 +10,7 @@ use std::path::{Path, PathBuf};
 use std::time::Instant;
 
 /// Compiles a Kaikki.org English Wiktionary JSONL (.jsonl or .jsonl.gz) dump
-/// into Vellum's read-only `vellum_en_dict.db` and optional `en_dehyphen.fst.zst`.
+/// into Kadambari's read-only `kadambari_en_dict.db` and optional `en_dehyphen.fst.zst`.
 #[derive(Parser, Debug)]
 #[command(name = "build-dict", version, about)]
 struct Cli {
@@ -22,7 +22,7 @@ struct Cli {
     fst_from_db: Option<PathBuf>,
 
     /// Output path for read-only SQLite dictionary asset
-    #[arg(short, long, default_value = "../assets/dictionaries/vellum_en_dict.db")]
+    #[arg(short, long, default_value = "../assets/dictionaries/kadambari_en_dict.db")]
     out_db: PathBuf,
 
     /// Optional output path for Stage 3 de-hyphenation FST (zstd-compressed)
@@ -721,14 +721,14 @@ mod tests {
 
     #[test]
     fn builds_sqlite_and_fst_from_synthetic_kaikki() -> Result<()> {
-        let test_dir = std::env::temp_dir().join(format!("vellum_dict_test_{}", std::process::id()));
+        let test_dir = std::env::temp_dir().join(format!("kadambari_dict_test_{}", std::process::id()));
         if test_dir.exists() {
             fs::remove_dir_all(&test_dir)?;
         }
         fs::create_dir_all(&test_dir)?;
 
         let jsonl_path = test_dir.join("synthetic.jsonl");
-        let db_path = test_dir.join("vellum_en_dict.db");
+        let db_path = test_dir.join("kadambari_en_dict.db");
         let fst_path = test_dir.join("en_dehyphen.fst.zst");
 
         assert_eq!(SYNTHETIC_KAIKKI_15_LINES.lines().count(), 15);

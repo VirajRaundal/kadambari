@@ -1,16 +1,17 @@
 import 'dart:async';
 import 'dart:io';
+
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:kadambari/src/features/reader/services/pdf_render_service.dart';
+import 'package:kadambari/src/rust/api/engine.dart' as rust_engine;
+import 'package:kadambari/src/rust/api/export.dart' as rust_export;
+import 'package:kadambari/src/rust/api/library.dart' as rust_lib;
+import 'package:kadambari/src/rust/storage/catalog.dart';
+import 'package:kadambari/src/rust/storage/db.dart';
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
-import 'package:vellum/src/features/reader/services/pdf_render_service.dart';
-import 'package:vellum/src/rust/api/engine.dart' as rust_engine;
-import 'package:vellum/src/rust/api/export.dart' as rust_export;
-import 'package:vellum/src/rust/api/library.dart' as rust_lib;
-import 'package:vellum/src/rust/storage/catalog.dart';
-import 'package:vellum/src/rust/storage/db.dart';
 
 @immutable
 sealed class ShelfFilter {
@@ -264,7 +265,7 @@ class LibraryController extends AsyncNotifier<LibraryState> {
         booksRootDir: booksRootDir,
       );
     } on Exception catch (e, st) {
-      debugPrint('Vellum library bundle repair skipped: $e\n$st');
+      debugPrint('Kadambari library bundle repair skipped: $e\n$st');
     }
 
     final (books, shelves, annotations) = await _fetchCatalogSnapshot();
@@ -425,7 +426,7 @@ class LibraryController extends AsyncNotifier<LibraryState> {
         jpegQuality: 75,
       );
     } on Exception catch (e, st) {
-      debugPrint('Vellum cover render failed: $e\n$st');
+      debugPrint('Kadambari cover render failed: $e\n$st');
     }
   }
 
@@ -672,6 +673,6 @@ class LibraryController extends AsyncNotifier<LibraryState> {
   static String _sanitizeFileName(String raw) {
     final cleaned =
         raw.trim().replaceAll(RegExp(r'[^a-zA-Z0-9._-]+'), '_');
-    return cleaned.isEmpty ? 'vellum_book' : cleaned;
+    return cleaned.isEmpty ? 'kadambari_book' : cleaned;
   }
 }

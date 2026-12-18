@@ -1,4 +1,4 @@
-package com.vellum.reader.pdf
+package com.kadambari.reader.pdf
 
 import android.graphics.Bitmap
 import android.graphics.Color

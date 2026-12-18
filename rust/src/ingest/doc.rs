@@ -737,7 +737,7 @@ mod tests {
 
     #[test]
     fn parses_synthetic_ole2_ms_doc_binary() {
-        let dir = std::env::temp_dir().join("vellum_test_doc");
+        let dir = std::env::temp_dir().join("kadambari_test_doc");
         let _ = fs::create_dir_all(&dir);
         let doc_path = dir.join("legacy.doc");
 
@@ -838,7 +838,7 @@ mod tests {
 
     #[test]
     fn parses_rtf_saved_as_doc() {
-        let dir = std::env::temp_dir().join("vellum_test_rtf_doc");
+        let dir = std::env::temp_dir().join("kadambari_test_rtf_doc");
         let _ = fs::create_dir_all(&dir);
         let path = dir.join("essay.doc");
         fs::write(

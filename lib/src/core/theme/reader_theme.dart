@@ -6,7 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 
-enum VellumThemeId { paper, sepia, dark, oled, custom }
+enum KadambariThemeId { paper, sepia, dark, oled, custom }
 
 enum ReadingDirectionMode { auto, ltr, rtl }
 
@@ -42,27 +42,27 @@ const ColorFilter kNightInvertColorFilter = ColorFilter.matrix(<double>[
 ]);
 
 @immutable
-class VellumFontOption {
+class KadambariFontOption {
 
-  const VellumFontOption({required this.family, required this.label});
+  const KadambariFontOption({required this.family, required this.label});
   final String family;
   final String label;
 }
 
-const List<VellumFontOption> kVellumFonts = [
-  VellumFontOption(family: 'Literata', label: 'Literata'),
-  VellumFontOption(family: 'Bitter', label: 'Bitter'),
-  VellumFontOption(family: 'NotoSerif', label: 'Noto Serif'),
-  VellumFontOption(family: 'Lora', label: 'Lora'),
-  VellumFontOption(family: 'CrimsonPro', label: 'Crimson Pro'),
-  VellumFontOption(family: 'EBGaramond', label: 'EB Garamond'),
-  VellumFontOption(family: 'Inter', label: 'Inter'),
-  VellumFontOption(family: 'AtkinsonHyperlegible', label: 'Atkinson'),
-  VellumFontOption(family: 'OpenDyslexic', label: 'OpenDyslexic'),
-  VellumFontOption(family: 'JetBrainsMono', label: 'Mono'),
+const List<KadambariFontOption> kKadambariFonts = [
+  KadambariFontOption(family: 'Literata', label: 'Literata'),
+  KadambariFontOption(family: 'Bitter', label: 'Bitter'),
+  KadambariFontOption(family: 'NotoSerif', label: 'Noto Serif'),
+  KadambariFontOption(family: 'Lora', label: 'Lora'),
+  KadambariFontOption(family: 'CrimsonPro', label: 'Crimson Pro'),
+  KadambariFontOption(family: 'EBGaramond', label: 'EB Garamond'),
+  KadambariFontOption(family: 'Inter', label: 'Inter'),
+  KadambariFontOption(family: 'AtkinsonHyperlegible', label: 'Atkinson'),
+  KadambariFontOption(family: 'OpenDyslexic', label: 'OpenDyslexic'),
+  KadambariFontOption(family: 'JetBrainsMono', label: 'Mono'),
 ];
 
-enum VellumThemePreset {
+enum KadambariThemePreset {
   crispPaper(
     'Paper White',
     Color(0xFFFAF9F6),
@@ -136,7 +136,7 @@ enum VellumThemePreset {
     Color(0xFF2F71E3),
   );
 
-  const VellumThemePreset(
+  const KadambariThemePreset(
     this.label,
     this.background,
     this.foreground,
@@ -153,13 +153,13 @@ enum VellumThemePreset {
 class CustomThemeConfig {
 
   const CustomThemeConfig({
-    this.preset = VellumThemePreset.defaultDark,
+    this.preset = KadambariThemePreset.defaultDark,
     this.background = const Color(0xFF070708),
     this.foreground = const Color(0xFFFFFFFF),
     this.accent = const Color(0xFF2F71E3),
   });
 
-  factory CustomThemeConfig.fromPreset(VellumThemePreset preset) => CustomThemeConfig(
+  factory CustomThemeConfig.fromPreset(KadambariThemePreset preset) => CustomThemeConfig(
       preset: preset,
       background: preset.background,
       foreground: preset.foreground,
@@ -168,9 +168,9 @@ class CustomThemeConfig {
 
   factory CustomThemeConfig.fromJson(Map<String, dynamic> json) {
     final presetName = json['preset'] as String?;
-    final preset = VellumThemePreset.values.firstWhere(
+    final preset = KadambariThemePreset.values.firstWhere(
       (e) => e.name == presetName,
-      orElse: () => VellumThemePreset.defaultDark,
+      orElse: () => KadambariThemePreset.defaultDark,
     );
     final bg = json['background'] is int
         ? Color(json['background'] as int)
@@ -187,7 +187,7 @@ class CustomThemeConfig {
       accent: ac,
     );
   }
-  final VellumThemePreset preset;
+  final KadambariThemePreset preset;
   final Color background;
   final Color foreground;
   final Color accent;
@@ -202,8 +202,8 @@ class CustomThemeConfig {
     final bg = background ?? this.background;
     final fg = foreground ?? this.foreground;
     final ac = accent ?? this.accent;
-    for (final pItem in VellumThemePreset.values) {
-      if (pItem == VellumThemePreset.custom) continue;
+    for (final pItem in KadambariThemePreset.values) {
+      if (pItem == KadambariThemePreset.custom) continue;
       if (pItem.background.toARGB32() == bg.toARGB32() &&
           pItem.foreground.toARGB32() == fg.toARGB32() &&
           pItem.accent.toARGB32() == ac.toARGB32()) {
@@ -216,7 +216,7 @@ class CustomThemeConfig {
       }
     }
     return CustomThemeConfig(
-      preset: VellumThemePreset.custom,
+      preset: KadambariThemePreset.custom,
       background: bg,
       foreground: fg,
       accent: ac,
@@ -265,9 +265,9 @@ class CustomThemeConfig {
 }
 
 @immutable
-class VellumThemePalette {
+class KadambariThemePalette {
 
-  const VellumThemePalette({
+  const KadambariThemePalette({
     required this.id,
     required this.label,
     required this.background,
@@ -278,7 +278,7 @@ class VellumThemePalette {
     required this.footnotePill,
     required this.brightness,
   });
-  final VellumThemeId id;
+  final KadambariThemeId id;
   final String label;
   final Color background;
   final Color foreground;
@@ -290,8 +290,8 @@ class VellumThemePalette {
 
   bool get isDark => brightness == Brightness.dark;
 
-  static const paper = VellumThemePalette(
-    id: VellumThemeId.paper,
+  static const paper = KadambariThemePalette(
+    id: KadambariThemeId.paper,
     label: 'Paper',
     background: Color(0xFFFAF9F6),
     foreground: Color(0xFF1C1B18),
@@ -302,8 +302,8 @@ class VellumThemePalette {
     brightness: Brightness.light,
   );
 
-  static const sepia = VellumThemePalette(
-    id: VellumThemeId.sepia,
+  static const sepia = KadambariThemePalette(
+    id: KadambariThemeId.sepia,
     label: 'Sepia',
     background: Color(0xFFF4ECD8),
     foreground: Color(0xFF33291E),
@@ -314,8 +314,8 @@ class VellumThemePalette {
     brightness: Brightness.light,
   );
 
-  static const dark = VellumThemePalette(
-    id: VellumThemeId.dark,
+  static const dark = KadambariThemePalette(
+    id: KadambariThemeId.dark,
     label: 'Dark',
     background: Color(0xFF1A1B1E),
     foreground: Color(0xFFDADCE0),
@@ -326,8 +326,8 @@ class VellumThemePalette {
     brightness: Brightness.dark,
   );
 
-  static const oled = VellumThemePalette(
-    id: VellumThemeId.oled,
+  static const oled = KadambariThemePalette(
+    id: KadambariThemeId.oled,
     label: 'OLED',
     background: Color(0xFF000000),
     foreground: Color(0xFFCFCFCF),
@@ -338,7 +338,7 @@ class VellumThemePalette {
     brightness: Brightness.dark,
   );
 
-  static VellumThemePalette fromCustomConfig(CustomThemeConfig config) {
+  static KadambariThemePalette fromCustomConfig(CustomThemeConfig config) {
     final bg = config.background;
     final fg = config.foreground;
     final isDark = bg.computeLuminance() < 0.35;
@@ -352,8 +352,8 @@ class VellumThemePalette {
           : (bg.computeLuminance() > 0.92 ? 0.35 : 0.22),
     )!
         .withValues(alpha: 0.95);
-    return VellumThemePalette(
-      id: VellumThemeId.custom,
+    return KadambariThemePalette(
+      id: KadambariThemeId.custom,
       label: 'Custom',
       background: bg,
       foreground: fg,
@@ -365,16 +365,16 @@ class VellumThemePalette {
     );
   }
 
-  static VellumThemePalette fromId(
-    VellumThemeId id, {
+  static KadambariThemePalette fromId(
+    KadambariThemeId id, {
     CustomThemeConfig customTheme = CustomThemeConfig.defaultConfig,
   }) =>
       switch (id) {
-        VellumThemeId.paper => paper,
-        VellumThemeId.sepia => sepia,
-        VellumThemeId.dark => dark,
-        VellumThemeId.oled => oled,
-        VellumThemeId.custom => fromCustomConfig(customTheme),
+        KadambariThemeId.paper => paper,
+        KadambariThemeId.sepia => sepia,
+        KadambariThemeId.dark => dark,
+        KadambariThemeId.oled => oled,
+        KadambariThemeId.custom => fromCustomConfig(customTheme),
       };
 }
 
@@ -382,7 +382,7 @@ class VellumThemePalette {
 class TypographySettings {
 
   const TypographySettings({
-    this.themeId = VellumThemeId.sepia,
+    this.themeId = KadambariThemeId.sepia,
     this.customTheme = CustomThemeConfig.defaultConfig,
     this.fontFamily = 'Literata',
     this.fontSize = 18.0,
@@ -397,9 +397,9 @@ class TypographySettings {
 
   factory TypographySettings.fromJson(Map<String, dynamic> json) {
     final themeName = json['theme_id'] as String?;
-    final themeId = VellumThemeId.values.firstWhere(
+    final themeId = KadambariThemeId.values.firstWhere(
       (e) => e.name == themeName,
-      orElse: () => VellumThemeId.sepia,
+      orElse: () => KadambariThemeId.sepia,
     );
     final alignName = json['text_align'] as String?;
     final align = alignName == TextAlign.left.name
@@ -435,7 +435,7 @@ class TypographySettings {
       directionMode: directionMode,
     );
   }
-  final VellumThemeId themeId;
+  final KadambariThemeId themeId;
   final CustomThemeConfig customTheme;
   final String fontFamily;
   final double fontSize;
@@ -447,8 +447,8 @@ class TypographySettings {
   final PageTurnMode turnMode;
   final ReadingDirectionMode directionMode;
 
-  VellumThemePalette get palette =>
-      VellumThemePalette.fromId(themeId, customTheme: customTheme);
+  KadambariThemePalette get palette =>
+      KadambariThemePalette.fromId(themeId, customTheme: customTheme);
 
   int get paletteSignature => Object.hash(
         themeId,
@@ -458,7 +458,7 @@ class TypographySettings {
       );
 
   TypographySettings copyWith({
-    VellumThemeId? themeId,
+    KadambariThemeId? themeId,
     CustomThemeConfig? customTheme,
     String? fontFamily,
     double? fontSize,
@@ -552,12 +552,12 @@ class TypographyNotifier extends Notifier<TypographySettings> {
     unawaited(_persist(next));
   }
 
-  void setTheme(VellumThemeId id) => update(state.copyWith(themeId: id));
+  void setTheme(KadambariThemeId id) => update(state.copyWith(themeId: id));
 
   void setCustomTheme(CustomThemeConfig config) => update(
         state.copyWith(
           customTheme: config,
-          themeId: VellumThemeId.custom,
+          themeId: KadambariThemeId.custom,
         ),
       );
 
@@ -570,7 +570,7 @@ class TypographyNotifier extends Notifier<TypographySettings> {
   static Future<TypographySettings> loadPersistedSettings() async {
     try {
       final docsDir = await getApplicationDocumentsDirectory();
-      final file = File(p.join(docsDir.path, 'vellum_appearance.json'));
+      final file = File(p.join(docsDir.path, 'kadambari_appearance.json'));
       if (!file.existsSync()) return const TypographySettings();
       final decoded = jsonDecode(await file.readAsString());
       if (decoded is Map<String, dynamic>) {
@@ -583,7 +583,7 @@ class TypographyNotifier extends Notifier<TypographySettings> {
   static Future<void> _persist(TypographySettings settings) async {
     try {
       final docsDir = await getApplicationDocumentsDirectory();
-      final file = File(p.join(docsDir.path, 'vellum_appearance.json'));
+      final file = File(p.join(docsDir.path, 'kadambari_appearance.json'));
       await file.writeAsString(jsonEncode(settings.toJson()));
     } on Exception catch (_) {}
   }

@@ -212,7 +212,7 @@ mod tests {
 
     #[test]
     fn initializes_and_looks_up_direct_inflection_and_stem_words() -> Result<()> {
-        let db_path = std::env::temp_dir().join(format!("vellum_dict_ffi_{}.db", std::process::id()));
+        let db_path = std::env::temp_dir().join(format!("kadambari_dict_ffi_{}.db", std::process::id()));
         if db_path.exists() {
             fs::remove_file(&db_path)?;
         }

@@ -844,7 +844,7 @@ mod tests {
 
     #[test]
     fn parses_synthetic_palmdoc_mobi_with_exth_and_cover() {
-        let dir = std::env::temp_dir().join("vellum_test_mobi");
+        let dir = std::env::temp_dir().join("kadambari_test_mobi");
         let _ = fs::create_dir_all(&dir);
         let path = dir.join("sample.mobi");
 

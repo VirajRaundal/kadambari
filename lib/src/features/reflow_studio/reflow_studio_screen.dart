@@ -1,10 +1,10 @@
 import 'dart:math' as math;
 import 'package:flutter/material.dart';
-import 'package:vellum/src/core/responsive/responsive_layout.dart';
-import 'package:vellum/src/core/theme/reader_theme.dart';
-import 'package:vellum/src/features/reflow_studio/models/reflow_config_dto.dart';
-import 'package:vellum/src/features/reflow_studio/widgets/pdf_margin_crop_canvas.dart';
-import 'package:vellum/src/rust/api/engine.dart' as rust_engine;
+import 'package:kadambari/src/core/responsive/responsive_layout.dart';
+import 'package:kadambari/src/core/theme/reader_theme.dart';
+import 'package:kadambari/src/features/reflow_studio/models/reflow_config_dto.dart';
+import 'package:kadambari/src/features/reflow_studio/widgets/pdf_margin_crop_canvas.dart';
+import 'package:kadambari/src/rust/api/engine.dart' as rust_engine;
 
 @immutable
 class ReflowStudioResult {
@@ -33,7 +33,7 @@ class ReflowStudioScreen extends StatefulWidget {
   final String pdfPath;
   final int totalSourcePages;
   final ReflowConfigDto initialConfig;
-  final VellumThemePalette palette;
+  final KadambariThemePalette palette;
 
   @override
   State<ReflowStudioScreen> createState() => _ReflowStudioScreenState();
@@ -91,8 +91,8 @@ class _ReflowStudioScreenState extends State<ReflowStudioScreen> {
     final palette = widget.palette;
     final parityLabel = _previewPageIndex % 2 == 0 ? 'Even' : 'Odd';
     final screenSize = MediaQuery.sizeOf(context);
-    final isWide = screenSize.width >= VellumResponsive.expandedMinWidth;
-    final hPad = VellumResponsive.horizontalPaddingForWidth(screenSize.width);
+    final isWide = screenSize.width >= KadambariResponsive.expandedMinWidth;
+    final hPad = KadambariResponsive.horizontalPaddingForWidth(screenSize.width);
     final maxCanvasHeight = isWide
         ? math.max(240.0, screenSize.height * 0.62)
         : math.min(280.0, math.max(150.0, screenSize.height * 0.34));
@@ -164,7 +164,7 @@ class _ReflowStudioScreenState extends State<ReflowStudioScreen> {
                         color: palette.foreground,
                         fontWeight: FontWeight.w600,
                         fontSize: 12.5,
-                        fontFeatures: VellumResponsive.tabularFigures,
+                        fontFeatures: KadambariResponsive.tabularFigures,
                       ),
                     ),
                   ),
@@ -361,7 +361,7 @@ class _ReflowStudioScreenState extends State<ReflowStudioScreen> {
                     style: TextStyle(
                       color: palette.mutedForeground,
                       fontWeight: FontWeight.w600,
-                      fontFeatures: VellumResponsive.tabularFigures,
+                      fontFeatures: KadambariResponsive.tabularFigures,
                     ),
                   ),
                 ],
@@ -449,11 +449,11 @@ class _ReflowStudioScreenState extends State<ReflowStudioScreen> {
                   ),
                   Expanded(
                     flex: 6,
-                    child: VellumConstrainedBody(child: controlsColumn),
+                    child: KadambariConstrainedBody(child: controlsColumn),
                   ),
                 ],
               )
-            : VellumConstrainedBody(
+            : KadambariConstrainedBody(
                 child: Column(
                   children: [
                     previewSection,

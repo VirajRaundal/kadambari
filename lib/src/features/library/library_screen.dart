@@ -1,21 +1,22 @@
 import 'dart:async';
 import 'dart:io';
 import 'dart:math' as math;
+
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:kadambari/src/core/responsive/responsive_layout.dart';
+import 'package:kadambari/src/core/theme/dark_theme_customizer.dart';
+import 'package:kadambari/src/core/theme/reader_theme.dart';
+import 'package:kadambari/src/features/library/state/library_controller.dart';
+import 'package:kadambari/src/features/library/widgets/global_search_sheet.dart';
+import 'package:kadambari/src/features/library/widgets/highlights_library_view.dart';
+import 'package:kadambari/src/features/library/widgets/library_dialogs.dart';
+import 'package:kadambari/src/features/reader/pagination/models.dart';
+import 'package:kadambari/src/features/reader/reader_screen.dart';
+import 'package:kadambari/src/rust/storage/catalog.dart';
 import 'package:path/path.dart' as p;
-import 'package:vellum/src/core/responsive/responsive_layout.dart';
-import 'package:vellum/src/core/theme/dark_theme_customizer.dart';
-import 'package:vellum/src/core/theme/reader_theme.dart';
-import 'package:vellum/src/features/library/state/library_controller.dart';
-import 'package:vellum/src/features/library/widgets/global_search_sheet.dart';
-import 'package:vellum/src/features/library/widgets/highlights_library_view.dart';
-import 'package:vellum/src/features/library/widgets/library_dialogs.dart';
-import 'package:vellum/src/features/reader/pagination/models.dart';
-import 'package:vellum/src/features/reader/reader_screen.dart';
-import 'package:vellum/src/rust/storage/catalog.dart';
 
 class BookshelfLibraryScreen extends ConsumerStatefulWidget {
   const BookshelfLibraryScreen({super.key});
@@ -60,7 +61,7 @@ class _BookshelfLibraryScreenState
   }) async {
     await Navigator.of(context).push<void>(
       MaterialPageRoute<void>(
-        builder: (_) => VellumReaderScreen(
+        builder: (_) => KadambariReaderScreen(
           bookId: bookId,
           initialAnchor: anchor,
         ),
@@ -75,14 +76,14 @@ class _BookshelfLibraryScreenState
   Widget build(BuildContext context) {
     final asyncState = ref.watch(libraryControllerProvider);
     final palette = ref.watch(typographyProvider).palette;
-    final useRail = VellumResponsive.useNavigationRail(context);
+    final useRail = KadambariResponsive.useNavigationRail(context);
 
     final mainBody = asyncState.when(
       loading: () => Center(
         child: CircularProgressIndicator(color: palette.accent),
       ),
       error: (err, _) => Center(
-        child: VellumConstrainedBody(
+        child: KadambariConstrainedBody(
           child: Padding(
             padding: const EdgeInsets.all(24),
             child: Text(
@@ -133,7 +134,7 @@ class _BookshelfLibraryScreenState
       bottomNavigationBar: useRail
           ? null
           : NavigationBar(
-              key: const ValueKey('vellum_bottom_nav'),
+              key: const ValueKey('kadambari_bottom_nav'),
               selectedIndex: _selectedTabIndex,
               backgroundColor: palette.hudSurface,
               indicatorColor: palette.accent.withValues(alpha: 0.16),
@@ -166,7 +167,7 @@ class _BookshelfLibraryScreenState
                 SafeArea(
                   right: false,
                   child: NavigationRail(
-                    key: const ValueKey('vellum_nav_rail'),
+                    key: const ValueKey('kadambari_nav_rail'),
                     selectedIndex: _selectedTabIndex,
                     backgroundColor: palette.hudSurface,
                     indicatorColor: palette.accent.withValues(alpha: 0.16),
@@ -213,9 +214,9 @@ class _BookshelfLibraryScreenState
   Widget _buildLibraryScroll(
     BuildContext context,
     LibraryState state,
-    VellumThemePalette palette,
+    KadambariThemePalette palette,
   ) {
-    final hPad = VellumResponsive.horizontalPaddingOf(context);
+    final hPad = KadambariResponsive.horizontalPaddingOf(context);
     final readingNow = state.readingNowBooks;
     final otherBooks = state.bookshelfOtherBooks;
     final annotatedBookIds = {
@@ -239,7 +240,7 @@ class _BookshelfLibraryScreenState
           backgroundColor: palette.background,
           foregroundColor: palette.foreground,
           title: Text(
-            'Vellum',
+            'Kadambari',
             style: TextStyle(
               fontWeight: FontWeight.w800,
               letterSpacing: -0.4,
@@ -543,13 +544,13 @@ class _BookshelfLibraryScreenState
   Future<void> _showShelfActionsSheet(
     BuildContext context,
     ShelfSummary shelf,
-    VellumThemePalette palette,
+    KadambariThemePalette palette,
   ) =>
       showModalBottomSheet<void>(
         context: context,
         isScrollControlled: true,
         useSafeArea: true,
-        constraints: VellumResponsive.sheetConstraints(),
+        constraints: KadambariResponsive.sheetConstraints(),
         backgroundColor: palette.hudSurface,
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
@@ -650,7 +651,7 @@ class _BookshelfLibraryScreenState
 
   Widget _buildBookCoverGridSliver({
     required BuildContext context,
-    required VellumThemePalette palette,
+    required KadambariThemePalette palette,
     required String booksRootDir,
     required double horizontalPadding,
     required List<BookCatalogItem> books,
@@ -667,7 +668,7 @@ class _BookshelfLibraryScreenState
         bottomPadding,
       ),
       sliver: SliverGrid(
-        gridDelegate: VellumResponsive.bookGridDelegate(),
+        gridDelegate: KadambariResponsive.bookGridDelegate(),
         delegate: SliverChildBuilderDelegate(
           (context, index) {
             if (index < activeImports.length) {
@@ -714,7 +715,7 @@ class _SectionHeader extends StatelessWidget {
   final Key titleKey;
   final int count;
   final bool accentHighlight;
-  final VellumThemePalette palette;
+  final KadambariThemePalette palette;
   final EdgeInsets padding;
 
   @override
@@ -757,7 +758,7 @@ class _SectionHeader extends StatelessWidget {
                     accentHighlight ? palette.accent : palette.mutedForeground,
                 fontSize: 11.5,
                 fontWeight: FontWeight.w700,
-                fontFeatures: VellumResponsive.tabularFigures,
+                fontFeatures: KadambariResponsive.tabularFigures,
               ),
             ),
           ),
@@ -779,7 +780,7 @@ class _EmptyPlaceholderSliver extends StatelessWidget {
   final String title;
   final String? subtitle;
   final Widget? action;
-  final VellumThemePalette palette;
+  final KadambariThemePalette palette;
 
   @override
   Widget build(BuildContext context) => SliverFillRemaining(
@@ -838,7 +839,7 @@ class _ShelfFolderChip extends StatelessWidget {
   final int count;
   final bool selected;
   final bool isAllBooks;
-  final VellumThemePalette palette;
+  final KadambariThemePalette palette;
   final VoidCallback onTap;
 
   @override
@@ -896,7 +897,7 @@ class _ShelfFolderChip extends StatelessWidget {
                         selected ? palette.accent : palette.mutedForeground,
                     fontSize: 11,
                     fontWeight: FontWeight.w700,
-                    fontFeatures: VellumResponsive.tabularFigures,
+                    fontFeatures: KadambariResponsive.tabularFigures,
                   ),
                 ),
               ),
@@ -925,7 +926,7 @@ class _BookCoverImage extends StatelessWidget {
   });
   final BookCatalogItem book;
   final String booksRootDir;
-  final VellumThemePalette palette;
+  final KadambariThemePalette palette;
 
   @override
   Widget build(BuildContext context) {
@@ -959,7 +960,7 @@ class _ImportingBookCard extends StatelessWidget {
 
   const _ImportingBookCard({required this.job, required this.palette});
   final ActiveImportJob job;
-  final VellumThemePalette palette;
+  final KadambariThemePalette palette;
 
   @override
   Widget build(BuildContext context) => Container(
@@ -1027,7 +1028,7 @@ class _BookGridCard extends StatelessWidget {
   });
   final BookCatalogItem book;
   final String booksRootDir;
-  final VellumThemePalette palette;
+  final KadambariThemePalette palette;
   final bool hasNotes;
   final VoidCallback onOpenNotes;
   final VoidCallback onTap;
@@ -1106,7 +1107,7 @@ class _BookGridCard extends StatelessWidget {
                               color: Colors.white,
                               fontSize: 10,
                               fontWeight: FontWeight.w700,
-                              fontFeatures: VellumResponsive.tabularFigures,
+                              fontFeatures: KadambariResponsive.tabularFigures,
                             ),
                           ),
                         ),
@@ -1206,7 +1207,7 @@ final class _SelectSortAction extends _ViewSortMenuAction {
 
 PopupMenuEntry<_ViewSortMenuAction> _buildMenuHeader(
   String title,
-  VellumThemePalette palette,
+  KadambariThemePalette palette,
 ) =>
     PopupMenuItem<_ViewSortMenuAction>(
       enabled: false,
@@ -1226,7 +1227,7 @@ PopupMenuItem<_ViewSortMenuAction> _buildCheckMenuItem({
   required _ViewSortMenuAction value,
   required String label,
   required bool selected,
-  required VellumThemePalette palette,
+  required KadambariThemePalette palette,
 }) =>
     PopupMenuItem<_ViewSortMenuAction>(
       value: value,

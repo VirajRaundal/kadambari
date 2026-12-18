@@ -1,4 +1,4 @@
-package com.vellum.reader.ocr
+package com.kadambari.reader.ocr
 
 import android.content.Context
 import android.graphics.BitmapFactory

@@ -1,8 +1,8 @@
 import 'dart:convert';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
-import 'package:vellum/src/core/theme/reader_theme.dart';
-import 'package:vellum/src/features/reflow_studio/models/reflow_config_dto.dart';
+import 'package:kadambari/src/core/theme/reader_theme.dart';
+import 'package:kadambari/src/features/reflow_studio/models/reflow_config_dto.dart';
 
 @immutable
 class NormRectDto {
@@ -979,7 +979,7 @@ TextSpan _buildRichTextSpan(
   String text,
   List<InlineSpanDto> spans,
   TextStyle baseStyle,
-  VellumThemePalette palette,
+  KadambariThemePalette palette,
 ) {
   if (spans.isEmpty || text.isEmpty) {
     return TextSpan(text: text, style: baseStyle);
@@ -1026,7 +1026,7 @@ TextSpan _buildRichTextSpan(
 TextStyle _styleForSpan(
   InlineSpanStyle style,
   TextStyle base,
-  VellumThemePalette palette,
+  KadambariThemePalette palette,
 ) {
   final fontSize = base.fontSize ?? 18.0;
   return switch (style) {

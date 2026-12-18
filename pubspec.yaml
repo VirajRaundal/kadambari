@@ -1,4 +1,4 @@
-name: vellum
+name: kadambari
 description: Offline 120fps PDF-to-Reflow Book Reader
 publish_to: "none"
 version: 0.1.0+1
@@ -13,7 +13,7 @@ dependencies:
 
   # Rust FFI Bridge (v2)
   flutter_rust_bridge: 2.12.0
-  vellum_core:
+  kadambari_core:
     path: rust_builder
 
   # State

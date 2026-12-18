@@ -1,6 +1,6 @@
 import 'dart:convert';
 import 'package:flutter/foundation.dart';
-import 'package:vellum/src/features/reader/pagination/models.dart';
+import 'package:kadambari/src/features/reader/pagination/models.dart';
 
 typedef ReflowCropRect = NormRectDto;
 

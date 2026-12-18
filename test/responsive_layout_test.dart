@@ -2,22 +2,22 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:vellum/src/core/responsive/responsive_layout.dart';
-import 'package:vellum/src/core/theme/dark_theme_customizer.dart';
-import 'package:vellum/src/core/theme/reader_theme.dart';
-import 'package:vellum/src/features/library/library_screen.dart';
-import 'package:vellum/src/features/library/state/library_controller.dart';
-import 'package:vellum/src/features/reader/selection/selection_resolver.dart';
-import 'package:vellum/src/features/reader/selection/selection_toolbar.dart';
-import 'package:vellum/src/features/reader/services/pdf_render_service.dart';
-import 'package:vellum/src/features/reader/widgets/offline_dictionary_sheet.dart';
-import 'package:vellum/src/features/reader/widgets/typography_sheet.dart';
-import 'package:vellum/src/features/reader/widgets/xray_source_peek_overlay.dart';
-import 'package:vellum/src/features/reflow_studio/models/reflow_config_dto.dart';
-import 'package:vellum/src/features/reflow_studio/reflow_studio_screen.dart';
-import 'package:vellum/src/rust/api/dictionary.dart' as rust_dict;
-import 'package:vellum/src/rust/storage/catalog.dart';
-import 'package:vellum/src/rust/storage/db.dart';
+import 'package:kadambari/src/core/responsive/responsive_layout.dart';
+import 'package:kadambari/src/core/theme/dark_theme_customizer.dart';
+import 'package:kadambari/src/core/theme/reader_theme.dart';
+import 'package:kadambari/src/features/library/library_screen.dart';
+import 'package:kadambari/src/features/library/state/library_controller.dart';
+import 'package:kadambari/src/features/reader/selection/selection_resolver.dart';
+import 'package:kadambari/src/features/reader/selection/selection_toolbar.dart';
+import 'package:kadambari/src/features/reader/services/pdf_render_service.dart';
+import 'package:kadambari/src/features/reader/widgets/offline_dictionary_sheet.dart';
+import 'package:kadambari/src/features/reader/widgets/typography_sheet.dart';
+import 'package:kadambari/src/features/reader/widgets/xray_source_peek_overlay.dart';
+import 'package:kadambari/src/features/reflow_studio/models/reflow_config_dto.dart';
+import 'package:kadambari/src/features/reflow_studio/reflow_studio_screen.dart';
+import 'package:kadambari/src/rust/api/dictionary.dart' as rust_dict;
+import 'package:kadambari/src/rust/storage/catalog.dart';
+import 'package:kadambari/src/rust/storage/db.dart';
 
 class _TestLibraryController extends LibraryController {
   @override
@@ -105,7 +105,7 @@ class _TestLibraryController extends LibraryController {
         ],
         activeImports: const [],
         sortMode: LibrarySortMode.recent,
-        booksRootDir: '/tmp/vellum_responsive_test_books',
+        booksRootDir: '/tmp/kadambari_responsive_test_books',
       );
 }
 
@@ -150,22 +150,22 @@ Future<void> _pumpWithViewport(
 }
 
 void main() {
-  test('VellumResponsive maps Material 3 breakpoints and paddings cleanly', () {
-    expect(VellumResponsive.windowClassForWidth(320), VellumWindowClass.compact);
+  test('KadambariResponsive maps Material 3 breakpoints and paddings cleanly', () {
+    expect(KadambariResponsive.windowClassForWidth(320), KadambariWindowClass.compact);
     expect(
-      VellumResponsive.windowClassForWidth(390),
-      VellumWindowClass.standard,
+      KadambariResponsive.windowClassForWidth(390),
+      KadambariWindowClass.standard,
     );
-    expect(VellumResponsive.windowClassForWidth(768), VellumWindowClass.medium);
+    expect(KadambariResponsive.windowClassForWidth(768), KadambariWindowClass.medium);
     expect(
-      VellumResponsive.windowClassForWidth(1024),
-      VellumWindowClass.expanded,
+      KadambariResponsive.windowClassForWidth(1024),
+      KadambariWindowClass.expanded,
     );
 
-    expect(VellumResponsive.horizontalPaddingForWidth(320), 16.0);
-    expect(VellumResponsive.horizontalPaddingForWidth(390), 20.0);
-    expect(VellumResponsive.horizontalPaddingForWidth(768), 24.0);
-    expect(VellumResponsive.horizontalPaddingForWidth(1024), 32.0);
+    expect(KadambariResponsive.horizontalPaddingForWidth(320), 16.0);
+    expect(KadambariResponsive.horizontalPaddingForWidth(390), 20.0);
+    expect(KadambariResponsive.horizontalPaddingForWidth(768), 24.0);
+    expect(KadambariResponsive.horizontalPaddingForWidth(1024), 32.0);
   });
 
   for (final profile in const [
@@ -188,11 +188,11 @@ void main() {
         );
 
         expect(
-          find.byKey(const ValueKey('vellum_nav_rail')),
+          find.byKey(const ValueKey('kadambari_nav_rail')),
           profile.rail ? findsOneWidget : findsNothing,
         );
         expect(
-          find.byKey(const ValueKey('vellum_bottom_nav')),
+          find.byKey(const ValueKey('kadambari_bottom_nav')),
           profile.rail ? findsNothing : findsOneWidget,
         );
 
@@ -203,7 +203,7 @@ void main() {
         final sheetBox = tester.getSize(
           find.byType(CustomThemeCustomizerCard),
         );
-        expect(sheetBox.width, lessThanOrEqualTo(VellumResponsive.modalMaxWidth));
+        expect(sheetBox.width, lessThanOrEqualTo(KadambariResponsive.modalMaxWidth));
         Navigator.of(tester.element(find.byType(CustomThemeCustomizerCard))).pop();
         await tester.pumpAndSettle();
 
@@ -214,7 +214,7 @@ void main() {
         final folderBox = tester.getSize(
           find.byKey(const ValueKey('notes_folder_b1')),
         );
-        expect(folderBox.width, lessThanOrEqualTo(VellumResponsive.contentMaxWidth));
+        expect(folderBox.width, lessThanOrEqualTo(KadambariResponsive.contentMaxWidth));
 
         // Drill into book notes folder cleanly.
         await tester.tap(find.byKey(const ValueKey('notes_folder_b1')));
@@ -236,13 +236,13 @@ void main() {
           body: SingleChildScrollView(
             child: Column(
               children: [
-                VellumTypographySheet(
+                KadambariTypographySheet(
                   initialSettings: const TypographySettings(),
                   onLiveChanged: (_) {},
                   onCommitted: (_) {},
                 ),
                 SelectionFloatingToolbar(
-                  palette: VellumThemePalette.sepia,
+                  palette: KadambariThemePalette.sepia,
                   activeColor: HighlightColorToken.amber,
                   isExistingHighlight: true,
                   singleWord: 'epistemology',
@@ -271,7 +271,7 @@ void main() {
         child: Scaffold(
           body: OfflineDictionarySheet(
             initialWord: 'epistemology',
-            palette: VellumThemePalette.paper,
+            palette: KadambariThemePalette.paper,
             lookupOverride: (word) async => rust_dict.DictionaryEntry(
               headword: word,
               queriedWord: word,
@@ -301,7 +301,7 @@ void main() {
           totalPages: 10,
           highlightAnchors: const [],
           initialDarkInvert: false,
-          palette: VellumThemePalette.sepia,
+          palette: KadambariThemePalette.sepia,
           onClose: () {},
           frameLoaderOverride: (_, __) async => PdfRawFrame(
             width: 4,
@@ -323,7 +323,7 @@ void main() {
           pdfPath: '/tmp/sample.pdf',
           totalSourcePages: 20,
           initialConfig: ReflowConfigDto(),
-          palette: VellumThemePalette.paper,
+          palette: KadambariThemePalette.paper,
         ),
       );
 
@@ -337,7 +337,7 @@ void main() {
           pdfPath: '/tmp/sample.pdf',
           totalSourcePages: 20,
           initialConfig: ReflowConfigDto(),
-          palette: VellumThemePalette.dark,
+          palette: KadambariThemePalette.dark,
         ),
       );
     },

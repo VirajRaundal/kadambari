@@ -1,10 +1,10 @@
 [package]
-name = "vellum_core"
+name = "kadambari_core"
 version = "0.1.0"
 edition = "2021"
 
 [lib]
-name = "vellum_core"
+name = "kadambari_core"
 crate-type = ["cdylib", "staticlib", "rlib"]
 
 [features]
@@ -13,8 +13,8 @@ cli = ["dep:clap", "dep:image"]
 dict-builder = ["dep:clap", "dep:flate2"]
 
 [[bin]]
-name = "vellum-cli"
-path = "src/bin/vellum-cli.rs"
+name = "kadambari-cli"
+path = "src/bin/kadambari-cli.rs"
 required-features = ["cli"]
 
 [[bin]]

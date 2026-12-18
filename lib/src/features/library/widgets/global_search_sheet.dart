@@ -1,10 +1,10 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
-import 'package:vellum/src/core/responsive/responsive_layout.dart';
-import 'package:vellum/src/core/theme/reader_theme.dart';
-import 'package:vellum/src/features/reader/pagination/models.dart';
-import 'package:vellum/src/rust/api/library.dart' as rust_lib;
-import 'package:vellum/src/rust/storage/db.dart';
+import 'package:kadambari/src/core/responsive/responsive_layout.dart';
+import 'package:kadambari/src/core/theme/reader_theme.dart';
+import 'package:kadambari/src/features/reader/pagination/models.dart';
+import 'package:kadambari/src/rust/api/library.dart' as rust_lib;
+import 'package:kadambari/src/rust/storage/db.dart';
 
 typedef FtsSearchFn = Future<List<FtsSearchHit>> Function({
   String? bookId,
@@ -16,14 +16,14 @@ Future<void> showGlobalSearchSheet({
   required BuildContext context,
   String? bookIdFilter,
   String? bookTitle,
-  required VellumThemePalette palette,
+  required KadambariThemePalette palette,
   required void Function(String bookId, ReadingAnchor anchor) onSelectHit,
   FtsSearchFn? searchOverride,
 }) => showModalBottomSheet<void>(
     context: context,
     isScrollControlled: true,
     useSafeArea: true,
-    constraints: VellumResponsive.sheetConstraints(),
+    constraints: KadambariResponsive.sheetConstraints(),
     backgroundColor: palette.hudSurface,
     shape: const RoundedRectangleBorder(
       borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
@@ -52,7 +52,7 @@ class GlobalSearchSheet extends StatefulWidget {
   });
   final String? bookIdFilter;
   final String? bookTitle;
-  final VellumThemePalette palette;
+  final KadambariThemePalette palette;
   final void Function(String bookId, ReadingAnchor anchor) onSelectHit;
   final FtsSearchFn? searchOverride;
 
@@ -223,7 +223,7 @@ class _GlobalSearchSheetState extends State<GlobalSearchSheet> {
                               color: palette.accent,
                               fontSize: 12,
                               fontWeight: FontWeight.w700,
-                              fontFeatures: VellumResponsive.tabularFigures,
+                              fontFeatures: KadambariResponsive.tabularFigures,
                             ),
                           ),
                           subtitle: Padding(
@@ -259,7 +259,7 @@ class _GlobalSearchSheetState extends State<GlobalSearchSheet> {
 /// Parses Rust FTS5 `\x01...\x02` highlight sentinel spans into accented [TextSpan] runs.
 TextSpan buildHighlightedSnippetSpan(
   String snippet,
-  VellumThemePalette palette,
+  KadambariThemePalette palette,
 ) {
   final baseStyle = TextStyle(
     color: palette.foreground,

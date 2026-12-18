@@ -1,10 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:vellum/src/core/theme/reader_theme.dart';
-import 'package:vellum/src/features/reader/pagination/models.dart';
-import 'package:vellum/src/features/reader/pagination/paginator.dart';
-import 'package:vellum/src/features/reader/physics/vellum_page_physics.dart';
-import 'package:vellum/src/features/reader/widgets/vellum_page_painter.dart';
+import 'package:kadambari/src/core/theme/reader_theme.dart';
+import 'package:kadambari/src/features/reader/pagination/models.dart';
+import 'package:kadambari/src/features/reader/pagination/paginator.dart';
+import 'package:kadambari/src/features/reader/physics/kadambari_page_physics.dart';
+import 'package:kadambari/src/features/reader/widgets/kadambari_page_painter.dart';
 
 String _repeatWords(String word, int count) =>
     List<String>.filled(count, word).join(' ');
@@ -389,7 +389,7 @@ void main() {
       pool.clear();
     });
 
-    testWidgets('AnchorPreviewViewport and VellumPagePainter render without error', (
+    testWidgets('AnchorPreviewViewport and KadambariPagePainter render without error', (
       WidgetTester tester,
     ) async {
       final chapter = ChapterDoc(
@@ -425,11 +425,11 @@ void main() {
       );
       expect(find.byType(AnchorPreviewViewport), findsOneWidget);
 
-      const physics = VellumPagePhysics();
+      const physics = KadambariPagePhysics();
       expect(physics.minFlingVelocity, 180.0);
       expect(physics.allowImplicitScrolling, isFalse);
 
-      // Smoke-check VellumPagePainter construction
+      // Smoke-check KadambariPagePainter construction
       final pool = TextPainterPool();
       final pages = await ChapterPaginator(
         settings: settings,
@@ -437,7 +437,7 @@ void main() {
         viewportHeight: 400,
         painterPool: pool,
       ).paginateAll(chapter);
-      final painter = VellumPagePainter(
+      final painter = KadambariPagePainter(
         slice: pages.first,
         chapter: chapter,
         painterPool: pool,

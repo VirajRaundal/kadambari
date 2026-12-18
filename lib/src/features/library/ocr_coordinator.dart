@@ -1,12 +1,13 @@
 import 'dart:async';
 import 'dart:io';
+
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:kadambari/src/features/reader/services/pdf_render_service.dart';
+import 'package:kadambari/src/rust/api/engine.dart' as rust_engine;
+import 'package:kadambari/src/rust/pipeline/ocr_ingest.dart';
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
-import 'package:vellum/src/features/reader/services/pdf_render_service.dart';
-import 'package:vellum/src/rust/api/engine.dart' as rust_engine;
-import 'package:vellum/src/rust/pipeline/ocr_ingest.dart';
 
 typedef OcrChannelInvoker = Future<Map<dynamic, dynamic>?> Function(
   String imagePath,
@@ -17,7 +18,7 @@ final ocrCoordinatorProvider = Provider<OcrCoordinator>((ref) => OcrCoordinator(
 class OcrCoordinator {
 
   OcrCoordinator({this.channelOverride});
-  static const MethodChannel _channel = MethodChannel('com.vellum.reader/ocr');
+  static const MethodChannel _channel = MethodChannel('com.kadambari.reader/ocr');
   final Set<String> _activeBooks = <String>{};
   final OcrChannelInvoker? channelOverride;
 

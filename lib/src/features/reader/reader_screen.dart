@@ -6,30 +6,30 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:kadambari/src/core/responsive/responsive_layout.dart';
+import 'package:kadambari/src/core/theme/reader_theme.dart';
+import 'package:kadambari/src/features/library/widgets/global_search_sheet.dart';
+import 'package:kadambari/src/features/reader/pagination/models.dart';
+import 'package:kadambari/src/features/reader/pagination/paginator.dart';
+import 'package:kadambari/src/features/reader/physics/kadambari_page_physics.dart';
+import 'package:kadambari/src/features/reader/selection/selection_resolver.dart';
+import 'package:kadambari/src/features/reader/selection/selection_toolbar.dart';
+import 'package:kadambari/src/features/reader/selection/text_selection_overlay.dart';
+import 'package:kadambari/src/features/reader/state/reader_controller.dart';
+import 'package:kadambari/src/features/reader/widgets/curl_page_deck.dart';
+import 'package:kadambari/src/features/reader/widgets/kadambari_page_painter.dart';
+import 'package:kadambari/src/features/reader/widgets/offline_dictionary_sheet.dart';
+import 'package:kadambari/src/features/reader/widgets/on_demand_figure_card.dart';
+import 'package:kadambari/src/features/reader/widgets/page_scrubber_sheet.dart';
+import 'package:kadambari/src/features/reader/widgets/reader_gesture_layer.dart';
+import 'package:kadambari/src/features/reader/widgets/typography_sheet.dart';
+import 'package:kadambari/src/features/reader/widgets/xray_source_peek_overlay.dart';
+import 'package:kadambari/src/features/reflow_studio/reflow_studio_screen.dart';
 import 'package:path/path.dart' as p;
-import 'package:vellum/src/core/responsive/responsive_layout.dart';
-import 'package:vellum/src/core/theme/reader_theme.dart';
-import 'package:vellum/src/features/library/widgets/global_search_sheet.dart';
-import 'package:vellum/src/features/reader/pagination/models.dart';
-import 'package:vellum/src/features/reader/pagination/paginator.dart';
-import 'package:vellum/src/features/reader/physics/vellum_page_physics.dart';
-import 'package:vellum/src/features/reader/selection/selection_resolver.dart';
-import 'package:vellum/src/features/reader/selection/selection_toolbar.dart';
-import 'package:vellum/src/features/reader/selection/text_selection_overlay.dart';
-import 'package:vellum/src/features/reader/state/reader_controller.dart';
-import 'package:vellum/src/features/reader/widgets/curl_page_deck.dart';
-import 'package:vellum/src/features/reader/widgets/offline_dictionary_sheet.dart';
-import 'package:vellum/src/features/reader/widgets/on_demand_figure_card.dart';
-import 'package:vellum/src/features/reader/widgets/page_scrubber_sheet.dart';
-import 'package:vellum/src/features/reader/widgets/reader_gesture_layer.dart';
-import 'package:vellum/src/features/reader/widgets/typography_sheet.dart';
-import 'package:vellum/src/features/reader/widgets/vellum_page_painter.dart';
-import 'package:vellum/src/features/reader/widgets/xray_source_peek_overlay.dart';
-import 'package:vellum/src/features/reflow_studio/reflow_studio_screen.dart';
 import 'package:wakelock_plus/wakelock_plus.dart';
 
-class VellumReaderScreen extends ConsumerStatefulWidget {
-  const VellumReaderScreen({
+class KadambariReaderScreen extends ConsumerStatefulWidget {
+  const KadambariReaderScreen({
     super.key,
     required this.bookId,
     this.initialAnchor,
@@ -39,10 +39,10 @@ class VellumReaderScreen extends ConsumerStatefulWidget {
   final ReadingAnchor? initialAnchor;
 
   @override
-  ConsumerState<VellumReaderScreen> createState() => _VellumReaderScreenState();
+  ConsumerState<KadambariReaderScreen> createState() => _KadambariReaderScreenState();
 }
 
-class _VellumReaderScreenState extends ConsumerState<VellumReaderScreen> {
+class _KadambariReaderScreenState extends ConsumerState<KadambariReaderScreen> {
   static const double _minTopMargin = 56.0;
   static const double _minBottomReserve = 48.0;
   static const double _footerClearance = 40.0;
@@ -491,7 +491,7 @@ class _VellumReaderScreenState extends ConsumerState<VellumReaderScreen> {
       backgroundColor: palette.hudSurface,
       isScrollControlled: true,
       useSafeArea: true,
-      constraints: VellumResponsive.sheetConstraints(),
+      constraints: KadambariResponsive.sheetConstraints(),
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(22)),
       ),
@@ -532,7 +532,7 @@ class _VellumReaderScreenState extends ConsumerState<VellumReaderScreen> {
                     style: TextStyle(
                       color: palette.mutedForeground,
                       fontSize: 12,
-                      fontFeatures: VellumResponsive.tabularFigures,
+                      fontFeatures: KadambariResponsive.tabularFigures,
                     ),
                   ),
                   onTap: () async {
@@ -582,14 +582,14 @@ class _VellumReaderScreenState extends ConsumerState<VellumReaderScreen> {
 
   Future<void> _showFootnotePopover(
     FootnotePayloadDto footnote,
-    VellumThemePalette palette,
+    KadambariThemePalette palette,
   ) =>
       showModalBottomSheet<void>(
         context: context,
         backgroundColor: palette.hudSurface,
         isScrollControlled: true,
         useSafeArea: true,
-        constraints: VellumResponsive.sheetConstraints(),
+        constraints: KadambariResponsive.sheetConstraints(),
         shape: const RoundedRectangleBorder(
           borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
         ),
@@ -628,7 +628,7 @@ class _VellumReaderScreenState extends ConsumerState<VellumReaderScreen> {
                       style: TextStyle(
                         color: palette.mutedForeground,
                         fontSize: 12,
-                        fontFeatures: VellumResponsive.tabularFigures,
+                        fontFeatures: KadambariResponsive.tabularFigures,
                       ),
                     ),
                   ],
@@ -675,8 +675,8 @@ class _VellumReaderScreenState extends ConsumerState<VellumReaderScreen> {
       barrierColor: Colors.black.withValues(alpha: 0.12),
       isScrollControlled: true,
       useSafeArea: true,
-      constraints: VellumResponsive.sheetConstraints(),
-      builder: (_) => VellumTypographySheet(
+      constraints: KadambariResponsive.sheetConstraints(),
+      builder: (_) => KadambariTypographySheet(
         initialSettings: state.committedTypography,
         onDragStart: _controller.beginTypographyScrub,
         onLiveChanged: _controller.updateLiveTypographyPreview,
@@ -872,11 +872,11 @@ class _VellumReaderScreenState extends ConsumerState<VellumReaderScreen> {
 
   Widget _buildReaderViewport(
     ReaderState state,
-    VellumThemePalette palette,
+    KadambariThemePalette palette,
     Size viewportSize,
     PageTurnMode turnMode,
   ) {
-    Widget buildPage(BuildContext _, int index) => _VellumRenderedPage(
+    Widget buildPage(BuildContext _, int index) => _KadambariRenderedPage(
           pageRef: state.virtualPages[index],
           bookId: state.manifest.bookId,
           bookDir: state.bookDir,
@@ -904,7 +904,7 @@ class _VellumReaderScreenState extends ConsumerState<VellumReaderScreen> {
           isRtl: state.isRtl,
           physics: locked
               ? const NeverScrollableScrollPhysics()
-              : const VellumPagePhysics(),
+              : const KadambariPagePhysics(),
           palette: palette,
           onPageChanged: _onVirtualPageIndexChanged,
           pageBuilder: buildPage,
@@ -918,7 +918,7 @@ class _VellumReaderScreenState extends ConsumerState<VellumReaderScreen> {
               ? const NeverScrollableScrollPhysics()
               : (turnMode == PageTurnMode.instant
                   ? const ClampingScrollPhysics()
-                  : const VellumPagePhysics()),
+                  : const KadambariPagePhysics()),
           itemCount: state.virtualPages.length,
           onPageChanged: _onVirtualPageIndexChanged,
           itemBuilder: (ctx, i) => RepaintBoundary(child: buildPage(ctx, i)),
@@ -926,13 +926,13 @@ class _VellumReaderScreenState extends ConsumerState<VellumReaderScreen> {
     }
   }
 
-  Widget _buildReadingFooter(ReaderState state, VellumThemePalette palette) {
-    final scaler = VellumResponsive.clampedChromeScaler(context);
+  Widget _buildReadingFooter(ReaderState state, KadambariThemePalette palette) {
+    final scaler = KadambariResponsive.clampedChromeScaler(context);
     final textStyle = TextStyle(
       color: palette.mutedForeground,
       fontSize: 11,
       fontWeight: FontWeight.w500,
-      fontFeatures: VellumResponsive.tabularFigures,
+      fontFeatures: KadambariResponsive.tabularFigures,
     );
     return Positioned(
       left: state.committedTypography.horizontalMargin,
@@ -1010,7 +1010,7 @@ class _VellumReaderScreenState extends ConsumerState<VellumReaderScreen> {
   Widget _buildSelectionOverlay(
     ReaderState state,
     VirtualPageRef selectionRef,
-    VellumThemePalette palette,
+    KadambariThemePalette palette,
     Size viewportSize,
     PageTurnMode turnMode,
   ) =>
@@ -1019,7 +1019,7 @@ class _VellumReaderScreenState extends ConsumerState<VellumReaderScreen> {
         right: 0,
         top: turnMode == PageTurnMode.scroll ? (_selectionViewportTop ?? 0.0) : 0.0,
         height: viewportSize.height,
-        child: VellumTextSelectionOverlay(
+        child: KadambariTextSelectionOverlay(
           selection: _activeSelection!,
           slice: selectionRef.slice,
           chapter: selectionRef.entry.chapter,
@@ -1106,7 +1106,7 @@ class _VellumReaderScreenState extends ConsumerState<VellumReaderScreen> {
     required ReaderState state,
     required List<_ScrollSliceFrame> frames,
     required ScrollController scrollController,
-    required VellumThemePalette palette,
+    required KadambariThemePalette palette,
     required Size viewportSize,
   }) =>
       NotificationListener<ScrollNotification>(
@@ -1195,7 +1195,7 @@ class _VellumReaderScreenState extends ConsumerState<VellumReaderScreen> {
                                 width: viewportSize.width,
                                 height: viewportSize.height,
                                 child: RepaintBoundary(
-                                  child: _VellumRenderedPage(
+                                  child: _KadambariRenderedPage(
                                     pageRef: pageRef,
                                     bookId: state.manifest.bookId,
                                     bookDir: state.bookDir,
@@ -1245,7 +1245,7 @@ class _ChapterScrollDivider extends StatelessWidget {
   final String title;
   final double height;
   final double margin;
-  final VellumThemePalette palette;
+  final KadambariThemePalette palette;
 
   @override
   Widget build(BuildContext context) {
@@ -1275,8 +1275,8 @@ class _ChapterScrollDivider extends StatelessWidget {
   }
 }
 
-class _VellumRenderedPage extends StatelessWidget {
-  const _VellumRenderedPage({
+class _KadambariRenderedPage extends StatelessWidget {
+  const _KadambariRenderedPage({
     required this.pageRef,
     required this.bookId,
     required this.bookDir,
@@ -1289,7 +1289,7 @@ class _VellumRenderedPage extends StatelessWidget {
   final String bookId;
   final String bookDir;
   final TextPainterPool painterPool;
-  final VellumThemePalette palette;
+  final KadambariThemePalette palette;
   final double viewportWidth;
 
   @override
@@ -1301,7 +1301,7 @@ class _VellumRenderedPage extends StatelessWidget {
         fit: StackFit.expand,
         children: [
           CustomPaint(
-            painter: VellumPagePainter(
+            painter: KadambariPagePainter(
               slice: slice,
               chapter: pageRef.entry.chapter,
               painterPool: painterPool,
@@ -1355,7 +1355,7 @@ class _HudGlassBar extends StatelessWidget {
   final bool isTop;
   final EdgeInsets padding;
   final double minHeight;
-  final VellumThemePalette palette;
+  final KadambariThemePalette palette;
   final Widget child;
 
   @override
@@ -1383,7 +1383,7 @@ class _HudGlassBar extends StatelessWidget {
           duration: const Duration(milliseconds: 180),
           child: IgnorePointer(
             ignoring: !visible,
-            child: VellumConstrainedBody(
+            child: KadambariConstrainedBody(
               maxWidth: 680,
               child: Padding(
                 padding: padding,
@@ -1425,7 +1425,7 @@ class _FloatingGlassHud extends StatelessWidget {
 
   final bool visible;
   final ReaderState state;
-  final VellumThemePalette palette;
+  final KadambariThemePalette palette;
   final ValueListenable<double?> scrubListenable;
   final int? returnPageLabel;
   final VoidCallback onBack;
@@ -1550,7 +1550,7 @@ class _FloatingGlassHud extends StatelessWidget {
                 right: 16,
                 bottom: bottomReserve + 96,
                 child: IgnorePointer(
-                  child: VellumConstrainedBody(
+                  child: KadambariConstrainedBody(
                     maxWidth: 560,
                     child: _ScrubExcerptBubble(
                       previewRef: previewRef,
@@ -1615,7 +1615,7 @@ class _FloatingGlassHud extends StatelessWidget {
                                 color: palette.foreground,
                                 fontSize: 12,
                                 fontWeight: FontWeight.w600,
-                                fontFeatures: VellumResponsive.tabularFigures,
+                                fontFeatures: KadambariResponsive.tabularFigures,
                               ),
                             ),
                             Text(
@@ -1625,7 +1625,7 @@ class _FloatingGlassHud extends StatelessWidget {
                               style: TextStyle(
                                 color: palette.mutedForeground,
                                 fontSize: 11,
-                                fontFeatures: VellumResponsive.tabularFigures,
+                                fontFeatures: KadambariResponsive.tabularFigures,
                               ),
                             ),
                           ],
@@ -1683,7 +1683,7 @@ class _ScrubExcerptBubble extends StatelessWidget {
   });
 
   final VirtualPageRef previewRef;
-  final VellumThemePalette palette;
+  final KadambariThemePalette palette;
 
   @override
   Widget build(BuildContext context) => Container(

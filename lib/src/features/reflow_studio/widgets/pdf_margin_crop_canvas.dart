@@ -2,9 +2,9 @@ import 'dart:async';
 import 'dart:math' as math;
 import 'dart:ui' as ui;
 import 'package:flutter/material.dart';
-import 'package:vellum/src/core/theme/reader_theme.dart';
-import 'package:vellum/src/features/reader/services/pdf_render_service.dart';
-import 'package:vellum/src/features/reflow_studio/models/reflow_config_dto.dart';
+import 'package:kadambari/src/core/theme/reader_theme.dart';
+import 'package:kadambari/src/features/reader/services/pdf_render_service.dart';
+import 'package:kadambari/src/features/reflow_studio/models/reflow_config_dto.dart';
 
 typedef ReflowPreviewFrameLoaderFn = Future<PdfRawFrame> Function(
   int pageIndex,
@@ -27,7 +27,7 @@ class PdfMarginCropCanvas extends StatefulWidget {
   final int pageIndex;
   final ReflowCropRect cropRect;
   final bool nightInvert;
-  final VellumThemePalette palette;
+  final KadambariThemePalette palette;
   final ValueChanged<ReflowCropRect> onCropChanged;
   final ReflowPreviewFrameLoaderFn? frameLoaderOverride;
 

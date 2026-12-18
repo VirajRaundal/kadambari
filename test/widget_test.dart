@@ -1,8 +1,8 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:vellum/main.dart';
-import 'package:vellum/src/core/theme/reader_theme.dart';
-import 'package:vellum/src/features/library/state/library_controller.dart';
+import 'package:kadambari/main.dart';
+import 'package:kadambari/src/core/theme/reader_theme.dart';
+import 'package:kadambari/src/features/library/state/library_controller.dart';
 
 class _EmptyTestLibraryController extends LibraryController {
   @override
@@ -10,12 +10,12 @@ class _EmptyTestLibraryController extends LibraryController {
         books: [],
         activeImports: [],
         sortMode: LibrarySortMode.recent,
-        booksRootDir: '/tmp/vellum_test_books',
+        booksRootDir: '/tmp/kadambari_test_books',
       );
 }
 
 void main() {
-  testWidgets('VellumApp renders BookshelfLibraryScreen with default sepia theme', (
+  testWidgets('KadambariApp renders BookshelfLibraryScreen with default sepia theme', (
     WidgetTester tester,
   ) async {
     await tester.pumpWidget(
@@ -24,19 +24,19 @@ void main() {
           libraryControllerProvider
               .overrideWith(_EmptyTestLibraryController.new),
         ],
-        child: const VellumApp(),
+        child: const KadambariApp(),
       ),
     );
     await tester.pumpAndSettle();
 
-    expect(find.text('Vellum'), findsOneWidget);
+    expect(find.text('Kadambari'), findsOneWidget);
     expect(find.text('Your offline shelf is empty'), findsOneWidget);
 
     final container = ProviderScope.containerOf(
-      tester.element(find.byType(VellumApp)),
+      tester.element(find.byType(KadambariApp)),
     );
-    expect(container.read(typographyProvider).themeId, VellumThemeId.sepia);
-    container.read(typographyProvider.notifier).setTheme(VellumThemeId.oled);
+    expect(container.read(typographyProvider).themeId, KadambariThemeId.sepia);
+    container.read(typographyProvider.notifier).setTheme(KadambariThemeId.oled);
     await tester.pump();
     expect(container.read(typographyProvider).palette.isDark, isTrue);
   });

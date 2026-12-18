@@ -1,16 +1,16 @@
 import 'dart:typed_data';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:vellum/src/core/theme/reader_theme.dart';
-import 'package:vellum/src/features/reader/pagination/models.dart';
-import 'package:vellum/src/features/reader/pagination/paginator.dart';
-import 'package:vellum/src/features/reader/selection/selection_resolver.dart';
-import 'package:vellum/src/features/reader/selection/selection_toolbar.dart';
-import 'package:vellum/src/features/reader/selection/text_selection_overlay.dart';
-import 'package:vellum/src/features/reader/services/pdf_render_service.dart';
-import 'package:vellum/src/features/reader/widgets/offline_dictionary_sheet.dart';
-import 'package:vellum/src/features/reader/widgets/xray_source_peek_overlay.dart';
-import 'package:vellum/src/rust/api/dictionary.dart' as rust_dict;
+import 'package:kadambari/src/core/theme/reader_theme.dart';
+import 'package:kadambari/src/features/reader/pagination/models.dart';
+import 'package:kadambari/src/features/reader/pagination/paginator.dart';
+import 'package:kadambari/src/features/reader/selection/selection_resolver.dart';
+import 'package:kadambari/src/features/reader/selection/selection_toolbar.dart';
+import 'package:kadambari/src/features/reader/selection/text_selection_overlay.dart';
+import 'package:kadambari/src/features/reader/services/pdf_render_service.dart';
+import 'package:kadambari/src/features/reader/widgets/offline_dictionary_sheet.dart';
+import 'package:kadambari/src/features/reader/widgets/xray_source_peek_overlay.dart';
+import 'package:kadambari/src/rust/api/dictionary.dart' as rust_dict;
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -256,12 +256,12 @@ void main() {
             body: SizedBox(
               width: 380,
               height: 600,
-              child: VellumTextSelectionOverlay(
+              child: KadambariTextSelectionOverlay(
                 selection: selection,
                 slice: pages.first,
                 chapter: chapter,
                 painterPool: pool,
-                palette: VellumThemePalette.sepia,
+                palette: KadambariThemePalette.sepia,
                 viewportWidth: 380,
                 viewportHeight: 600,
                 onSelectionChanged: (next) => selection = next,
@@ -316,7 +316,7 @@ void main() {
           home: Scaffold(
             body: OfflineDictionarySheet(
               initialWord: 'studied',
-              palette: VellumThemePalette.paper,
+              palette: KadambariThemePalette.paper,
               lookupOverride: (word) async {
                 if (word == 'studied') {
                   return const rust_dict.DictionaryEntry(
@@ -388,7 +388,7 @@ void main() {
               ),
             ],
             initialDarkInvert: false,
-            palette: VellumThemePalette.sepia,
+            palette: KadambariThemePalette.sepia,
             onClose: () => closed = true,
             frameLoaderOverride: (pageIndex, _) async {
               loadedPages.add(pageIndex);

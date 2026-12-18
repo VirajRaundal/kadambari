@@ -2,13 +2,13 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter/material.dart';
+import 'package:kadambari/src/core/responsive/responsive_layout.dart';
+import 'package:kadambari/src/core/theme/reader_theme.dart';
+import 'package:kadambari/src/features/reader/pagination/models.dart';
+import 'package:kadambari/src/features/reader/selection/selection_resolver.dart';
+import 'package:kadambari/src/features/reader/selection/selection_toolbar.dart';
+import 'package:kadambari/src/rust/storage/catalog.dart';
 import 'package:path/path.dart' as p;
-import 'package:vellum/src/core/responsive/responsive_layout.dart';
-import 'package:vellum/src/core/theme/reader_theme.dart';
-import 'package:vellum/src/features/reader/pagination/models.dart';
-import 'package:vellum/src/features/reader/selection/selection_resolver.dart';
-import 'package:vellum/src/features/reader/selection/selection_toolbar.dart';
-import 'package:vellum/src/rust/storage/catalog.dart';
 
 /// In-app notebook organized into per-book folders and a dedicated notes screen per book.
 class HighlightsLibraryView extends StatefulWidget {
@@ -30,7 +30,7 @@ class HighlightsLibraryView extends StatefulWidget {
   final String? booksRootDir;
   final String? selectedBookId;
   final ValueChanged<String?>? onSelectedBookChanged;
-  final VellumThemePalette palette;
+  final KadambariThemePalette palette;
   final void Function(String bookId, ReadingAnchor anchor) onOpenAnnotation;
   final Future<void> Function({
     required LibraryAnnotationItem item,
@@ -169,7 +169,7 @@ class _HighlightsLibraryViewState extends State<HighlightsLibraryView> {
           'Delete Highlight?',
           style: TextStyle(color: palette.foreground),
         ),
-        content: VellumScrollableDialogContent(
+        content: KadambariScrollableDialogContent(
           child: Text(
             'Remove this highlight and any attached note from "${item.bookTitle}"?',
             style: TextStyle(color: palette.mutedForeground),
@@ -198,7 +198,7 @@ class _HighlightsLibraryViewState extends State<HighlightsLibraryView> {
 
   Widget _buildFilterChip({
     required Key chipKey,
-    required VellumThemePalette palette,
+    required KadambariThemePalette palette,
     required bool selected,
     required Color accentColor,
     required Widget avatar,
@@ -274,12 +274,12 @@ class _HighlightsLibraryViewState extends State<HighlightsLibraryView> {
             ),
           ),
           SliverToBoxAdapter(
-            child: VellumConstrainedBody(
+            child: KadambariConstrainedBody(
               child: Padding(
                 padding: EdgeInsets.fromLTRB(
-                  VellumResponsive.horizontalPaddingOf(context),
+                  KadambariResponsive.horizontalPaddingOf(context),
                   4,
-                  VellumResponsive.horizontalPaddingOf(context),
+                  KadambariResponsive.horizontalPaddingOf(context),
                   8,
                 ),
                 child: TextField(
@@ -320,11 +320,11 @@ class _HighlightsLibraryViewState extends State<HighlightsLibraryView> {
             ),
           ),
           SliverToBoxAdapter(
-            child: VellumConstrainedBody(
+            child: KadambariConstrainedBody(
               child: SingleChildScrollView(
                 scrollDirection: Axis.horizontal,
                 padding: EdgeInsets.symmetric(
-                  horizontal: VellumResponsive.horizontalPaddingOf(context),
+                  horizontal: KadambariResponsive.horizontalPaddingOf(context),
                   vertical: 4,
                 ),
                 child: Row(
@@ -380,7 +380,7 @@ class _HighlightsLibraryViewState extends State<HighlightsLibraryView> {
     );
   }
 
-  Widget _buildFoldersSliver(BuildContext context, VellumThemePalette palette) {
+  Widget _buildFoldersSliver(BuildContext context, KadambariThemePalette palette) {
     final folders = _buildFolders();
     if (folders.isEmpty) {
       return _NotesEmptySliver(
@@ -394,13 +394,13 @@ class _HighlightsLibraryViewState extends State<HighlightsLibraryView> {
         palette: palette,
       );
     }
-    final hPad = VellumResponsive.horizontalPaddingOf(context);
+    final hPad = KadambariResponsive.horizontalPaddingOf(context);
     return SliverPadding(
       padding: EdgeInsets.fromLTRB(hPad, 12, hPad, 96),
       sliver: SliverList.separated(
         itemCount: folders.length,
         separatorBuilder: (_, __) => const SizedBox(height: 12),
-        itemBuilder: (_, index) => VellumConstrainedBody(
+        itemBuilder: (_, index) => KadambariConstrainedBody(
           child: _BookNotesFolderCard(
             folder: folders[index],
             booksRootDir: widget.booksRootDir,
@@ -414,7 +414,7 @@ class _HighlightsLibraryViewState extends State<HighlightsLibraryView> {
 
   Widget _buildBookNotesSliver(
     BuildContext context,
-    VellumThemePalette palette,
+    KadambariThemePalette palette,
     String bookId,
   ) {
     final q = _query.trim().toLowerCase();
@@ -434,7 +434,7 @@ class _HighlightsLibraryViewState extends State<HighlightsLibraryView> {
         palette: palette,
       );
     }
-    final hPad = VellumResponsive.horizontalPaddingOf(context);
+    final hPad = KadambariResponsive.horizontalPaddingOf(context);
     return SliverPadding(
       padding: EdgeInsets.fromLTRB(hPad, 8, hPad, 96),
       sliver: SliverList.separated(
@@ -442,7 +442,7 @@ class _HighlightsLibraryViewState extends State<HighlightsLibraryView> {
         separatorBuilder: (_, __) => const SizedBox(height: 12),
         itemBuilder: (_, index) {
           final item = items[index];
-          return VellumConstrainedBody(
+          return KadambariConstrainedBody(
             child: _AnnotationCard(
               item: item,
               palette: palette,
@@ -473,7 +473,7 @@ class _NotesCardSurface extends StatelessWidget {
   });
 
   final Key? cardKey;
-  final VellumThemePalette palette;
+  final KadambariThemePalette palette;
   final VoidCallback onTap;
   final Widget child;
 
@@ -524,7 +524,7 @@ class _BookNotesFolderCard extends StatelessWidget {
 
   final _BookNotesFolder folder;
   final String? booksRootDir;
-  final VellumThemePalette palette;
+  final KadambariThemePalette palette;
   final VoidCallback onTap;
 
   @override
@@ -648,7 +648,7 @@ class _NotesEmptySliver extends StatelessWidget {
   final IconData icon;
   final String title;
   final String subtitle;
-  final VellumThemePalette palette;
+  final KadambariThemePalette palette;
 
   @override
   Widget build(BuildContext context) => SliverFillRemaining(
@@ -699,7 +699,7 @@ class _AnnotationCard extends StatelessWidget {
   });
 
   final LibraryAnnotationItem item;
-  final VellumThemePalette palette;
+  final KadambariThemePalette palette;
   final VoidCallback onTap;
   final VoidCallback onEdit;
   final VoidCallback onDelete;
@@ -751,7 +751,7 @@ class _AnnotationCard extends StatelessWidget {
                               color: palette.accent,
                               fontSize: 11.5,
                               fontWeight: FontWeight.w700,
-                              fontFeatures: VellumResponsive.tabularFigures,
+                              fontFeatures: KadambariResponsive.tabularFigures,
                             ),
                           ),
                         ),

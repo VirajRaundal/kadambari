@@ -29,7 +29,7 @@ struct PreparedImage {
     bytes: Vec<u8>,
 }
 
-const VELLUM_CSS: &str = r#"body { font-family: Georgia, serif; line-height: 1.6; margin: 0 5%; }
+const KADAMBARI_CSS: &str = r#"body { font-family: Georgia, serif; line-height: 1.6; margin: 0 5%; }
 h1, h2, h3 { line-height: 1.25; margin: 1.5em 0 0.6em; page-break-after: avoid; }
 p { margin: 0 0 0.65em; text-align: justify; }
 p.indent { text-indent: 1.4em; margin-bottom: 0.25em; }
@@ -87,8 +87,8 @@ pub fn export_book_to_epub(
         zip.start_file("META-INF/container.xml", deflated)?;
         zip.write_all(CONTAINER_XML.as_bytes())?;
 
-        zip.start_file("OEBPS/styles/vellum.css", deflated)?;
-        zip.write_all(VELLUM_CSS.as_bytes())?;
+        zip.start_file("OEBPS/styles/kadambari.css", deflated)?;
+        zip.write_all(KADAMBARI_CSS.as_bytes())?;
 
         for img in &images {
             zip.start_file(&img.zip_path, stored)?;
@@ -257,7 +257,7 @@ fn render_nav_xhtml(manifest: &BookManifest) -> String {
 <head>
   <meta charset="UTF-8" />
   <title>Table of Contents</title>
-  <link rel="stylesheet" type="text/css" href="styles/vellum.css" />
+  <link rel="stylesheet" type="text/css" href="styles/kadambari.css" />
 </head>
 <body>
 <nav epub:type="toc" id="toc" role="doc-toc">
@@ -377,7 +377,7 @@ fn render_content_opf(
     out.push_str("  </metadata>\n  <manifest>\n");
     out.push_str("    <item id=\"nav\" href=\"nav.xhtml\" media-type=\"application/xhtml+xml\" properties=\"nav\" />\n");
     out.push_str("    <item id=\"ncx\" href=\"toc.ncx\" media-type=\"application/x-dtbncx+xml\" />\n");
-    out.push_str("    <item id=\"css\" href=\"styles/vellum.css\" media-type=\"text/css\" />\n");
+    out.push_str("    <item id=\"css\" href=\"styles/kadambari.css\" media-type=\"text/css\" />\n");
 
     for img in images {
         let href = img.zip_path.strip_prefix("OEBPS/").unwrap_or(&img.zip_path);
@@ -426,7 +426,7 @@ mod tests {
 
     #[test]
     fn exports_valid_epub3_with_uncompressed_mimetype_first_and_transcodes_images() -> Result<()> {
-        let dir = std::env::temp_dir().join(format!("vellum_epub_test_{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("kadambari_epub_test_{}", std::process::id()));
         if dir.exists() {
             fs::remove_dir_all(&dir)?;
         }
@@ -464,7 +464,7 @@ mod tests {
         let manifest = BookManifest {
             schema_version: 1,
             book_id: "01900000-0000-7000-8000-000000000001".into(),
-            title: "Vellum Export Test".into(),
+            title: "Kadambari Export Test".into(),
             author: Some("Ada Lovelace".into()),
             language: "en".into(),
             is_rtl: false,

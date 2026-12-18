@@ -3,7 +3,7 @@ import PDFKit
 import UIKit
 
 final class PdfRenderChannelHandler: NSObject {
-    private let renderQueue = DispatchQueue(label: "com.vellum.reader.pdf_render", qos: .userInitiated)
+    private let renderQueue = DispatchQueue(label: "com.kadambari.reader.pdf_render", qos: .userInitiated)
 
     func handle(_ call: FlutterMethodCall, result: @escaping FlutterResult) {
         switch call.method {

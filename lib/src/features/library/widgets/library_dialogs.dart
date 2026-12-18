@@ -3,23 +3,23 @@ import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:kadambari/src/core/responsive/responsive_layout.dart';
+import 'package:kadambari/src/core/theme/reader_theme.dart';
+import 'package:kadambari/src/features/library/state/library_controller.dart';
+import 'package:kadambari/src/rust/storage/catalog.dart';
 import 'package:path/path.dart' as p;
 import 'package:share_plus/share_plus.dart';
-import 'package:vellum/src/core/responsive/responsive_layout.dart';
-import 'package:vellum/src/core/theme/reader_theme.dart';
-import 'package:vellum/src/features/library/state/library_controller.dart';
-import 'package:vellum/src/rust/storage/catalog.dart';
 
-Future<T?> _showVellumSheet<T>({
+Future<T?> _showKadambariSheet<T>({
   required BuildContext context,
-  required VellumThemePalette palette,
+  required KadambariThemePalette palette,
   required WidgetBuilder builder,
 }) =>
     showModalBottomSheet<T>(
       context: context,
       isScrollControlled: true,
       useSafeArea: true,
-      constraints: VellumResponsive.sheetConstraints(),
+      constraints: KadambariResponsive.sheetConstraints(),
       backgroundColor: palette.hudSurface,
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(22)),
@@ -33,7 +33,7 @@ Future<T?> _showVellumSheet<T>({
       ),
     );
 
-Widget _sheetHandle(VellumThemePalette palette) => Center(
+Widget _sheetHandle(KadambariThemePalette palette) => Center(
       child: Container(
         width: 38,
         height: 4,
@@ -45,7 +45,7 @@ Widget _sheetHandle(VellumThemePalette palette) => Center(
       ),
     );
 
-ButtonStyle _accentBtnStyle(VellumThemePalette palette, {Color? bg}) =>
+ButtonStyle _accentBtnStyle(KadambariThemePalette palette, {Color? bg}) =>
     FilledButton.styleFrom(
       backgroundColor: bg ?? palette.accent,
       foregroundColor: Colors.white,
@@ -53,7 +53,7 @@ ButtonStyle _accentBtnStyle(VellumThemePalette palette, {Color? bg}) =>
 
 Future<String?> promptSingleLineTextDialog({
   required BuildContext context,
-  required VellumThemePalette palette,
+  required KadambariThemePalette palette,
   required String title,
   required String labelText,
   required String confirmLabel,
@@ -69,7 +69,7 @@ Future<String?> promptSingleLineTextDialog({
       builder: (dlgCtx) => AlertDialog(
         backgroundColor: palette.hudSurface,
         title: Text(title, style: TextStyle(color: palette.foreground)),
-        content: VellumScrollableDialogContent(
+        content: KadambariScrollableDialogContent(
           child: TextField(
             key: fieldKey,
             controller: ctrl,
@@ -109,7 +109,7 @@ Future<String?> promptSingleLineTextDialog({
 Future<void> showCreateShelfDialog(
   BuildContext context,
   WidgetRef ref,
-  VellumThemePalette palette,
+  KadambariThemePalette palette,
 ) async {
   final name = await promptSingleLineTextDialog(
     context: context,
@@ -130,7 +130,7 @@ Future<void> showRenameShelfDialog(
   BuildContext context,
   WidgetRef ref,
   String oldName,
-  VellumThemePalette palette,
+  KadambariThemePalette palette,
 ) async {
   final nextName = await promptSingleLineTextDialog(
     context: context,
@@ -158,7 +158,7 @@ Future<void> confirmDeleteShelfDialog(
   BuildContext context,
   WidgetRef ref,
   String shelfName,
-  VellumThemePalette palette,
+  KadambariThemePalette palette,
 ) async {
   final confirmed = await showDialog<bool>(
     context: context,
@@ -168,7 +168,7 @@ Future<void> confirmDeleteShelfDialog(
         'Delete Shelf "$shelfName"?',
         style: TextStyle(color: palette.foreground),
       ),
-      content: VellumScrollableDialogContent(
+      content: KadambariScrollableDialogContent(
         child: Text(
           'Books inside this shelf will stay in your Library.',
           style: TextStyle(color: palette.mutedForeground),
@@ -196,7 +196,7 @@ Future<void> showBookActionsSheet(
   BuildContext context,
   WidgetRef ref,
   BookCatalogItem book,
-  VellumThemePalette palette, {
+  KadambariThemePalette palette, {
   VoidCallback? onOpenNotesFolder,
 }) {
   final controller = ref.read(libraryControllerProvider.notifier);
@@ -249,7 +249,7 @@ Future<void> showBookActionsSheet(
     );
   }
 
-  return _showVellumSheet<void>(
+  return _showKadambariSheet<void>(
     context: context,
     palette: palette,
     builder: (ctx) => SingleChildScrollView(
@@ -364,7 +364,7 @@ Future<void> _showEditMetadataDialog(
   BuildContext context,
   WidgetRef ref,
   BookCatalogItem book,
-  VellumThemePalette palette,
+  KadambariThemePalette palette,
 ) async {
   final titleCtrl = TextEditingController(text: book.title);
   final authorCtrl = TextEditingController(text: book.author ?? '');
@@ -377,7 +377,7 @@ Future<void> _showEditMetadataDialog(
           'Edit Title & Author',
           style: TextStyle(color: palette.foreground),
         ),
-        content: VellumScrollableDialogContent(
+        content: KadambariScrollableDialogContent(
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
@@ -476,7 +476,7 @@ Future<void> showBookShelvesSheet(
   BuildContext context,
   WidgetRef ref,
   BookCatalogItem book,
-  VellumThemePalette palette,
+  KadambariThemePalette palette,
 ) async {
   final state = ref.read(libraryControllerProvider).valueOrNull;
   if (state == null) return;
@@ -489,7 +489,7 @@ Future<void> showBookShelvesSheet(
   final newShelfCtrl = TextEditingController();
 
   try {
-    final confirmed = await _showVellumSheet<bool>(
+    final confirmed = await _showKadambariSheet<bool>(
       context: context,
       palette: palette,
       builder: (ctx) => StatefulBuilder(
@@ -629,7 +629,7 @@ Future<void> showAddBooksToShelfDialog(
   BuildContext context,
   WidgetRef ref,
   String shelfName,
-  VellumThemePalette palette,
+  KadambariThemePalette palette,
 ) async {
   final state = ref.read(libraryControllerProvider).valueOrNull;
   if (state == null || state.books.isEmpty) return;
@@ -638,7 +638,7 @@ Future<void> showAddBooksToShelfDialog(
       b.bookId: b.tags.any((t) => t.toLowerCase() == shelfName.toLowerCase()),
   };
 
-  final confirmed = await _showVellumSheet<bool>(
+  final confirmed = await _showKadambariSheet<bool>(
     context: context,
     palette: palette,
     builder: (ctx) => StatefulBuilder(

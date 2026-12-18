@@ -77,7 +77,7 @@ enum RawDocBlock {
     FootnoteUsed(String),
 }
 
-/// Parses an unencrypted OOXML `.docx` document into Vellum's canonical bundle.
+/// Parses an unencrypted OOXML `.docx` document into Kadambari's canonical bundle.
 pub fn parse_docx_book(book_id: &str, path: &Path, fallback_title: &str) -> Result<IngestedBook> {
     let file = File::open(path).with_context(|| format!("Failed opening {}", path.display()))?;
     let mut zip = ZipArchive::new(file).context("Invalid DOCX archive (not a valid ZIP file)")?;
@@ -1022,7 +1022,7 @@ mod tests {
 
     #[test]
     fn sniffs_ole2_legacy_doc_cleanly() {
-        let dir = std::env::temp_dir().join("vellum_test_legacy_doc");
+        let dir = std::env::temp_dir().join("kadambari_test_legacy_doc");
         let _ = std::fs::create_dir_all(&dir);
         let p = dir.join("legacy.doc");
         std::fs::write(&p, [0xD0, 0xCF, 0x11, 0xE0, 0xA1, 0xB1, 0x1A, 0xE1, 0, 0]).unwrap();
@@ -1032,7 +1032,7 @@ mod tests {
 
     #[test]
     fn parses_synthetic_docx_with_headings_spans_table_and_footnote() {
-        let dir = std::env::temp_dir().join("vellum_test_docx");
+        let dir = std::env::temp_dir().join("kadambari_test_docx");
         let _ = std::fs::create_dir_all(&dir);
         let docx_path = dir.join("sample.docx");
 

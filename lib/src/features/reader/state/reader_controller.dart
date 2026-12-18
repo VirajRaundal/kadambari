@@ -2,19 +2,20 @@ import 'dart:async';
 import 'dart:io';
 import 'dart:isolate';
 import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
+import 'package:kadambari/src/core/theme/reader_theme.dart';
+import 'package:kadambari/src/features/reader/pagination/models.dart';
+import 'package:kadambari/src/features/reader/pagination/paginator.dart';
+import 'package:kadambari/src/features/reader/selection/selection_resolver.dart';
+import 'package:kadambari/src/rust/api/engine.dart' as rust_engine;
+import 'package:kadambari/src/rust/api/library.dart' as rust_lib;
+import 'package:kadambari/src/rust/storage/catalog.dart';
+import 'package:kadambari/src/rust/storage/db.dart';
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
-import 'package:vellum/src/core/theme/reader_theme.dart';
-import 'package:vellum/src/features/reader/pagination/models.dart';
-import 'package:vellum/src/features/reader/pagination/paginator.dart';
-import 'package:vellum/src/features/reader/selection/selection_resolver.dart';
-import 'package:vellum/src/rust/api/engine.dart' as rust_engine;
-import 'package:vellum/src/rust/api/library.dart' as rust_lib;
-import 'package:vellum/src/rust/storage/catalog.dart';
-import 'package:vellum/src/rust/storage/db.dart';
 
 @immutable
 class ReaderOpenArgs {

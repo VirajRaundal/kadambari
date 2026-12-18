@@ -25,7 +25,7 @@ impl LopdfBackend {
         if doc.is_encrypted() {
             if let Err(err) = doc.decrypt("") {
                 eprintln!(
-                    "[vellum] lopdf empty-password decrypt skipped for {}: {err}",
+                    "[kadambari] lopdf empty-password decrypt skipped for {}: {err}",
                     pdf_path.display()
                 );
                 decryption_failed = true;
@@ -2062,7 +2062,7 @@ mod tests {
         });
         doc.trailer.set("Root", catalog_id);
 
-        let dir = std::env::temp_dir().join(format!("vellum_lopdf_test_{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("kadambari_lopdf_test_{}", std::process::id()));
         std::fs::create_dir_all(&dir)?;
         let pdf_path = dir.join("synthetic.pdf");
         doc.save(&pdf_path)?;
@@ -2132,7 +2132,7 @@ mod tests {
         });
         doc.trailer.set("Root", catalog_id);
 
-        let dir = std::env::temp_dir().join(format!("vellum_lopdf_tab_{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("kadambari_lopdf_tab_{}", std::process::id()));
         std::fs::create_dir_all(&dir)?;
         let pdf_path = dir.join("tab_space.pdf");
         doc.save(&pdf_path)?;
@@ -2190,7 +2190,7 @@ mod tests {
         });
         doc.trailer.set("Root", catalog_id);
 
-        let dir = std::env::temp_dir().join(format!("vellum_lopdf_ot1_{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("kadambari_lopdf_ot1_{}", std::process::id()));
         std::fs::create_dir_all(&dir)?;
         let pdf_path = dir.join("self-reliance.pdf");
         doc.save(&pdf_path)?;
@@ -2254,7 +2254,7 @@ mod tests {
         doc.trailer.set("Info", info_id);
         doc.trailer.set("Encrypt", encrypt_id);
 
-        let dir = std::env::temp_dir().join(format!("vellum_lopdf_enc_{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("kadambari_lopdf_enc_{}", std::process::id()));
         std::fs::create_dir_all(&dir)?;
         let pdf_path = dir.join("the-count-of-monte-cristo.pdf");
         doc.save(&pdf_path)?;

@@ -1,7 +1,7 @@
-package com.vellum.reader
+package com.kadambari.reader
 
-import com.vellum.reader.ocr.OcrChannelHandler
-import com.vellum.reader.pdf.PdfRenderChannelHandler
+import com.kadambari.reader.ocr.OcrChannelHandler
+import com.kadambari.reader.pdf.PdfRenderChannelHandler
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
@@ -12,11 +12,11 @@ class MainActivity : FlutterActivity() {
         val messenger = flutterEngine.dartExecutor.binaryMessenger
         MethodChannel(
             messenger,
-            "com.vellum.reader/ocr",
+            "com.kadambari.reader/ocr",
         ).setMethodCallHandler(OcrChannelHandler(applicationContext))
         MethodChannel(
             messenger,
-            "com.vellum.reader/pdf_render",
+            "com.kadambari.reader/pdf_render",
         ).setMethodCallHandler(PdfRenderChannelHandler())
     }
 }

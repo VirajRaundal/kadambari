@@ -2,10 +2,10 @@ import 'dart:async';
 import 'dart:math' as math;
 import 'dart:ui' as ui;
 import 'package:flutter/material.dart';
-import 'package:vellum/src/core/responsive/responsive_layout.dart';
-import 'package:vellum/src/core/theme/reader_theme.dart';
-import 'package:vellum/src/features/reader/pagination/models.dart';
-import 'package:vellum/src/features/reader/services/pdf_render_service.dart';
+import 'package:kadambari/src/core/responsive/responsive_layout.dart';
+import 'package:kadambari/src/core/theme/reader_theme.dart';
+import 'package:kadambari/src/features/reader/pagination/models.dart';
+import 'package:kadambari/src/features/reader/services/pdf_render_service.dart';
 
 typedef XRayFrameLoaderFn = Future<PdfRawFrame> Function(
   int pageIndex,
@@ -18,7 +18,7 @@ Future<void> showXRaySourcePeekOverlay({
   required int initialPageIndex,
   required int totalPages,
   required List<SourceAnchorDto> highlightAnchors,
-  required VellumThemePalette palette,
+  required KadambariThemePalette palette,
   XRayFrameLoaderFn? frameLoaderOverride,
 }) => Navigator.of(context).push<void>(
     PageRouteBuilder<void>(
@@ -57,7 +57,7 @@ class XRaySourcePeekOverlay extends StatefulWidget {
   final int totalPages;
   final List<SourceAnchorDto> highlightAnchors;
   final bool initialDarkInvert;
-  final VellumThemePalette palette;
+  final KadambariThemePalette palette;
   final XRayFrameLoaderFn? frameLoaderOverride;
   final VoidCallback onClose;
 
@@ -185,7 +185,7 @@ class _XRaySourcePeekOverlayState extends State<XRaySourcePeekOverlay> {
                           style: TextStyle(
                             color: Colors.white.withValues(alpha: 0.72),
                             fontSize: 12,
-                            fontFeatures: VellumResponsive.tabularFigures,
+                            fontFeatures: KadambariResponsive.tabularFigures,
                           ),
                         ),
                       ],
@@ -279,7 +279,7 @@ class _XRaySourcePeekOverlayState extends State<XRaySourcePeekOverlay> {
                     style: const TextStyle(
                       color: Colors.white,
                       fontWeight: FontWeight.w600,
-                      fontFeatures: VellumResponsive.tabularFigures,
+                      fontFeatures: KadambariResponsive.tabularFigures,
                     ),
                   ),
                   FilledButton.tonalIcon(

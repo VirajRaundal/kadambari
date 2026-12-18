@@ -2,8 +2,8 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:vellum/src/core/responsive/responsive_layout.dart';
-import 'package:vellum/src/core/theme/reader_theme.dart';
+import 'package:kadambari/src/core/responsive/responsive_layout.dart';
+import 'package:kadambari/src/core/theme/reader_theme.dart';
 
 Future<void> showAppearanceThemeSheet(
   BuildContext context,
@@ -13,7 +13,7 @@ Future<void> showAppearanceThemeSheet(
       context: context,
       isScrollControlled: true,
       useSafeArea: true,
-      constraints: VellumResponsive.sheetConstraints(),
+      constraints: KadambariResponsive.sheetConstraints(),
       backgroundColor: Colors.transparent,
       builder: (_) => const _AppearanceThemeSheet(),
     );
@@ -49,12 +49,12 @@ class _AppearanceThemeSheet extends ConsumerWidget {
     final settings = ref.watch(typographyProvider);
     final notifier = ref.read(typographyProvider.notifier);
     final palette = settings.palette;
-    final palettes = <VellumThemePalette>[
-      VellumThemePalette.paper,
-      VellumThemePalette.sepia,
-      VellumThemePalette.dark,
-      VellumThemePalette.oled,
-      VellumThemePalette.fromCustomConfig(settings.customTheme),
+    final palettes = <KadambariThemePalette>[
+      KadambariThemePalette.paper,
+      KadambariThemePalette.sepia,
+      KadambariThemePalette.dark,
+      KadambariThemePalette.oled,
+      KadambariThemePalette.fromCustomConfig(settings.customTheme),
     ];
 
     return Container(
@@ -139,7 +139,7 @@ class _ModeChoiceCard extends StatelessWidget {
     required this.onTap,
   });
 
-  final VellumThemePalette palette;
+  final KadambariThemePalette palette;
   final bool selected;
   final Color accent;
   final VoidCallback onTap;
@@ -175,7 +175,7 @@ class _ModeChoiceCard extends StatelessWidget {
             ),
             const SizedBox(height: 6),
             Text(
-              palette.id == VellumThemeId.custom ? 'Custom' : palette.label,
+              palette.id == KadambariThemeId.custom ? 'Custom' : palette.label,
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
               style: TextStyle(
@@ -201,7 +201,7 @@ class CustomThemeCustomizerCard extends StatefulWidget {
   });
 
   final CustomThemeConfig config;
-  final VellumThemePalette sheetPalette;
+  final KadambariThemePalette sheetPalette;
   final ValueChanged<CustomThemeConfig> onChanged;
   final bool showHeader;
 
@@ -259,18 +259,18 @@ class _CustomThemeCustomizerCardState extends State<CustomThemeCustomizerCard> {
               _SettingsRow(
                 label: 'Preset',
                 palette: palette,
-                trailing: PopupMenuButton<VellumThemePreset>(
+                trailing: PopupMenuButton<KadambariThemePreset>(
                   key: const ValueKey('custom_preset_dropdown'),
                   color: palette.hudSurface,
                   initialValue: config.preset,
                   onSelected: (next) {
-                    if (next == VellumThemePreset.custom) return;
+                    if (next == KadambariThemePreset.custom) return;
                     widget.onChanged(CustomThemeConfig.fromPreset(next));
                   },
                   itemBuilder: (_) => [
-                    for (final preset in VellumThemePreset.values)
-                      if (preset != VellumThemePreset.custom)
-                        PopupMenuItem<VellumThemePreset>(
+                    for (final preset in KadambariThemePreset.values)
+                      if (preset != KadambariThemePreset.custom)
+                        PopupMenuItem<KadambariThemePreset>(
                           value: preset,
                           child: Row(
                             children: [
@@ -429,7 +429,7 @@ class _SettingsRow extends StatelessWidget {
 
   final Key? rowKey;
   final String label;
-  final VellumThemePalette palette;
+  final KadambariThemePalette palette;
   final Widget trailing;
   final VoidCallback? onTap;
 
@@ -520,7 +520,7 @@ class _HexColorPickerDialog extends StatefulWidget {
 
   final String title;
   final Color initialColor;
-  final VellumThemePalette palette;
+  final KadambariThemePalette palette;
 
   @override
   State<_HexColorPickerDialog> createState() => _HexColorPickerDialogState();
@@ -556,7 +556,7 @@ class _HexColorPickerDialogState extends State<_HexColorPickerDialog> {
         'Custom ${widget.title}',
         style: TextStyle(color: palette.foreground, fontSize: 16),
       ),
-      content: VellumScrollableDialogContent(
+      content: KadambariScrollableDialogContent(
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
@@ -635,7 +635,7 @@ class _HexColorPickerDialogState extends State<_HexColorPickerDialog> {
                         color: palette.foreground,
                         fontSize: 12,
                         fontFamily: 'JetBrainsMono',
-                        fontFeatures: VellumResponsive.tabularFigures,
+                        fontFeatures: KadambariResponsive.tabularFigures,
                       ),
                     ),
                   ),

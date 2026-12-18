@@ -1,11 +1,11 @@
-# Vellum
+# Kadambari
 
 **An offline, air-gapped, native-canvas book and document reader built with Flutter and Rust.**
 
-Vellum transforms static PDFs and documents into crisp, reflowable typography with **zero network permissions**, **zero analytics**, and **zero cloud dependencies**. Every byte — extraction, reflow, full-text search, OCR, and annotations — runs locally on your device.
+Kadambari transforms static PDFs and documents into crisp, reflowable typography with **zero network permissions**, **zero analytics**, and **zero cloud dependencies**. Every byte — extraction, reflow, full-text search, OCR, and annotations — runs locally on your device.
 
-- **Releases (Direct APK):** [GitHub Releases](https://github.com/VirajRaundal/vellum/releases)
-- **Website Repository:** [VirajRaundal/vellum-web](https://github.com/VirajRaundal/vellum-web)
+- **Releases (Direct APK):** [GitHub Releases](https://github.com/VirajRaundal/kadambari/releases)
+- **Website Repository:** [VirajRaundal/kadambari-web](https://github.com/VirajRaundal/kadambari-web)
 - **License:** [MIT License](LICENSE)
 
 ---
@@ -24,7 +24,7 @@ Vellum transforms static PDFs and documents into crisp, reflowable typography wi
 
 ## Zero-Network Guarantee
 
-Vellum cannot connect to the internet. On Android, [android/app/src/main/AndroidManifest.xml](android/app/src/main/AndroidManifest.xml) explicitly strips both `android.permission.INTERNET` and `android.permission.ACCESS_NETWORK_STATE`:
+Kadambari cannot connect to the internet. On Android, [android/app/src/main/AndroidManifest.xml](android/app/src/main/AndroidManifest.xml) explicitly strips both `android.permission.INTERNET` and `android.permission.ACCESS_NETWORK_STATE`:
 
 ```xml
 <uses-permission android:name="android.permission.INTERNET" tools:node="remove" />
@@ -34,7 +34,7 @@ Vellum cannot connect to the internet. On Android, [android/app/src/main/Android
 You can verify any compiled APK yourself before installing:
 
 ```bash
-aapt2 dump permissions vellum-arm64-v8a.apk
+aapt2 dump permissions kadambari-arm64-v8a.apk
 ```
 
 ---
@@ -42,15 +42,15 @@ aapt2 dump permissions vellum-arm64-v8a.apk
 ## Install Without an App Store
 
 ### Android
-1. Download `vellum-arm64-v8a.apk` (or `vellum-universal.apk`) from [GitHub Releases](https://github.com/VirajRaundal/vellum/releases/latest).
+1. Download `kadambari-arm64-v8a.apk` (or `kadambari-universal.apk`) from [GitHub Releases](https://github.com/VirajRaundal/kadambari/releases/latest).
 2. Open the `.apk` on your device and allow **Install unknown apps** once when prompted.
 3. Or install over USB via ADB without losing existing books (`-r` upgrades in place):
    ```bash
-   adb install -r vellum-arm64-v8a.apk
+   adb install -r kadambari-arm64-v8a.apk
    ```
 
 ### iOS (Free Sideload via Xcode)
-Because Vellum has no paid developer entitlement requirements, you can install it onto your own iPhone for free using Xcode Personal Team signing:
+Because Kadambari has no paid developer entitlement requirements, you can install it onto your own iPhone for free using Xcode Personal Team signing:
 1. Run `cd ios && pod install && cd ..`.
 2. Open `ios/Runner.xcworkspace` in Xcode.
 3. Select the `Runner` target → **Signing & Capabilities**, choose your personal Apple ID Team, set a unique Bundle Identifier, plug in your iPhone, and press **Run**.
@@ -59,7 +59,7 @@ Because Vellum has no paid developer entitlement requirements, you can install i
 
 ## Build & Modify From Source
 
-Anyone can download, inspect, customize, and recompile Vellum.
+Anyone can download, inspect, customize, and recompile Kadambari.
 
 ### Prerequisites
 - **Flutter:** `>= 3.27.0` (built & tested on `3.44.1`)
@@ -69,8 +69,8 @@ Anyone can download, inspect, customize, and recompile Vellum.
 
 ### 1. Clone & Test
 ```bash
-git clone https://github.com/VirajRaundal/vellum.git
-cd vellum
+git clone https://github.com/VirajRaundal/kadambari.git
+cd kadambari
 
 # Run Rust tests & lints
 cd rust && cargo test --all-targets && cargo clippy --all-targets -- -D warnings && cd ..

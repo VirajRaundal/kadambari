@@ -53,7 +53,7 @@ class PdfCompactResult {
 
 class PdfRenderService {
   static const MethodChannel _channel =
-      MethodChannel('com.vellum.reader/pdf_render');
+      MethodChannel('com.kadambari.reader/pdf_render');
 
   static Future<PdfRenderedFile> renderPageToFile({
     required String pdfPath,
@@ -105,7 +105,7 @@ class PdfRenderService {
     final tmpDir = await getTemporaryDirectory();
     final scratchPath = p.join(
       tmpDir.path,
-      'vellum_render_${DateTime.now().microsecondsSinceEpoch}_$pageIndex.jpg',
+      'kadambari_render_${DateTime.now().microsecondsSinceEpoch}_$pageIndex.jpg',
     );
     try {
       await renderPageToFile(

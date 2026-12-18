@@ -126,7 +126,7 @@ pub fn render_chapter_xhtml(
 <head>
   <meta charset="UTF-8" />
   <title>{title}</title>
-  <link rel="stylesheet" type="text/css" href="../styles/vellum.css" />
+  <link rel="stylesheet" type="text/css" href="../styles/kadambari.css" />
 </head>
 <body>
 <section epub:type="chapter" role="doc-chapter">

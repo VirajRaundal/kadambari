@@ -44,10 +44,10 @@ app.*.map.json
 /android/app/profile
 /android/app/release
 
-# Project Vellum binary & build artifacts
+# Project Kadambari binary & build artifacts
 android/app/src/main/jniLibs/
 ios/Frameworks/pdfium.xcframework/
 rust/target/pdfium/
-rust/vellum_out/
+rust/kadambari_out/
 assets/dictionaries/*.db
 assets/dictionaries/*.db.zst

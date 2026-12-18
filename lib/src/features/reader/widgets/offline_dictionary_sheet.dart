@@ -2,20 +2,20 @@ import 'dart:async';
 import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:vellum/src/core/responsive/responsive_layout.dart';
-import 'package:vellum/src/core/theme/reader_theme.dart';
-import 'package:vellum/src/rust/api/dictionary.dart' as rust_dict;
+import 'package:kadambari/src/core/responsive/responsive_layout.dart';
+import 'package:kadambari/src/core/theme/reader_theme.dart';
+import 'package:kadambari/src/rust/api/dictionary.dart' as rust_dict;
 
 typedef DictionaryLookupFn = Future<rust_dict.DictionaryEntry?> Function(
   String word,
 );
 
-const MethodChannel _iosDictChannel = MethodChannel('com.vellum.reader/ios_dict');
+const MethodChannel _iosDictChannel = MethodChannel('com.kadambari.reader/ios_dict');
 
 Future<void> showOfflineDictionarySheet({
   required BuildContext context,
   required String word,
-  required VellumThemePalette palette,
+  required KadambariThemePalette palette,
   DictionaryLookupFn? lookupOverride,
 }) async {
   if (Platform.isIOS && lookupOverride == null) {
@@ -43,7 +43,7 @@ Future<void> showOfflineDictionarySheet({
     backgroundColor: palette.hudSurface,
     isScrollControlled: true,
     useSafeArea: true,
-    constraints: VellumResponsive.sheetConstraints(),
+    constraints: KadambariResponsive.sheetConstraints(),
     shape: const RoundedRectangleBorder(
       borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
     ),
@@ -71,7 +71,7 @@ class OfflineDictionarySheet extends StatefulWidget {
     this.lookupOverride,
   });
   final String initialWord;
-  final VellumThemePalette palette;
+  final KadambariThemePalette palette;
   final DictionaryLookupFn? lookupOverride;
 
   @override
@@ -337,7 +337,7 @@ class _SenseTile extends StatelessWidget {
   });
   final int index;
   final rust_dict.DictSense sense;
-  final VellumThemePalette palette;
+  final KadambariThemePalette palette;
   final ValueChanged<String> onTapSynonym;
 
   @override

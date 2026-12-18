@@ -1,5 +1,5 @@
-import 'package:vellum/src/features/reader/pagination/models.dart';
-import 'package:vellum/src/features/reader/state/reader_controller.dart';
+import 'package:kadambari/src/features/reader/pagination/models.dart';
+import 'package:kadambari/src/features/reader/state/reader_controller.dart';
 
 /// Extracts a concise opening snippet from a paginated [PageSlice] for scrubber previews.
 String buildPageSliceExcerpt(VirtualPageRef pageRef) {

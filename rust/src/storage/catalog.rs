@@ -1,4 +1,4 @@
-use crate::storage::db::{now_unix_ms, AnnotationKind, VellumDb};
+use crate::storage::db::{now_unix_ms, AnnotationKind, KadambariDb};
 use anyhow::Result;
 use rusqlite::{params, OptionalExtension};
 use serde::{Deserialize, Serialize};
@@ -120,7 +120,7 @@ const BOOK_SELECT_SQL: &str = "
     LEFT JOIN tags t ON t.tag_id = bt.tag_id AND t.deleted_at_hlc IS NULL
 ";
 
-pub fn find_live_book_by_sha256(db: &VellumDb, content_sha256: &str) -> Result<Option<String>> {
+pub fn find_live_book_by_sha256(db: &KadambariDb, content_sha256: &str) -> Result<Option<String>> {
     db.with_reader(|conn| {
         conn.query_row(
             "SELECT book_id FROM books WHERE content_sha256 = ?1 AND deleted_at_hlc IS NULL",
@@ -132,7 +132,7 @@ pub fn find_live_book_by_sha256(db: &VellumDb, content_sha256: &str) -> Result<O
     })
 }
 
-pub fn upsert_imported_book(db: &VellumDb, input: &ImportBookInput) -> Result<String> {
+pub fn upsert_imported_book(db: &KadambariDb, input: &ImportBookInput) -> Result<String> {
     let now_ms = now_unix_ms() as i64;
     let stamp = db.next_stamp();
     db.with_writer(|conn| {
@@ -212,7 +212,7 @@ pub fn upsert_imported_book(db: &VellumDb, input: &ImportBookInput) -> Result<St
 }
 
 pub fn record_reflow_recompile(
-    db: &VellumDb,
+    db: &KadambariDb,
     book_id: &str,
     total_chapters: u32,
     total_words: u32,
@@ -242,7 +242,7 @@ pub fn record_reflow_recompile(
 }
 
 pub fn record_repaired_book_stats(
-    db: &VellumDb,
+    db: &KadambariDb,
     book_id: &str,
     title: &str,
     author: Option<&str>,
@@ -266,7 +266,7 @@ pub fn record_repaired_book_stats(
 }
 
 pub fn update_book_metadata(
-    db: &VellumDb,
+    db: &KadambariDb,
     book_id: &str,
     title: &str,
     author: Option<&str>,
@@ -289,7 +289,7 @@ pub fn update_book_metadata(
     })
 }
 
-pub fn list_library_books(db: &VellumDb) -> Result<Vec<BookCatalogItem>> {
+pub fn list_library_books(db: &KadambariDb) -> Result<Vec<BookCatalogItem>> {
     db.with_reader(|conn| {
         let sql = format!(
             "{BOOK_SELECT_SQL}
@@ -303,7 +303,7 @@ pub fn list_library_books(db: &VellumDb) -> Result<Vec<BookCatalogItem>> {
     })
 }
 
-pub fn get_book_summary(db: &VellumDb, book_id: &str) -> Result<Option<BookCatalogItem>> {
+pub fn get_book_summary(db: &KadambariDb, book_id: &str) -> Result<Option<BookCatalogItem>> {
     db.with_reader(|conn| {
         let sql = format!(
             "{BOOK_SELECT_SQL}
@@ -316,7 +316,7 @@ pub fn get_book_summary(db: &VellumDb, book_id: &str) -> Result<Option<BookCatal
     })
 }
 
-pub fn get_reading_anchor(db: &VellumDb, book_id: &str) -> Result<Option<StoredReadingAnchor>> {
+pub fn get_reading_anchor(db: &KadambariDb, book_id: &str) -> Result<Option<StoredReadingAnchor>> {
     db.with_reader(|conn| {
         conn.query_row(
             "SELECT book_id, chapter_index, block_id, utf16_offset,
@@ -344,7 +344,7 @@ pub fn get_reading_anchor(db: &VellumDb, book_id: &str) -> Result<Option<StoredR
 }
 
 pub fn list_chapter_annotations(
-    db: &VellumDb,
+    db: &KadambariDb,
     book_id: &str,
     chapter_index: u32,
 ) -> Result<Vec<StoredHighlight>> {
@@ -364,7 +364,7 @@ pub fn list_chapter_annotations(
 }
 
 pub fn list_all_active_annotations_raw(
-    db: &VellumDb,
+    db: &KadambariDb,
     book_id: &str,
 ) -> Result<Vec<StoredHighlight>> {
     db.with_reader(|conn| {
@@ -383,7 +383,7 @@ pub fn list_all_active_annotations_raw(
 }
 
 pub fn update_reading_anchor_location_only(
-    db: &VellumDb,
+    db: &KadambariDb,
     book_id: &str,
     chapter_index: u32,
     block_id: u32,
@@ -420,7 +420,7 @@ pub fn update_reading_anchor_location_only(
 }
 
 pub fn remap_annotations_batch(
-    db: &VellumDb,
+    db: &KadambariDb,
     remaps: &[(&str, u32, u32, u32, u32, u32)],
 ) -> Result<()> {
     if remaps.is_empty() {
@@ -525,7 +525,7 @@ fn ensure_tag_in_tx(
 
 #[cfg(test)]
 pub fn assign_book_tag(
-    db: &VellumDb,
+    db: &KadambariDb,
     book_id: &str,
     tag_name: &str,
     color_hex: Option<&str>,
@@ -548,7 +548,7 @@ pub fn assign_book_tag(
     })
 }
 
-pub fn list_book_tag_names(db: &VellumDb, book_id: &str) -> Result<Vec<String>> {
+pub fn list_book_tag_names(db: &KadambariDb, book_id: &str) -> Result<Vec<String>> {
     db.with_reader(|conn| {
         let mut stmt = conn.prepare_cached(
             "SELECT t.name
@@ -562,7 +562,7 @@ pub fn list_book_tag_names(db: &VellumDb, book_id: &str) -> Result<Vec<String>> 
     })
 }
 
-pub fn list_library_shelves(db: &VellumDb) -> Result<Vec<ShelfSummary>> {
+pub fn list_library_shelves(db: &KadambariDb) -> Result<Vec<ShelfSummary>> {
     db.with_reader(|conn| {
         let mut stmt = conn.prepare_cached(
             "SELECT t.tag_id, t.name, t.color_hex, COUNT(DISTINCT b.book_id) AS book_count
@@ -586,7 +586,7 @@ pub fn list_library_shelves(db: &VellumDb) -> Result<Vec<ShelfSummary>> {
     })
 }
 
-pub fn create_shelf(db: &VellumDb, name: &str, color_hex: Option<&str>) -> Result<ShelfSummary> {
+pub fn create_shelf(db: &KadambariDb, name: &str, color_hex: Option<&str>) -> Result<ShelfSummary> {
     let trimmed = name.trim();
     anyhow::ensure!(!trimmed.is_empty(), "Shelf name cannot be empty");
     let clean_color = color_hex.map(str::trim).filter(|s| !s.is_empty());
@@ -613,7 +613,7 @@ pub fn create_shelf(db: &VellumDb, name: &str, color_hex: Option<&str>) -> Resul
     })
 }
 
-pub fn reorder_shelves(db: &VellumDb, ordered_names: &[String]) -> Result<Vec<ShelfSummary>> {
+pub fn reorder_shelves(db: &KadambariDb, ordered_names: &[String]) -> Result<Vec<ShelfSummary>> {
     let hlc = db.next_stamp();
     db.with_writer(|conn| {
         let tx = conn.transaction()?;
@@ -636,7 +636,7 @@ pub fn reorder_shelves(db: &VellumDb, ordered_names: &[String]) -> Result<Vec<Sh
     list_library_shelves(db)
 }
 
-pub fn rename_shelf(db: &VellumDb, old_name: &str, new_name: &str) -> Result<bool> {
+pub fn rename_shelf(db: &KadambariDb, old_name: &str, new_name: &str) -> Result<bool> {
     let clean_old = old_name.trim();
     let clean_new = new_name.trim();
     anyhow::ensure!(!clean_new.is_empty(), "Shelf name cannot be empty");
@@ -675,7 +675,7 @@ pub fn rename_shelf(db: &VellumDb, old_name: &str, new_name: &str) -> Result<boo
     })
 }
 
-pub fn delete_shelf(db: &VellumDb, name: &str) -> Result<bool> {
+pub fn delete_shelf(db: &KadambariDb, name: &str) -> Result<bool> {
     let trimmed = name.trim();
     if trimmed.is_empty() {
         return Ok(false);
@@ -708,7 +708,7 @@ pub fn delete_shelf(db: &VellumDb, name: &str) -> Result<bool> {
 }
 
 pub fn set_book_shelves(
-    db: &VellumDb,
+    db: &KadambariDb,
     book_id: &str,
     shelf_names: &[String],
 ) -> Result<Vec<String>> {
@@ -752,7 +752,7 @@ pub fn set_book_shelves(
 }
 
 pub fn list_all_annotations(
-    db: &VellumDb,
+    db: &KadambariDb,
     book_id: Option<&str>,
     color_token: Option<&str>,
     notes_only: bool,
@@ -804,7 +804,7 @@ pub fn list_all_annotations(
     })
 }
 
-pub fn soft_delete_book(db: &VellumDb, book_id: &str) -> Result<bool> {
+pub fn soft_delete_book(db: &KadambariDb, book_id: &str) -> Result<bool> {
     let hlc = db.next_stamp();
     db.with_writer(|conn| {
         let tx = conn.transaction()?;
@@ -908,9 +908,9 @@ mod tests {
 
     #[test]
     fn catalog_imports_tags_remaps_and_soft_deletes() -> Result<()> {
-        let db_path = std::env::temp_dir().join(format!("vellum_catalog_{}.db", std::process::id()));
+        let db_path = std::env::temp_dir().join(format!("kadambari_catalog_{}.db", std::process::id()));
         cleanup_db(&db_path);
-        let db = VellumDb::open(&db_path)?;
+        let db = KadambariDb::open(&db_path)?;
 
         let id = upsert_imported_book(
             &db,
@@ -994,9 +994,9 @@ mod tests {
 
     #[test]
     fn shelf_crud_and_library_annotations_work() -> Result<()> {
-        let db_path = std::env::temp_dir().join(format!("vellum_shelves_{}.db", std::process::id()));
+        let db_path = std::env::temp_dir().join(format!("kadambari_shelves_{}.db", std::process::id()));
         cleanup_db(&db_path);
-        let db = VellumDb::open(&db_path)?;
+        let db = KadambariDb::open(&db_path)?;
         upsert_imported_book(
             &db,
             &ImportBookInput {

@@ -1,10 +1,10 @@
 import 'package:flutter/material.dart';
-import 'package:vellum/src/features/reader/pagination/models.dart';
-import 'package:vellum/src/features/reader/pagination/paginator.dart';
+import 'package:kadambari/src/features/reader/pagination/models.dart';
+import 'package:kadambari/src/features/reader/pagination/paginator.dart';
 
-class VellumPagePainter extends CustomPainter {
+class KadambariPagePainter extends CustomPainter {
 
-  VellumPagePainter({
+  KadambariPagePainter({
     required this.slice,
     required this.chapter,
     required this.painterPool,
@@ -55,7 +55,7 @@ class VellumPagePainter extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(covariant VellumPagePainter old) =>
+  bool shouldRepaint(covariant KadambariPagePainter old) =>
       old.slice != slice ||
       old.highlights != highlights ||
       old.painterPool != painterPool;

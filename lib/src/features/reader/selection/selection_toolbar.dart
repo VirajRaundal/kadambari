@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
-import 'package:vellum/src/core/responsive/responsive_layout.dart';
-import 'package:vellum/src/core/theme/reader_theme.dart';
-import 'package:vellum/src/features/reader/selection/selection_resolver.dart';
+import 'package:kadambari/src/core/responsive/responsive_layout.dart';
+import 'package:kadambari/src/core/theme/reader_theme.dart';
+import 'package:kadambari/src/features/reader/selection/selection_resolver.dart';
 
 class SelectionFloatingToolbar extends StatelessWidget {
 
@@ -18,7 +18,7 @@ class SelectionFloatingToolbar extends StatelessWidget {
     required this.onCopy,
     this.onSourcePeek,
   });
-  final VellumThemePalette palette;
+  final KadambariThemePalette palette;
   final HighlightColorToken activeColor;
   final bool isExistingHighlight;
   final String? singleWord;
@@ -159,7 +159,7 @@ class _ToolbarAction extends StatelessWidget {
   });
   final IconData icon;
   final String label;
-  final VellumThemePalette palette;
+  final KadambariThemePalette palette;
   final VoidCallback onTap;
 
   @override
@@ -199,7 +199,7 @@ class HighlightNoteResult {
 
 Future<HighlightNoteResult?> showHighlightNoteSheet({
   required BuildContext context,
-  required VellumThemePalette palette,
+  required KadambariThemePalette palette,
   required String quotedText,
   required HighlightColorToken initialColor,
   String? initialNoteMarkdown,
@@ -207,7 +207,7 @@ Future<HighlightNoteResult?> showHighlightNoteSheet({
     context: context,
     isScrollControlled: true,
     useSafeArea: true,
-    constraints: VellumResponsive.sheetConstraints(),
+    constraints: KadambariResponsive.sheetConstraints(),
     backgroundColor: palette.hudSurface,
     shape: const RoundedRectangleBorder(
       borderRadius: BorderRadius.vertical(top: Radius.circular(22)),
@@ -228,7 +228,7 @@ class _HighlightNoteSheet extends StatefulWidget {
     required this.initialColor,
     this.initialNoteMarkdown,
   });
-  final VellumThemePalette palette;
+  final KadambariThemePalette palette;
   final String quotedText;
   final HighlightColorToken initialColor;
   final String? initialNoteMarkdown;

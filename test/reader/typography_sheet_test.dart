@@ -1,13 +1,13 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:vellum/src/core/theme/reader_theme.dart';
-import 'package:vellum/src/features/reader/physics/vellum_page_physics.dart';
-import 'package:vellum/src/features/reader/widgets/curl_page_deck.dart';
-import 'package:vellum/src/features/reader/widgets/reader_gesture_layer.dart';
-import 'package:vellum/src/features/reader/widgets/typography_sheet.dart';
+import 'package:kadambari/src/core/theme/reader_theme.dart';
+import 'package:kadambari/src/features/reader/physics/kadambari_page_physics.dart';
+import 'package:kadambari/src/features/reader/widgets/curl_page_deck.dart';
+import 'package:kadambari/src/features/reader/widgets/reader_gesture_layer.dart';
+import 'package:kadambari/src/features/reader/widgets/typography_sheet.dart';
 
 void main() {
-  testWidgets('VellumTypographySheet fires theme, font, slider, and toggle callbacks', (
+  testWidgets('KadambariTypographySheet fires theme, font, slider, and toggle callbacks', (
     WidgetTester tester,
   ) async {
     var dragStarted = 0;
@@ -19,7 +19,7 @@ void main() {
         home: Scaffold(
           body: Align(
             alignment: Alignment.bottomCenter,
-            child: VellumTypographySheet(
+            child: KadambariTypographySheet(
               initialSettings: const TypographySettings(),
               onDragStart: () => dragStarted++,
               onLiveChanged: liveUpdates.add,
@@ -39,8 +39,8 @@ void main() {
 
     await tester.tap(find.byKey(const ValueKey('theme_swatch_oled')));
     await tester.pump();
-    expect(liveUpdates.last.themeId, VellumThemeId.oled);
-    expect(committedUpdates.last.themeId, VellumThemeId.oled);
+    expect(liveUpdates.last.themeId, KadambariThemeId.oled);
+    expect(committedUpdates.last.themeId, KadambariThemeId.oled);
 
     // 2. Horizontally scrolling 10-font list switches cleanly.
     expect(find.text('OpenDyslexic'), findsNothing);
@@ -105,8 +105,8 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('Pure White').last);
     await tester.pumpAndSettle();
-    expect(committedUpdates.last.themeId, VellumThemeId.custom);
-    expect(committedUpdates.last.customTheme.preset, VellumThemePreset.pureWhite);
+    expect(committedUpdates.last.themeId, KadambariThemeId.custom);
+    expect(committedUpdates.last.customTheme.preset, KadambariThemePreset.pureWhite);
   });
 
   testWidgets('ReaderGestureLayer routes tap zones, HUD dismissal, and two-finger X-Ray peek', (
@@ -212,11 +212,11 @@ void main() {
             child: CurlPageDeck(
               controller: controller,
               itemCount: 3,
-              physics: const VellumPagePhysics(),
-              palette: VellumThemePalette.fromId(VellumThemeId.paper),
+              physics: const KadambariPagePhysics(),
+              palette: KadambariThemePalette.fromId(KadambariThemeId.paper),
               onPageChanged: (index) => settledPage = index,
               pageBuilder: (_, index) => ColoredBox(
-                color: VellumThemePalette.fromId(VellumThemeId.paper).background,
+                color: KadambariThemePalette.fromId(KadambariThemeId.paper).background,
                 child: Center(child: Text('Page ${index + 1}')),
               ),
             ),
@@ -286,7 +286,7 @@ void main() {
     await tester.pumpWidget(
       MaterialApp(
         home: Scaffold(
-          body: VellumTypographySheet(
+          body: KadambariTypographySheet(
             initialSettings: const TypographySettings(),
             onDragStart: () {},
             onLiveChanged: (_) {},

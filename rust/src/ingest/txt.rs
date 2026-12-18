@@ -64,7 +64,7 @@ fn decode_utf16_be(bytes: &[u8]) -> String {
     String::from_utf16_lossy(&units)
 }
 
-/// Parses a plain-text `.txt` book into Vellum's canonical bundle.
+/// Parses a plain-text `.txt` book into Kadambari's canonical bundle.
 pub fn parse_txt_book(book_id: &str, path: &Path, fallback_title: &str) -> Result<IngestedBook> {
     let bytes = fs::read(path).with_context(|| format!("Failed reading {}", path.display()))?;
     if looks_binary(&bytes) {
@@ -97,7 +97,7 @@ pub enum PlainBlockKind {
     SceneBreak,
 }
 
-/// Converts plain text into Vellum's canonical structured chapters & manifest.
+/// Converts plain text into Kadambari's canonical structured chapters & manifest.
 pub fn ingest_plain_text(
     book_id: &str,
     raw_text: &str,
@@ -126,7 +126,7 @@ pub fn ingest_plain_text(
     build_book_from_plain_blocks(book_id, &title, author, source_format, blocks)
 }
 
-/// Shared structured builder converting heading/paragraph blocks into split Vellum chapters.
+/// Shared structured builder converting heading/paragraph blocks into split Kadambari chapters.
 pub fn build_book_from_plain_blocks(
     book_id: &str,
     title: &str,
@@ -322,7 +322,7 @@ mod tests {
 
     #[test]
     fn parses_txt_with_chapters_scene_breaks_and_rtl() {
-        let dir = std::env::temp_dir().join("vellum_test_txt");
+        let dir = std::env::temp_dir().join("kadambari_test_txt");
         let _ = fs::create_dir_all(&dir);
         let path = dir.join("novel.txt");
         fs::write(

@@ -2,7 +2,7 @@ import 'dart:math' as math;
 import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
-import 'package:vellum/src/core/theme/reader_theme.dart';
+import 'package:kadambari/src/core/theme/reader_theme.dart';
 
 /// Zero-saveLayer Kindle-style page-curl deck layered over a standard
 /// [PageView] scroll physics surface.
@@ -26,7 +26,7 @@ class CurlPageDeck extends StatefulWidget {
   final int itemCount;
   final ScrollPhysics physics;
   final ValueChanged<int> onPageChanged;
-  final VellumThemePalette palette;
+  final KadambariThemePalette palette;
   final Widget Function(BuildContext context, int index) pageBuilder;
   final bool isRtl;
 

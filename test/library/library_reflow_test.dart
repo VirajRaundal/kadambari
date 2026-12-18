@@ -3,16 +3,16 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:vellum/src/core/theme/reader_theme.dart';
-import 'package:vellum/src/features/library/library_screen.dart';
-import 'package:vellum/src/features/library/state/library_controller.dart';
-import 'package:vellum/src/features/library/widgets/global_search_sheet.dart';
-import 'package:vellum/src/features/reader/pagination/models.dart';
-import 'package:vellum/src/features/reader/services/pdf_render_service.dart';
-import 'package:vellum/src/features/reflow_studio/models/reflow_config_dto.dart';
-import 'package:vellum/src/features/reflow_studio/widgets/pdf_margin_crop_canvas.dart';
-import 'package:vellum/src/rust/storage/catalog.dart';
-import 'package:vellum/src/rust/storage/db.dart';
+import 'package:kadambari/src/core/theme/reader_theme.dart';
+import 'package:kadambari/src/features/library/library_screen.dart';
+import 'package:kadambari/src/features/library/state/library_controller.dart';
+import 'package:kadambari/src/features/library/widgets/global_search_sheet.dart';
+import 'package:kadambari/src/features/reader/pagination/models.dart';
+import 'package:kadambari/src/features/reader/services/pdf_render_service.dart';
+import 'package:kadambari/src/features/reflow_studio/models/reflow_config_dto.dart';
+import 'package:kadambari/src/features/reflow_studio/widgets/pdf_margin_crop_canvas.dart';
+import 'package:kadambari/src/rust/storage/catalog.dart';
+import 'package:kadambari/src/rust/storage/db.dart';
 
 class _StubLibraryController extends LibraryController {
   @override
@@ -142,7 +142,7 @@ void main() {
 
     final span = buildHighlightedSnippetSpan(
       'Gravity \x01curves\x02 spacetime',
-      VellumThemePalette.sepia,
+      KadambariThemePalette.sepia,
     );
     expect(span.children!.length, 3);
 
@@ -150,7 +150,7 @@ void main() {
       MaterialApp(
         home: Scaffold(
           body: GlobalSearchSheet(
-            palette: VellumThemePalette.sepia,
+            palette: KadambariThemePalette.sepia,
             onSelectHit: (bookId, anchor) {
               jumpedBookId = bookId;
               jumpedAnchor = anchor;
@@ -398,7 +398,7 @@ void main() {
                 pageIndex: 0,
                 cropRect: latestCrop,
                 nightInvert: false,
-                palette: VellumThemePalette.paper,
+                palette: KadambariThemePalette.paper,
                 onCropChanged: (r) => setState(() => latestCrop = r),
                 frameLoaderOverride: (_, __) async => PdfRawFrame(
                   width: 30,

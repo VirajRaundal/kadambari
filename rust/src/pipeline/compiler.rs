@@ -15,7 +15,7 @@ use crate::storage::catalog::{
     list_all_active_annotations_raw, remap_annotations_batch,
     update_reading_anchor_location_only,
 };
-use crate::storage::db::VellumDb;
+use crate::storage::db::KadambariDb;
 use anyhow::{Context, Result};
 use std::fs::{self, File};
 use std::io::Write;
@@ -56,7 +56,7 @@ pub fn load_dehyphen_fst_from_file(path: &Path) -> Result<()> {
 }
 
 pub fn compile_geometry_to_bundle(
-    db: Option<&VellumDb>,
+    db: Option<&KadambariDb>,
     book_id: &str,
     book_dir: &Path,
     geom: &CachedBookGeometry,
@@ -121,10 +121,10 @@ pub fn compile_geometry_to_bundle(
 
     write_bundle_atomically(book_dir, &compiled, false)?;
 
-    if let Some(vellum_db) = db {
-        vellum_db.replace_book_fts_index(book_id, &compiled.chapters)?;
+    if let Some(kadambari_db) = db {
+        kadambari_db.replace_book_fts_index(book_id, &compiled.chapters)?;
         if is_recompile {
-            remap_existing_user_anchors(vellum_db, book_id, &compiled)?;
+            remap_existing_user_anchors(kadambari_db, book_id, &compiled)?;
         }
     }
 
@@ -346,7 +346,7 @@ pub fn write_bundle_atomically(
 }
 
 fn remap_existing_user_anchors(
-    db: &VellumDb,
+    db: &KadambariDb,
     book_id: &str,
     compiled: &CompiledBook,
 ) -> Result<()> {
@@ -443,14 +443,14 @@ mod tests {
 
     #[test]
     fn compiles_bundle_atomically_updates_fts_and_remaps_anchors() -> Result<()> {
-        let base = std::env::temp_dir().join(format!("vellum_compiler_{}", std::process::id()));
+        let base = std::env::temp_dir().join(format!("kadambari_compiler_{}", std::process::id()));
         if base.exists() {
             fs::remove_dir_all(&base)?;
         }
         let book_dir = base.join("book-1");
-        let db_path = base.join("vellum.db");
+        let db_path = base.join("kadambari.db");
 
-        let db = VellumDb::open(&db_path)?;
+        let db = KadambariDb::open(&db_path)?;
         upsert_imported_book(
             &db,
             &ImportBookInput {
@@ -544,13 +544,13 @@ mod tests {
 
     #[test]
     fn test_book_storage_budget() -> Result<()> {
-        let base = std::env::temp_dir().join(format!("vellum_budget_{}", std::process::id()));
+        let base = std::env::temp_dir().join(format!("kadambari_budget_{}", std::process::id()));
         if base.exists() {
             fs::remove_dir_all(&base)?;
         }
         let book_dir = base.join("books").join("budget-book");
-        let db_path = base.join("vellum_library.db");
-        let db = VellumDb::open(&db_path)?;
+        let db_path = base.join("kadambari_library.db");
+        let db = KadambariDb::open(&db_path)?;
 
         upsert_imported_book(
             &db,
@@ -558,7 +558,7 @@ mod tests {
                 book_id: "budget-book".into(),
                 content_sha256: "sha_budget".into(),
                 title: "Storage Budget Audit".into(),
-                author: Some("Vellum Benchmark".into()),
+                author: Some("Kadambari Benchmark".into()),
                 language: "en".into(),
                 source_format: "pdf".into(),
                 total_source_pages: 40,
@@ -611,7 +611,7 @@ mod tests {
             schema_version: 1,
             total_source_pages: 40,
             title: "Storage Budget Audit".into(),
-            author: Some("Vellum Benchmark".into()),
+            author: Some("Kadambari Benchmark".into()),
             language: "en".into(),
             outline: Vec::new(),
             pages,

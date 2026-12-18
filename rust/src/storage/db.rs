@@ -69,14 +69,14 @@ impl AnnotationKind {
     }
 }
 
-pub struct VellumDb {
+pub struct KadambariDb {
     writer: Mutex<Connection>,
     reader: Mutex<Connection>,
     stamp_seq: AtomicU64,
     db_dir: PathBuf,
 }
 
-impl VellumDb {
+impl KadambariDb {
     pub fn open(db_path: &Path) -> Result<Self> {
         let db_dir = db_path
             .parent()
@@ -550,7 +550,7 @@ mod tests {
     use std::sync::Arc;
 
     fn temp_db_path(name: &str) -> PathBuf {
-        std::env::temp_dir().join(format!("vellum_{name}_{}.db", std::process::id()))
+        std::env::temp_dir().join(format!("kadambari_{name}_{}.db", std::process::id()))
     }
 
     fn cleanup_db(path: &Path) {
@@ -559,7 +559,7 @@ mod tests {
         let _ = fs::remove_file(format!("{}-shm", path.display()));
     }
 
-    fn seed_book(db: &VellumDb, book_id: &str) -> Result<()> {
+    fn seed_book(db: &KadambariDb, book_id: &str) -> Result<()> {
         upsert_imported_book(
             db,
             &ImportBookInput {
@@ -584,7 +584,7 @@ mod tests {
     fn stamps_stay_strictly_monotonic() {
         let db_path = temp_db_path("stamps");
         cleanup_db(&db_path);
-        let db = VellumDb::open(&db_path).unwrap();
+        let db = KadambariDb::open(&db_path).unwrap();
         let s1 = db.next_stamp();
         let s2 = db.next_stamp();
         assert!(s2 > s1);
@@ -593,13 +593,13 @@ mod tests {
 
     #[test]
     fn wal_concurrent_reads_and_hostile_fts5_queries() -> Result<()> {
-        let test_dir = std::env::temp_dir().join(format!("vellum_wal_fts_dir_{}", std::process::id()));
+        let test_dir = std::env::temp_dir().join(format!("kadambari_wal_fts_dir_{}", std::process::id()));
         if test_dir.exists() {
             fs::remove_dir_all(&test_dir)?;
         }
         fs::create_dir_all(&test_dir)?;
-        let db_path = test_dir.join("vellum.db");
-        let db = Arc::new(VellumDb::open(&db_path)?);
+        let db_path = test_dir.join("kadambari.db");
+        let db = Arc::new(KadambariDb::open(&db_path)?);
         seed_book(&db, "book-1")?;
 
         let chapters = vec![ChapterDoc {
@@ -679,7 +679,7 @@ mod tests {
     fn annotation_upsert_and_tombstone() -> Result<()> {
         let db_path = temp_db_path("ann_tomb");
         cleanup_db(&db_path);
-        let db = VellumDb::open(&db_path)?;
+        let db = KadambariDb::open(&db_path)?;
         seed_book(&db, "book-2")?;
 
         let input = UpsertAnnotationInput {

@@ -5,7 +5,7 @@ plugins {
 }
 
 android {
-    namespace = "com.vellum.reader"
+    namespace = "com.kadambari.reader"
     compileSdk = 36
     ndkVersion = "28.2.13676358"
 
@@ -15,7 +15,7 @@ android {
     }
 
     defaultConfig {
-        applicationId = "com.vellum.reader"
+        applicationId = "com.kadambari.reader"
         minSdk = 28
         targetSdk = 35
         versionCode = flutter.versionCode

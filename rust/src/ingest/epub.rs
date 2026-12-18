@@ -43,7 +43,7 @@ struct OpfPackage {
     spine_idrefs: Vec<String>,
 }
 
-/// Parses an unencrypted EPUB 2 / EPUB 3 archive into Vellum's canonical bundle.
+/// Parses an unencrypted EPUB 2 / EPUB 3 archive into Kadambari's canonical bundle.
 pub fn parse_epub_book(book_id: &str, path: &Path, fallback_title: &str) -> Result<IngestedBook> {
     let file = File::open(path).with_context(|| format!("Failed opening {}", path.display()))?;
     let mut zip = ZipArchive::new(file).context("Invalid EPUB archive (not a valid ZIP file)")?;
@@ -1352,7 +1352,7 @@ mod tests {
 
     #[test]
     fn parses_synthetic_epub_with_utf16_spans_footnotes_and_images() {
-        let dir = std::env::temp_dir().join("vellum_test_epub");
+        let dir = std::env::temp_dir().join("kadambari_test_epub");
         let _ = std::fs::create_dir_all(&dir);
         let epub_path = dir.join("sample.epub");
 

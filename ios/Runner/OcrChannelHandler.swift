@@ -3,7 +3,7 @@ import Vision
 import UIKit
 
 final class OcrChannelHandler: NSObject {
-    private let ocrQueue = DispatchQueue(label: "com.vellum.ocr.vision", qos: .userInitiated)
+    private let ocrQueue = DispatchQueue(label: "com.kadambari.ocr.vision", qos: .userInitiated)
 
     func handle(_ call: FlutterMethodCall, result: @escaping FlutterResult) {
         guard call.method == "recognizePage",
@@ -69,7 +69,7 @@ final class OcrChannelHandler: NSObject {
                     let visionRect = (try? candidate.boundingBox(for: swiftRange)?.boundingBox)
                         ?? obs.boundingBox
 
-                    // Flip Vision bottom-left [0..1] -> Vellum top-left [0..1]
+                    // Flip Vision bottom-left [0..1] -> Kadambari top-left [0..1]
                     extractedSpans.append([
                         "text": word,
                         "x0": Double(visionRect.origin.x).clamped01(),

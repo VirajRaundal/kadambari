@@ -985,7 +985,7 @@ mod tests {
                 width_pt: 432.0,
                 height_pt: 648.0,
                 lines: vec![
-                    vline(0, "Vellum Guide", [0.12, 0.04, 0.35, 0.06], 9.0, SpanStyle::Normal),
+                    vline(0, "Kadambari Guide", [0.12, 0.04, 0.35, 0.06], 9.0, SpanStyle::Normal),
                     vline(0, "Body line one on page zero.", [0.12, 0.20, 0.88, 0.22], 11.0, SpanStyle::Normal),
                     vline(0, "1", [0.49, 0.94, 0.51, 0.96], 9.0, SpanStyle::Normal),
                 ],
@@ -1005,7 +1005,7 @@ mod tests {
                 width_pt: 432.0,
                 height_pt: 648.0,
                 lines: vec![
-                    vline(2, "Vellum Guide", [0.12, 0.04, 0.35, 0.06], 9.0, SpanStyle::Normal),
+                    vline(2, "Kadambari Guide", [0.12, 0.04, 0.35, 0.06], 9.0, SpanStyle::Normal),
                     vline(2, "Body line two on page two.", [0.12, 0.20, 0.88, 0.22], 11.0, SpanStyle::Normal),
                     vline(2, "3", [0.49, 0.94, 0.51, 0.96], 9.0, SpanStyle::Normal),
                 ],
@@ -1073,7 +1073,7 @@ mod tests {
                         style: SpanStyle::Normal,
                     },
                     VisualSpan {
-                        text: "Vellum".to_string(),
+                        text: "Kadambari".to_string(),
                         rect: NormRect::new_clamped(0.16, 0.30, 0.30, 0.32),
                         font_size_pt: 11.0,
                         style: SpanStyle::Italic,
@@ -1102,15 +1102,15 @@ mod tests {
         ));
         match &blocks[2] {
             SemanticBlock::Paragraph { text, spans, .. } => {
-                assert_eq!(text, "📖 Vellum");
+                assert_eq!(text, "📖 Kadambari");
                 assert_eq!(spans.len(), 1);
                 // "📖 " is 2 UTF-16 code units for the surrogate pair + 1 space = 3
                 assert_eq!(spans[0].start, 3);
-                assert_eq!(spans[0].end, 9);
+                assert_eq!(spans[0].end, 12);
                 let utf16: Vec<u16> = text.encode_utf16().collect();
                 assert_eq!(
                     String::from_utf16(&utf16[spans[0].start as usize..spans[0].end as usize]).unwrap(),
-                    "Vellum"
+                    "Kadambari"
                 );
             }
             other => panic!("expected Paragraph, got {other:?}"),

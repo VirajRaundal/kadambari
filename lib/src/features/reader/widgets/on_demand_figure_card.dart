@@ -1,12 +1,13 @@
 import 'dart:async';
 import 'dart:io';
 import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
+import 'package:kadambari/src/core/theme/reader_theme.dart';
+import 'package:kadambari/src/features/reader/pagination/models.dart';
+import 'package:kadambari/src/features/reader/services/pdf_render_service.dart';
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
-import 'package:vellum/src/core/theme/reader_theme.dart';
-import 'package:vellum/src/features/reader/pagination/models.dart';
-import 'package:vellum/src/features/reader/services/pdf_render_service.dart';
 
 typedef FigureCropRenderFn = Future<void> Function({
   required String pdfPath,
@@ -39,7 +40,7 @@ class FigureCacheManager {
       return cacheDirOverride!;
     }
     final tmp = await getTemporaryDirectory();
-    final dir = Directory(p.join(tmp.path, 'vellum_fig_cache'));
+    final dir = Directory(p.join(tmp.path, 'kadambari_fig_cache'));
     if (!dir.existsSync()) {
       await dir.create(recursive: true);
     }
@@ -66,7 +67,7 @@ class FigureCacheManager {
     }
   }
 
-  /// Synchronizes cache eviction so total bytes under `vellum_fig_cache/` stay <= [maxBytes].
+  /// Synchronizes cache eviction so total bytes under `kadambari_fig_cache/` stay <= [maxBytes].
   Future<void> evictIfNeeded() {
     final next = _writeLock.then((_) => _runEvictionPass());
     _writeLock = next.catchError((_) {});
@@ -124,7 +125,7 @@ class OnDemandFigureCard extends StatefulWidget {
   final String? bookDir;
   final String pdfPath;
   final HybridFigureBlock block;
-  final VellumThemePalette palette;
+  final KadambariThemePalette palette;
   final FigureCacheManager? cacheManager;
   final FigureCropRenderFn? renderOverride;
 

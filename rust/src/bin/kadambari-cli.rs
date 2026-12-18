@@ -5,27 +5,27 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
-use vellum_core::backend::lopdf_extract::LopdfBackend;
-use vellum_core::backend::PdfBackend;
-use vellum_core::export::epub::{export_book_to_epub, EpubImagePolicy};
-use vellum_core::ingest::{
+use kadambari_core::backend::lopdf_extract::LopdfBackend;
+use kadambari_core::backend::PdfBackend;
+use kadambari_core::export::epub::{export_book_to_epub, EpubImagePolicy};
+use kadambari_core::ingest::{
     doc::parse_doc_book, docx::parse_docx_book, epub::parse_epub_book, mobi::parse_mobi_book,
     sniff_book_format, txt::parse_txt_book,
 };
-use vellum_core::model::{BookSourceFormat, NormRect, ReflowConfig, SplitStrategyUsed};
-use vellum_core::pipeline::compiler::write_bundle_atomically;
-use vellum_core::pipeline::chapters::{
+use kadambari_core::model::{BookSourceFormat, NormRect, ReflowConfig, SplitStrategyUsed};
+use kadambari_core::pipeline::compiler::write_bundle_atomically;
+use kadambari_core::pipeline::chapters::{
     compile_chapters_and_manifest, BookMetadataInput, ChapterSplitConfig, CompiledBook, ProfileHints,
 };
-use vellum_core::pipeline::compiler::annotate_blocks;
-use vellum_core::pipeline::reflow::{
+use kadambari_core::pipeline::compiler::annotate_blocks;
+use kadambari_core::pipeline::reflow::{
     normalize_and_dehyphenate, profile_document, stitch_paragraphs, strip_headers_and_footers,
 };
-use vellum_core::pipeline::stage0::{process_raw_page, PageLines, Stage0Config};
+use kadambari_core::pipeline::stage0::{process_raw_page, PageLines, Stage0Config};
 
-/// Project Vellum Desktop PDF Reflow Harness & EPUB Validator
+/// Project Kadambari Desktop PDF Reflow Harness & EPUB Validator
 #[derive(Parser, Debug)]
-#[command(name = "vellum-cli", version, about)]
+#[command(name = "kadambari-cli", version, about)]
 struct Cli {
     /// Path to the local PDF book to process
     input_pdf: PathBuf,
@@ -97,13 +97,13 @@ fn main() -> Result<()> {
         .input_pdf
         .file_stem()
         .and_then(|s| s.to_str())
-        .unwrap_or("vellum_book")
+        .unwrap_or("kadambari_book")
         .to_string();
 
     let out_dir = cli
         .out_dir
         .clone()
-        .unwrap_or_else(|| PathBuf::from("vellum_out").join(&book_slug));
+        .unwrap_or_else(|| PathBuf::from("kadambari_out").join(&book_slug));
     fs::create_dir_all(out_dir.join("chapters"))?;
 
     let crop_rect = match &cli.crop {
@@ -350,7 +350,7 @@ fn load_dictionary(path: Option<&Path>) -> Result<HashSet<String>> {
 fn print_report(
     pdf_path: &Path,
     compiled: &CompiledBook,
-    profile: &vellum_core::pipeline::reflow::DocumentProfile,
+    profile: &kadambari_core::pipeline::reflow::DocumentProfile,
     timings: &StageTimings,
     total_wall: Duration,
     raw_lines: usize,
@@ -371,7 +371,7 @@ fn print_report(
     };
 
     println!("\n======================================================================");
-    println!("  PROJECT VELLUM — REFLOW BENCHMARK & DIAGNOSTIC REPORT");
+    println!("  PROJECT KADAMBARI — REFLOW BENCHMARK & DIAGNOSTIC REPORT");
     println!("======================================================================");
     println!("  File         : {}", pdf_path.display());
     println!(

@@ -16,23 +16,23 @@ import UIKit
 
   func didInitializeImplicitFlutterEngine(_ engineBridge: FlutterImplicitEngineBridge) {
     GeneratedPluginRegistrant.register(with: engineBridge.pluginRegistry)
-    if let registrar = engineBridge.pluginRegistry.registrar(forPlugin: "com.vellum.reader.ocr") {
+    if let registrar = engineBridge.pluginRegistry.registrar(forPlugin: "com.kadambari.reader.ocr") {
       let channel = FlutterMethodChannel(
-        name: "com.vellum.reader/ocr",
+        name: "com.kadambari.reader/ocr",
         binaryMessenger: registrar.messenger()
       )
       channel.setMethodCallHandler(ocrHandler.handle)
     }
-    if let registrar = engineBridge.pluginRegistry.registrar(forPlugin: "com.vellum.reader.pdf_render") {
+    if let registrar = engineBridge.pluginRegistry.registrar(forPlugin: "com.kadambari.reader.pdf_render") {
       let channel = FlutterMethodChannel(
-        name: "com.vellum.reader/pdf_render",
+        name: "com.kadambari.reader/pdf_render",
         binaryMessenger: registrar.messenger()
       )
       channel.setMethodCallHandler(pdfRenderHandler.handle)
     }
-    if let registrar = engineBridge.pluginRegistry.registrar(forPlugin: "com.vellum.reader.ios_dict") {
+    if let registrar = engineBridge.pluginRegistry.registrar(forPlugin: "com.kadambari.reader.ios_dict") {
       let channel = FlutterMethodChannel(
-        name: "com.vellum.reader/ios_dict",
+        name: "com.kadambari.reader/ios_dict",
         binaryMessenger: registrar.messenger()
       )
       channel.setMethodCallHandler(iosDictHandler.handle)

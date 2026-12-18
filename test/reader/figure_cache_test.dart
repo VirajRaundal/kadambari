@@ -2,9 +2,9 @@ import 'dart:convert';
 import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:vellum/src/core/theme/reader_theme.dart';
-import 'package:vellum/src/features/reader/pagination/models.dart';
-import 'package:vellum/src/features/reader/widgets/on_demand_figure_card.dart';
+import 'package:kadambari/src/core/theme/reader_theme.dart';
+import 'package:kadambari/src/features/reader/pagination/models.dart';
+import 'package:kadambari/src/features/reader/widgets/on_demand_figure_card.dart';
 
 // Valid 1x1 transparent PNG bytes so Image.file decodes cleanly in widget tests.
 final List<int> _transparent1x1Png = base64Decode(
@@ -14,7 +14,7 @@ final List<int> _transparent1x1Png = base64Decode(
 void main() {
   test('FigureCacheManager evicts least recently modified files past budget',
       () async {
-    final tmp = await Directory.systemTemp.createTemp('vellum_fig_lru_');
+    final tmp = await Directory.systemTemp.createTemp('kadambari_fig_lru_');
     try {
       final manager = FigureCacheManager(
         maxBytes: 2500,
@@ -45,7 +45,7 @@ void main() {
   testWidgets('OnDemandFigureCard renders once and serves subsequent build from cache',
       (WidgetTester tester) async {
     final tmp = (await tester.runAsync(
-      () => Directory.systemTemp.createTemp('vellum_fig_card_'),
+      () => Directory.systemTemp.createTemp('kadambari_fig_card_'),
     ))!;
     try {
       final manager = FigureCacheManager(cacheDirOverride: tmp);
@@ -69,7 +69,7 @@ void main() {
                   bookId: 'bk-cache',
                   pdfPath: '${tmp.path}/source.pdf',
                   block: block,
-                  palette: VellumThemePalette.sepia,
+                  palette: KadambariThemePalette.sepia,
                   cacheManager: manager,
                   renderOverride: ({
                     required String pdfPath,
@@ -112,7 +112,7 @@ void main() {
   testWidgets('OnDemandFigureCard loads direct assetRelPath without source PDF',
       (WidgetTester tester) async {
     final tmp = (await tester.runAsync(
-      () => Directory.systemTemp.createTemp('vellum_fig_direct_'),
+      () => Directory.systemTemp.createTemp('kadambari_fig_direct_'),
     ))!;
     try {
       await tester.runAsync(() async {
@@ -144,7 +144,7 @@ void main() {
                 bookDir: tmp.path,
                 pdfPath: '${tmp.path}/missing.pdf',
                 block: parsed,
-                palette: VellumThemePalette.paper,
+                palette: KadambariThemePalette.paper,
                 renderOverride: ({
                   required String pdfPath,
                   required int pageIndex,

@@ -174,10 +174,10 @@ fn import_structured_book(
 
     write_bundle_atomically(&book_dir, &ingested.compiled, true)?;
 
-    if let Some(vellum_db) = try_get_library_db() {
+    if let Some(kadambari_db) = try_get_library_db() {
         let manifest = &ingested.compiled.manifest;
         upsert_imported_book(
-            vellum_db,
+            kadambari_db,
             &ImportBookInput {
                 book_id: book_id.clone(),
                 content_sha256,
@@ -193,8 +193,8 @@ fn import_structured_book(
                 reflow_config_json: serde_json::to_string(&manifest.reflow_config)?,
             },
         )?;
-        vellum_db.replace_book_fts_index(&book_id, &ingested.compiled.chapters)?;
-        vellum_db.checkpoint_wal()?;
+        kadambari_db.replace_book_fts_index(&book_id, &ingested.compiled.chapters)?;
+        kadambari_db.checkpoint_wal()?;
     }
 
     let _ = sink.add(ImportProgress {
@@ -305,9 +305,9 @@ fn import_pdf_internal(
         false,
     )?;
 
-    if let Some(vellum_db) = db {
+    if let Some(kadambari_db) = db {
         upsert_imported_book(
-            vellum_db,
+            kadambari_db,
             &ImportBookInput {
                 book_id: book_id.clone(),
                 content_sha256,
@@ -323,8 +323,8 @@ fn import_pdf_internal(
                 reflow_config_json: serde_json::to_string(&config)?,
             },
         )?;
-        vellum_db.replace_book_fts_index(&book_id, &compiled.chapters)?;
-        vellum_db.checkpoint_wal()?;
+        kadambari_db.replace_book_fts_index(&book_id, &compiled.chapters)?;
+        kadambari_db.checkpoint_wal()?;
     }
 
     let _ = sink.add(ImportProgress {
@@ -367,9 +367,9 @@ pub fn recompile_book_reflow(
         true,
     )?;
 
-    if let Some(vellum_db) = db {
+    if let Some(kadambari_db) = db {
         record_reflow_recompile(
-            vellum_db,
+            kadambari_db,
             &book_id,
             compiled.chapters.len() as u32,
             compiled.manifest.total_words,
@@ -434,9 +434,9 @@ pub fn commit_ocr_batch_and_recompile(
         true,
     )?;
 
-    if let Some(vellum_db) = db {
+    if let Some(kadambari_db) = db {
         record_reflow_recompile(
-            vellum_db,
+            kadambari_db,
             &book_id,
             compiled.chapters.len() as u32,
             compiled.manifest.total_words,
@@ -569,7 +569,7 @@ fn adopt_matching_orphan_dir(
 }
 
 fn repair_single_book_entry(
-    db: &crate::storage::db::VellumDb,
+    db: &crate::storage::db::KadambariDb,
     root: &Path,
     book: &BookCatalogItem,
     orphans: &mut Vec<OrphanBundleDir>,

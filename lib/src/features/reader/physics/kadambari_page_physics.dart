@@ -1,11 +1,11 @@
 import 'package:flutter/material.dart';
 
-class VellumPagePhysics extends PageScrollPhysics {
-  const VellumPagePhysics({super.parent});
+class KadambariPagePhysics extends PageScrollPhysics {
+  const KadambariPagePhysics({super.parent});
 
   @override
-  VellumPagePhysics applyTo(ScrollPhysics? ancestor) =>
-      VellumPagePhysics(parent: buildParent(ancestor));
+  KadambariPagePhysics applyTo(ScrollPhysics? ancestor) =>
+      KadambariPagePhysics(parent: buildParent(ancestor));
 
   @override
   SpringDescription get spring => const SpringDescription(

@@ -2,15 +2,15 @@ import 'dart:async';
 import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:vellum/src/core/theme/reader_theme.dart';
-import 'package:vellum/src/features/reader/pagination/models.dart';
-import 'package:vellum/src/features/reader/pagination/paginator.dart';
-import 'package:vellum/src/features/reader/selection/selection_resolver.dart';
-import 'package:vellum/src/features/reader/selection/selection_toolbar.dart';
+import 'package:kadambari/src/core/theme/reader_theme.dart';
+import 'package:kadambari/src/features/reader/pagination/models.dart';
+import 'package:kadambari/src/features/reader/pagination/paginator.dart';
+import 'package:kadambari/src/features/reader/selection/selection_resolver.dart';
+import 'package:kadambari/src/features/reader/selection/selection_toolbar.dart';
 
-class VellumTextSelectionOverlay extends StatefulWidget {
+class KadambariTextSelectionOverlay extends StatefulWidget {
 
-  const VellumTextSelectionOverlay({
+  const KadambariTextSelectionOverlay({
     super.key,
     required this.selection,
     required this.slice,
@@ -32,7 +32,7 @@ class VellumTextSelectionOverlay extends StatefulWidget {
   final PageSlice slice;
   final ChapterDoc chapter;
   final TextPainterPool painterPool;
-  final VellumThemePalette palette;
+  final KadambariThemePalette palette;
   final double viewportWidth;
   final double viewportHeight;
   final ValueChanged<ActiveTextSelection> onSelectionChanged;
@@ -45,12 +45,12 @@ class VellumTextSelectionOverlay extends StatefulWidget {
   final VoidCallback onDismiss;
 
   @override
-  State<VellumTextSelectionOverlay> createState() =>
-      _VellumTextSelectionOverlayState();
+  State<KadambariTextSelectionOverlay> createState() =>
+      _KadambariTextSelectionOverlayState();
 }
 
-class _VellumTextSelectionOverlayState
-    extends State<VellumTextSelectionOverlay> {
+class _KadambariTextSelectionOverlayState
+    extends State<KadambariTextSelectionOverlay> {
   bool _isDragging = false;
   SelectionPoint? _lastHapticPoint;
 

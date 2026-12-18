@@ -1,13 +1,13 @@
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
-import 'package:vellum/src/core/responsive/responsive_layout.dart';
-import 'package:vellum/src/core/theme/dark_theme_customizer.dart';
-import 'package:vellum/src/core/theme/reader_theme.dart';
+import 'package:kadambari/src/core/responsive/responsive_layout.dart';
+import 'package:kadambari/src/core/theme/dark_theme_customizer.dart';
+import 'package:kadambari/src/core/theme/reader_theme.dart';
 
-class VellumTypographySheet extends StatefulWidget {
+class KadambariTypographySheet extends StatefulWidget {
 
-  const VellumTypographySheet({
+  const KadambariTypographySheet({
     super.key,
     required this.initialSettings,
     this.onDragStart,
@@ -20,10 +20,10 @@ class VellumTypographySheet extends StatefulWidget {
   final ValueChanged<TypographySettings> onCommitted;
 
   @override
-  State<VellumTypographySheet> createState() => _VellumTypographySheetState();
+  State<KadambariTypographySheet> createState() => _KadambariTypographySheetState();
 }
 
-class _VellumTypographySheetState extends State<VellumTypographySheet> {
+class _KadambariTypographySheetState extends State<KadambariTypographySheet> {
   late TypographySettings _draft;
   bool _showCustomTheme = false;
 
@@ -34,7 +34,7 @@ class _VellumTypographySheetState extends State<VellumTypographySheet> {
   }
 
   @override
-  void didUpdateWidget(covariant VellumTypographySheet oldWidget) {
+  void didUpdateWidget(covariant KadambariTypographySheet oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.initialSettings != widget.initialSettings) {
       _draft = widget.initialSettings;
@@ -92,10 +92,10 @@ class _VellumTypographySheetState extends State<VellumTypographySheet> {
               Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
-                  for (final id in VellumThemeId.values)
+                  for (final id in KadambariThemeId.values)
                     Expanded(
                       child: _ThemeSwatchButton(
-                        palette: VellumThemePalette.fromId(
+                        palette: KadambariThemePalette.fromId(
                           id,
                           customTheme: _draft.customTheme,
                         ),
@@ -140,7 +140,7 @@ class _VellumTypographySheetState extends State<VellumTypographySheet> {
                   onChanged: (cfg) => _applyImmediate(
                     _draft.copyWith(
                       customTheme: cfg,
-                      themeId: VellumThemeId.custom,
+                      themeId: KadambariThemeId.custom,
                     ),
                   ),
                 ),
@@ -156,10 +156,10 @@ class _VellumTypographySheetState extends State<VellumTypographySheet> {
                 child: ListView.separated(
                   key: const ValueKey('typography_font_list'),
                   scrollDirection: Axis.horizontal,
-                  itemCount: kVellumFonts.length,
+                  itemCount: kKadambariFonts.length,
                   separatorBuilder: (_, __) => const SizedBox(width: 8),
                   itemBuilder: (context, index) {
-                    final opt = kVellumFonts[index];
+                    final opt = kKadambariFonts[index];
                     final selected = _draft.fontFamily == opt.family;
                     return ChoiceChip(
                       key: ValueKey('font_chip_${opt.family}'),
@@ -363,7 +363,7 @@ class _ThemeSwatchButton extends StatelessWidget {
     required this.labelColor,
     required this.onTap,
   });
-  final VellumThemePalette palette;
+  final KadambariThemePalette palette;
   final bool selected;
   final Color activeAccent;
   final Color labelColor;
@@ -450,7 +450,7 @@ class _SliderRow extends StatelessWidget {
   final double min;
   final double max;
   final int divisions;
-  final VellumThemePalette palette;
+  final KadambariThemePalette palette;
   final ValueChanged<double>? onChangeStart;
   final ValueChanged<double> onChanged;
   final ValueChanged<double> onChangeEnd;
@@ -478,7 +478,7 @@ class _SliderRow extends StatelessWidget {
                 fontSize: 12,
                 fontWeight: FontWeight.w600,
                 color: palette.mutedForeground,
-                fontFeatures: VellumResponsive.tabularFigures,
+                fontFeatures: KadambariResponsive.tabularFigures,
               ),
             ),
           ],

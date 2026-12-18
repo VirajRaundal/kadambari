@@ -3,21 +3,21 @@ use crate::storage::catalog::{
     self, BookCatalogItem, LibraryAnnotationItem, ShelfSummary, StoredHighlight,
     StoredReadingAnchor,
 };
-use crate::storage::db::{FtsSearchHit, UpsertAnnotationInput, VellumDb};
+use crate::storage::db::{FtsSearchHit, UpsertAnnotationInput, KadambariDb};
 use anyhow::{Context, Result};
 use flutter_rust_bridge::frb;
 use std::path::Path;
 use std::sync::OnceLock;
 
-static LIBRARY_DB: OnceLock<VellumDb> = OnceLock::new();
+static LIBRARY_DB: OnceLock<KadambariDb> = OnceLock::new();
 
-pub(crate) fn get_library_db() -> Result<&'static VellumDb> {
+pub(crate) fn get_library_db() -> Result<&'static KadambariDb> {
     LIBRARY_DB
         .get()
         .context("Library DB not initialized; call init_library_db first")
 }
 
-pub(crate) fn try_get_library_db() -> Option<&'static VellumDb> {
+pub(crate) fn try_get_library_db() -> Option<&'static KadambariDb> {
     LIBRARY_DB.get()
 }
 
@@ -26,7 +26,7 @@ pub fn init_library_db(db_path: String) -> Result<()> {
     if LIBRARY_DB.get().is_some() {
         return Ok(());
     }
-    let db = VellumDb::open(Path::new(&db_path))?;
+    let db = KadambariDb::open(Path::new(&db_path))?;
     let _ = LIBRARY_DB.set(db);
     Ok(())
 }
