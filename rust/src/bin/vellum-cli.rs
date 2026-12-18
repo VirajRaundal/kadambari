@@ -8,7 +8,9 @@ use std::time::{Duration, Instant};
 use vellum_core::backend::lopdf_extract::LopdfBackend;
 use vellum_core::backend::PdfBackend;
 use vellum_core::export::epub::{export_book_to_epub, EpubImagePolicy};
-use vellum_core::model::{NormRect, ReflowConfig, SplitStrategyUsed};
+use vellum_core::ingest::{docx::parse_docx_book, epub::parse_epub_book, sniff_book_format};
+use vellum_core::model::{BookSourceFormat, NormRect, ReflowConfig, SplitStrategyUsed};
+use vellum_core::pipeline::compiler::write_bundle_atomically;
 use vellum_core::pipeline::chapters::{
     compile_chapters_and_manifest, BookMetadataInput, ChapterSplitConfig, CompiledBook, ProfileHints,
 };
@@ -108,6 +110,34 @@ fn main() -> Result<()> {
 
     let dict = load_dictionary(cli.dict.as_deref())?;
     let total_start = Instant::now();
+
+    let fmt = sniff_book_format(&cli.input_pdf)?;
+    if !matches!(fmt, BookSourceFormat::Pdf) {
+        let ingested = match fmt {
+            BookSourceFormat::Epub => parse_epub_book(&book_slug, &cli.input_pdf, &book_slug)?,
+            BookSourceFormat::Docx => parse_docx_book(&book_slug, &cli.input_pdf, &book_slug)?,
+            BookSourceFormat::Pdf => unreachable!(),
+        };
+        for asset in &ingested.assets {
+            let dest = out_dir.join(&asset.rel_path);
+            if let Some(parent) = dest.parent() {
+                fs::create_dir_all(parent)?;
+            }
+            fs::write(dest, &asset.bytes)?;
+        }
+        write_bundle_atomically(&out_dir, &ingested.compiled, true)?;
+        println!(
+            "Format: {:?} | Title: {} | Author: {:?} | Lang: {} | RTL: {} | Chapters: {} | Words: {}",
+            fmt,
+            ingested.compiled.manifest.title,
+            ingested.compiled.manifest.author,
+            ingested.compiled.manifest.language,
+            ingested.compiled.manifest.is_rtl,
+            ingested.compiled.chapters.len(),
+            ingested.compiled.manifest.total_words
+        );
+        return Ok(());
+    }
 
     // 1. Open lopdf backend, read metadata and outline
     let t0 = Instant::now();

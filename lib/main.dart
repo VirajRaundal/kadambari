@@ -79,6 +79,9 @@ class VellumApp extends ConsumerWidget {
         useMaterial3: true,
       ),
       home: const ShareIntentWrapper(child: BookshelfLibraryScreen()),
+      onUnknownRoute: (_) => MaterialPageRoute<void>(
+        builder: (_) => const ShareIntentWrapper(child: BookshelfLibraryScreen()),
+      ),
     );
   }
 }
