@@ -4,8 +4,8 @@
 
 Vellum transforms static PDFs and documents into crisp, reflowable typography with **zero network permissions**, **zero analytics**, and **zero cloud dependencies**. Every byte — extraction, reflow, full-text search, OCR, and annotations — runs locally on your device.
 
-- **Website & Direct Download:** [virajraundal.github.io/vellum](https://virajraundal.github.io/vellum/)
 - **Releases (Direct APK):** [GitHub Releases](https://github.com/VirajRaundal/vellum/releases)
+- **Website Repository:** [VirajRaundal/vellum-web](https://github.com/VirajRaundal/vellum-web)
 - **License:** [MIT License](LICENSE)
 
 ---
