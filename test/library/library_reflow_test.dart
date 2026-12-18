@@ -298,28 +298,27 @@ void main() {
     Navigator.of(tester.element(find.text('Custom Theme'))).pop();
     await tester.pumpAndSettle();
 
-    // Sort By menu works cleanly for Title sort.
-    await tester.tap(find.byKey(const ValueKey('library_sort_btn')));
+    // Unified View & Sort menu handles both sorting and reading-status filters.
+    await tester.tap(find.byKey(const ValueKey('library_view_sort_btn')));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Title'));
     await tester.pumpAndSettle();
 
-    // Filter By Reading Status menu works cleanly (Currently Reading / Unread / Finished / All).
-    await tester.tap(find.byKey(const ValueKey('library_filter_btn')));
+    await tester.tap(find.byKey(const ValueKey('library_view_sort_btn')));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Currently Reading').last);
     await tester.pumpAndSettle();
     expect(find.text('Quantum Field Theory'), findsWidgets);
     expect(find.text('Engineering Compilers'), findsNothing);
 
-    await tester.tap(find.byKey(const ValueKey('library_filter_btn')));
+    await tester.tap(find.byKey(const ValueKey('library_view_sort_btn')));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Unread').last);
     await tester.pumpAndSettle();
     expect(find.text('Engineering Compilers'), findsWidgets);
     expect(find.text('Quantum Field Theory'), findsNothing);
 
-    await tester.tap(find.byKey(const ValueKey('library_filter_btn')));
+    await tester.tap(find.byKey(const ValueKey('library_view_sort_btn')));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Finished').last);
     await tester.pumpAndSettle();

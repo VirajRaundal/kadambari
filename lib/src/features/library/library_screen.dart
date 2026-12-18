@@ -208,82 +208,45 @@ class _BookshelfLibraryScreenState
                     _openBook(context, bookId, anchor: anchor),
               ),
             ),
-            PopupMenuButton<LibraryFilterMode>(
-              key: const ValueKey('library_filter_btn'),
+            PopupMenuButton<_ViewSortMenuAction>(
+              key: const ValueKey('library_view_sort_btn'),
               icon: Icon(
-                Icons.filter_list_rounded,
+                Icons.tune_rounded,
                 color: state.filterMode != LibraryFilterMode.all
                     ? palette.accent
                     : null,
               ),
-              tooltip: 'Filter by Reading Status',
-              initialValue: state.filterMode,
-              onSelected:
-                  ref.read(libraryControllerProvider.notifier).setFilterMode,
+              tooltip: 'View & Sort',
+              onSelected: (action) {
+                final notifier = ref.read(libraryControllerProvider.notifier);
+                switch (action) {
+                  case _SelectFilterAction(:final mode):
+                    notifier.setFilterMode(mode);
+                  case _SelectSortAction(:final mode):
+                    notifier.setSortMode(mode);
+                }
+              },
               itemBuilder: (_) => [
+                _buildMenuHeader('VIEW', palette),
                 for (final mode in LibraryFilterMode.values)
-                  PopupMenuItem(
-                    value: mode,
-                    child: Row(
-                      children: [
-                        SizedBox(
-                          width: 22,
-                          child: state.filterMode == mode
-                              ? Icon(
-                                  Icons.check_rounded,
-                                  size: 18,
-                                  color: palette.accent,
-                                )
-                              : null,
-                        ),
-                        Expanded(
-                          child: Text(
-                            mode.label,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                          ),
-                        ),
-                      ],
-                    ),
+                  _buildCheckMenuItem(
+                    value: _SelectFilterAction(mode),
+                    label: mode.label,
+                    selected: state.filterMode == mode,
+                    palette: palette,
                   ),
-              ],
-            ),
-            PopupMenuButton<LibrarySortMode>(
-              key: const ValueKey('library_sort_btn'),
-              icon: const Icon(Icons.sort_rounded),
-              tooltip: 'Sort Library',
-              initialValue: state.sortMode,
-              onSelected:
-                  ref.read(libraryControllerProvider.notifier).setSortMode,
-              itemBuilder: (_) => [
+                const PopupMenuDivider(height: 12),
+                _buildMenuHeader('SORT BY', palette),
                 for (final entry in const [
                   (LibrarySortMode.recent, 'Recent'),
                   (LibrarySortMode.title, 'Title'),
                   (LibrarySortMode.progress, 'Progress'),
                 ])
-                  PopupMenuItem(
-                    value: entry.$1,
-                    child: Row(
-                      children: [
-                        SizedBox(
-                          width: 22,
-                          child: state.sortMode == entry.$1
-                              ? Icon(
-                                  Icons.check_rounded,
-                                  size: 18,
-                                  color: palette.accent,
-                                )
-                              : null,
-                        ),
-                        Expanded(
-                          child: Text(
-                            entry.$2,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                          ),
-                        ),
-                      ],
-                    ),
+                  _buildCheckMenuItem(
+                    value: _SelectSortAction(entry.$1),
+                    label: entry.$2,
+                    selected: state.sortMode == entry.$1,
+                    palette: palette,
                   ),
               ],
             ),
@@ -1154,4 +1117,69 @@ class _GridBadge extends StatelessWidget {
       child: child,
     );
   }
+}
+
+sealed class _ViewSortMenuAction {
+  const _ViewSortMenuAction();
+}
+
+final class _SelectFilterAction extends _ViewSortMenuAction {
+  final LibraryFilterMode mode;
+  const _SelectFilterAction(this.mode);
+}
+
+final class _SelectSortAction extends _ViewSortMenuAction {
+  final LibrarySortMode mode;
+  const _SelectSortAction(this.mode);
+}
+
+PopupMenuEntry<_ViewSortMenuAction> _buildMenuHeader(
+  String title,
+  VellumThemePalette palette,
+) {
+  return PopupMenuItem<_ViewSortMenuAction>(
+    enabled: false,
+    height: 26,
+    child: Text(
+      title,
+      style: TextStyle(
+        color: palette.mutedForeground,
+        fontSize: 11,
+        fontWeight: FontWeight.w800,
+        letterSpacing: 0.8,
+      ),
+    ),
+  );
+}
+
+PopupMenuItem<_ViewSortMenuAction> _buildCheckMenuItem({
+  required _ViewSortMenuAction value,
+  required String label,
+  required bool selected,
+  required VellumThemePalette palette,
+}) {
+  return PopupMenuItem<_ViewSortMenuAction>(
+    value: value,
+    height: 40,
+    child: Row(
+      children: [
+        SizedBox(
+          width: 24,
+          child: selected
+              ? Icon(Icons.check_rounded, size: 18, color: palette.accent)
+              : null,
+        ),
+        Expanded(
+          child: Text(
+            label,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(
+              fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
+            ),
+          ),
+        ),
+      ],
+    ),
+  );
 }
