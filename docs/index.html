@@ -60,28 +60,230 @@
           </div>
         </div>
 
-        <!-- Real Device Screenshot Showcase -->
+        <!-- Realistic Interactive Vellum Phone UI -->
         <div class="showcase-wrap">
-          <div class="phone-frame" aria-label="Real Vellum Android Screenshots">
-            <div class="phone-screen-media">
-              <img
-                id="preview-screenshot"
-                src="assets/screen-reader.webp"
-                alt="Vellum reflowed book reader showing clean typeset prose and minimal footer"
-              />
+          <div class="phone-frame" aria-label="Interactive Vellum App Preview">
+            <div id="vellum-viewport" class="vellum-viewport" data-vtheme="dark">
+
+              <!-- 1. Library Screen -->
+              <div id="v-screen-library" class="v-screen">
+                <div class="v-lib-appbar">
+                  <span class="v-lib-title">Vellum</span>
+                  <div class="v-lib-icons" aria-hidden="true">
+                    <svg class="v-icon-svg" viewBox="0 0 24 24"><circle cx="13.5" cy="6.5" r=".5" fill="currentColor"/><circle cx="17.5" cy="10.5" r=".5" fill="currentColor"/><circle cx="8.5" cy="7.5" r=".5" fill="currentColor"/><circle cx="6.5" cy="12.5" r=".5" fill="currentColor"/><path d="M12 2a10 10 0 0 0-9.95 9.1 10 10 0 0 0 6.53 10.4A2 2 0 0 0 11 19.6v-1.1a2 2 0 0 1 2-2h2.2a4.8 4.8 0 0 0 4.8-4.8A9.7 9.7 0 0 0 12 2z"/></svg>
+                    <svg class="v-icon-svg" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+                    <svg class="v-icon-svg" viewBox="0 0 24 24"><path d="M4 6h16M7 12h10M10 18h4"/></svg>
+                  </div>
+                </div>
+
+                <div class="v-shelves-hdr">
+                  <span>Shelves</span>
+                  <span class="v-accent-link">+ New Shelf</span>
+                </div>
+                <div class="v-shelves-row">
+                  <span class="v-shelf-pill selected">All Books <span class="v-shelf-count">14</span></span>
+                  <span class="v-shelf-pill">Philosophy <span class="v-shelf-count">4</span></span>
+                  <span class="v-shelf-pill">Fiction <span class="v-shelf-count">6</span></span>
+                </div>
+
+                <div class="v-sec-title">
+                  <span>Currently Reading</span>
+                  <span class="v-sec-badge">4</span>
+                </div>
+
+                <div class="v-book-grid">
+                  <div class="v-book-card">
+                    <div class="v-cover romeo">
+                      <div class="v-cover-title">Romeo &amp; Juliet</div>
+                      <div class="v-cover-author">William Shakespeare</div>
+                      <span class="v-pct-pill">55%</span>
+                    </div>
+                    <div class="v-card-meta">
+                      <div>
+                        <div class="v-card-name">Romeo &amp; Juliet</div>
+                        <div class="v-card-sub">Shakespeare</div>
+                      </div>
+                    </div>
+                  </div>
+
+                  <div class="v-book-card">
+                    <div class="v-cover meditations">
+                      <div class="v-cover-title">Meditations</div>
+                      <div class="v-cover-author">Marcus Aurelius</div>
+                      <span class="v-pct-pill">62%</span>
+                    </div>
+                    <div class="v-card-meta">
+                      <div>
+                        <div class="v-card-name">Meditations</div>
+                        <div class="v-card-sub">Marcus Aurelius</div>
+                      </div>
+                    </div>
+                  </div>
+
+                  <div class="v-book-card">
+                    <div class="v-cover odyssey">
+                      <div class="v-cover-title">The Odyssey</div>
+                      <div class="v-cover-author">Homer</div>
+                    </div>
+                  </div>
+
+                  <div class="v-book-card">
+                    <div class="v-cover leaves">
+                      <div class="v-cover-title">Leaves of Grass</div>
+                      <div class="v-cover-author">Walt Whitman</div>
+                    </div>
+                  </div>
+                </div>
+
+                <div class="v-fab">+ Import Book</div>
+
+                <div class="v-bottom-nav">
+                  <div class="v-nav-tab active">
+                    <span class="v-nav-pill">Library</span>
+                  </div>
+                  <div class="v-nav-tab">
+                    <span class="v-nav-pill">Notes</span>
+                  </div>
+                </div>
+              </div>
+
+              <!-- 2. Reader Screen (+ Interactive HUD & Typography Sheet) -->
+              <div id="v-screen-reader" class="v-screen active">
+                <div class="v-hud-top">
+                  <div style="display:flex;align-items:center;gap:8px;">
+                    <span id="v-back-lib-btn" class="v-hud-icon" title="Back to Library">
+                      <svg class="v-icon-svg" viewBox="0 0 24 24"><path d="m15 18-6-6 6-6"/></svg>
+                    </span>
+                    <div>
+                      <div class="v-hud-title">Book IV &middot; Morning Counsel</div>
+                      <div class="v-hud-sub">Meditations</div>
+                    </div>
+                  </div>
+                  <div class="v-hud-actions">
+                    <span class="v-hud-icon" title="Table of Contents"><svg class="v-icon-svg" viewBox="0 0 24 24"><path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/></svg></span>
+                    <span class="v-hud-icon" title="Search"><svg class="v-icon-svg" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg></span>
+                    <span id="v-open-xray-btn" class="v-hud-icon" style="color:var(--v-accent);" title="X-Ray Source Peek">
+                      <svg class="v-icon-svg" viewBox="0 0 24 24"><path d="m12 2 9 7-9 7-9-7 9-7z"/><path d="m3 14 9 7 9-7"/></svg>
+                    </span>
+                  </div>
+                </div>
+
+                <div id="v-reader-body" class="v-reader-body" data-vfont="serif">
+                  <p>
+                    Waste no more time arguing about what a good person should be. Be one.
+                    Confine yourself cleanly to the present moment, strip away unnecessary haste,
+                    and treat every hour with quiet attention.
+                  </p>
+                  <p>
+                    <span class="v-hl-amber">The mind adapts and converts to its own purposes any
+                    obstacle to our acting.</span> What stands in the way becomes the way itself.
+                  </p>
+                  <p>
+                    Look within: inside lies a fountain of clarity that never runs dry so long as
+                    you keep returning to it without distraction or noise.
+                  </p>
+                </div>
+
+                <div class="v-hud-bottom">
+                  <div class="v-hud-slider-track"><div class="v-hud-slider-fill"></div></div>
+                  <div class="v-hud-row">
+                    <div>
+                      <div class="v-hud-title">Chapter 4 of 12</div>
+                      <div class="v-hud-sub">55% read &middot; 14 min left</div>
+                    </div>
+                    <button id="v-open-typo-btn" class="v-aa-btn" type="button">T&#x1D40; Aa</button>
+                  </div>
+                </div>
+
+                <div class="v-reader-footer">
+                  <span>14 min left in chapter</span>
+                  <button id="v-controls-pill" class="v-controls-pill" type="button">&bull;&bull;&bull;</button>
+                  <span>29/52 &middot; 55%</span>
+                </div>
+
+                <!-- Thumb-Zone Typography Sheet -->
+                <div class="v-typo-sheet" aria-label="Typography controls">
+                  <div class="v-sheet-handle"></div>
+                  <div class="v-swatches">
+                    <button class="v-swatch" data-vtheme-pick="paper" style="background:#FAF9F6;color:#1C1B18;">Aa<br/>Paper</button>
+                    <button class="v-swatch" data-vtheme-pick="sepia" style="background:#F4ECD8;color:#33291E;">Aa<br/>Sepia</button>
+                    <button class="v-swatch active" data-vtheme-pick="dark" style="background:#171615;color:#F2EFE9;">Aa<br/>Dark</button>
+                    <button class="v-swatch" data-vtheme-pick="oled" style="background:#000000;color:#D8D8DC;">Aa<br/>OLED</button>
+                  </div>
+
+                  <div class="v-font-chips">
+                    <button class="v-font-chip active" type="button" data-vfont-pick="serif">Literata</button>
+                    <button class="v-font-chip" type="button" data-vfont-pick="sans">Inter</button>
+                    <button class="v-font-chip" type="button" data-vfont-pick="mono">Mono</button>
+                  </div>
+
+                  <div class="v-slider-label"><span>Font Size</span><span>19 pt</span></div>
+                  <div class="v-hud-slider-track"><div class="v-hud-slider-fill" style="width:48%;"></div></div>
+
+                  <div class="v-slider-label"><span>Line Height</span><span>1.55x</span></div>
+                  <div class="v-hud-slider-track"><div class="v-hud-slider-fill" style="width:42%;"></div></div>
+
+                  <div class="v-seg-row">
+                    <div class="v-seg-item">Slide</div>
+                    <div class="v-seg-item active">Turn</div>
+                    <div class="v-seg-item">Instant</div>
+                    <div class="v-seg-item">Scroll</div>
+                  </div>
+                </div>
+              </div>
+
+              <!-- 3. X-Ray Source Peek Screen -->
+              <div id="v-screen-xray" class="v-screen v-xray-screen">
+                <div class="v-xray-header">
+                  <div style="display:flex;align-items:center;gap:10px;">
+                    <span id="v-close-xray-btn" class="v-hud-icon" title="Close X-Ray">&times;</span>
+                    <div>
+                      <div style="font-size:0.74rem;font-weight:700;">X-Ray Source Peek</div>
+                      <div style="font-size:0.6rem;color:#9C968D;">PDF Page 42 of 180</div>
+                    </div>
+                  </div>
+                  <span id="v-xray-invert-btn" class="v-hud-icon" style="color:#F59E0B;" title="Toggle Night Invert">
+                    <svg class="v-icon-svg" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41"/></svg>
+                  </span>
+                </div>
+
+                <div class="v-xray-page">
+                  <div style="text-align:right;font-size:0.5rem;opacity:0.7;margin-bottom:6px;">Meditations &middot; Book IV</div>
+                  <p style="margin:0 0 6px;">
+                    Waste no more time arguing about what a good person should be. Be one. Confine
+                    yourself cleanly to the present moment and strip away unnecessary haste.
+                  </p>
+                  <div class="v-xray-spotlight">
+                    The mind adapts and converts to its own purposes any obstacle to our acting.
+                    What stands in the way becomes the way itself.
+                  </div>
+                  <p style="margin:6px 0 0;">
+                    Look within: inside lies a fountain of clarity that never runs dry so long as you
+                    keep returning to it without distraction.
+                  </p>
+                  <div style="text-align:center;margin-top:10px;opacity:0.65;">42</div>
+                </div>
+
+                <div class="v-xray-stepper">
+                  <span class="v-xray-step-btn">&lsaquo; Prev Page</span>
+                  <span style="font-size:0.65rem;font-weight:700;">42 / 180</span>
+                  <span class="v-xray-step-btn">Next Page &rsaquo;</span>
+                </div>
+              </div>
+
             </div>
           </div>
 
           <div id="preview-caption" class="preview-caption">
-            Reflow Reader — native TextPainter canvas with subtle bottom controls button
+            Tap ( &bull;&bull;&bull; ) below the prose anytime to summon Vellum’s HUD &amp; Typography studio
           </div>
 
-          <div class="showcase-controls" aria-label="Select app screen preview">
-            <button class="chip-btn active" type="button" data-screen-shot="reader">Reader</button>
-            <button class="chip-btn" type="button" data-screen-shot="library">Library</button>
-            <button class="chip-btn" type="button" data-screen-shot="hud">Controls</button>
-            <button class="chip-btn" type="button" data-screen-shot="typography">Typography</button>
-            <button class="chip-btn" type="button" data-screen-shot="xray">X-Ray Peek</button>
+          <div class="showcase-controls" aria-label="Interactive preview modes">
+            <button class="chip-btn active" type="button" data-vellum-mode="reader">Reader</button>
+            <button class="chip-btn" type="button" data-vellum-mode="library">Library</button>
+            <button class="chip-btn" type="button" data-vellum-mode="hud">Controls HUD</button>
+            <button class="chip-btn" type="button" data-vellum-mode="typography">Typography Aa</button>
+            <button class="chip-btn" type="button" data-vellum-mode="xray">X-Ray Peek</button>
           </div>
         </div>
       </div>

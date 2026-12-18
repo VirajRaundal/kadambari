@@ -21,47 +21,111 @@
     }
   });
 
-  // Real Android device screenshot gallery inside the hero phone frame
-  const previewImg = document.getElementById('preview-screenshot');
-  const previewCaption = document.getElementById('preview-caption');
-  const shotMap = {
-    reader: {
-      src: 'assets/screen-reader.webp',
-      alt: 'Vellum reflowed book reader showing clean typeset prose and minimal footer',
-      caption: 'Reflow Reader — native TextPainter canvas with subtle bottom controls button',
-    },
-    library: {
-      src: 'assets/screen-library.webp',
-      alt: 'Vellum Library screen showing Shelves, Currently Reading, and View & Sort controls',
-      caption: 'Library — custom shelves, Currently Reading grid, and unified View & Sort menu',
-    },
-    hud: {
-      src: 'assets/screen-hud.webp',
-      alt: 'Vellum Reader HUD with chapter scrubber, Table of Contents, Search, Reflow Studio, and X-Ray buttons',
-      caption: 'Reader Controls — chapter progress slider, Reflow Studio, Search, and X-Ray shortcut',
-    },
-    typography: {
-      src: 'assets/screen-typography.webp',
-      alt: 'Vellum Typography sheet with theme swatches, 10 bundled fonts, sliders, and turn/direction toggles',
-      caption: 'Typography Studio — presets, custom hex themes, 10 fonts, curl/scroll & RTL',
-    },
-    xray: {
-      src: 'assets/screen-xray.webp',
-      alt: 'Vellum X-Ray Source Peek displaying original PDF page 97 with highlighted paragraph box',
-      caption: 'X-Ray Source Peek — spotlight exact paragraph on the origin PDF page',
-    },
+  // Realistic interactive Vellum phone replica state
+  const viewport = document.getElementById('vellum-viewport');
+  const libScreen = document.getElementById('v-screen-library');
+  const readerScreen = document.getElementById('v-screen-reader');
+  const xrayScreen = document.getElementById('v-screen-xray');
+  const controlsPill = document.getElementById('v-controls-pill');
+  const caption = document.getElementById('preview-caption');
+  const readerBody = document.getElementById('v-reader-body');
+
+  const captions = {
+    reader: 'Tap ( ••• ) below the prose anytime to summon Vellum’s HUD & Typography studio',
+    library: 'Library — custom shelves, Currently Reading grid, and unified View & Sort menu',
+    hud: 'Floating Reader HUD — TOC, in-book search, Reflow Studio, and X-Ray Source Peek',
+    typography: 'Typography Sheet — Paper, Sepia, Dark & OLED themes, 10 fonts, and turn modes',
+    xray: 'X-Ray Source Peek — inspect the exact origin PDF page with an inverted spotlight',
   };
 
-  document.querySelectorAll('[data-screen-shot]').forEach((btn) => {
+  function setMode(mode) {
+    document.querySelectorAll('[data-vellum-mode]').forEach((b) =>
+      b.classList.toggle('active', b.getAttribute('data-vellum-mode') === mode)
+    );
+    if (caption && captions[mode]) caption.textContent = captions[mode];
+
+    libScreen?.classList.remove('active');
+    readerScreen?.classList.remove('active', 'hud-open', 'typo-open');
+    xrayScreen?.classList.remove('active');
+
+    if (mode === 'library') {
+      libScreen?.classList.add('active');
+      return;
+    }
+    if (mode === 'xray') {
+      xrayScreen?.classList.add('active');
+      return;
+    }
+
+    readerScreen?.classList.add('active');
+    if (mode === 'hud') {
+      readerScreen?.classList.add('hud-open');
+    } else if (mode === 'typography') {
+      readerScreen?.classList.add('hud-open', 'typo-open');
+    }
+
+    if (controlsPill) {
+      const open = mode === 'hud' || mode === 'typography';
+      controlsPill.textContent = open ? '✕' : '•••';
+      controlsPill.classList.toggle('open', open);
+    }
+  }
+
+  document.querySelectorAll('[data-vellum-mode]').forEach((btn) => {
     btn.addEventListener('click', () => {
-      const key = btn.getAttribute('data-screen-shot');
-      const entry = key ? shotMap[key] : null;
-      if (!entry || !previewImg) return;
-      previewImg.src = entry.src;
-      previewImg.alt = entry.alt;
-      if (previewCaption) previewCaption.textContent = entry.caption;
-      document.querySelectorAll('[data-screen-shot]').forEach((b) =>
-        b.classList.toggle('active', b === btn)
+      const m = btn.getAttribute('data-vellum-mode');
+      if (m) setMode(m);
+    });
+  });
+
+  // In-app interactive taps inside the phone screen itself
+  controlsPill?.addEventListener('click', () => {
+    const isOpen = readerScreen?.classList.contains('hud-open');
+    setMode(isOpen ? 'reader' : 'hud');
+  });
+
+  document.getElementById('v-open-typo-btn')?.addEventListener('click', () => {
+    setMode('typography');
+  });
+
+  document.getElementById('v-open-xray-btn')?.addEventListener('click', () => {
+    setMode('xray');
+  });
+
+  document.getElementById('v-close-xray-btn')?.addEventListener('click', () => {
+    setMode('reader');
+  });
+
+  document.getElementById('v-back-lib-btn')?.addEventListener('click', () => {
+    setMode('library');
+  });
+
+  document.querySelectorAll('.v-book-card').forEach((card) => {
+    card.addEventListener('click', () => setMode('reader'));
+  });
+
+  document.getElementById('v-xray-invert-btn')?.addEventListener('click', () => {
+    xrayScreen?.classList.toggle('daylight');
+  });
+
+  // Live theme swatches inside Typography sheet
+  document.querySelectorAll('[data-vtheme-pick]').forEach((sw) => {
+    sw.addEventListener('click', () => {
+      const theme = sw.getAttribute('data-vtheme-pick');
+      if (viewport && theme) viewport.setAttribute('data-vtheme', theme);
+      document.querySelectorAll('[data-vtheme-pick]').forEach((s) =>
+        s.classList.toggle('active', s === sw)
+      );
+    });
+  });
+
+  // Live font chips inside Typography sheet
+  document.querySelectorAll('[data-vfont-pick]').forEach((chip) => {
+    chip.addEventListener('click', () => {
+      const font = chip.getAttribute('data-vfont-pick');
+      if (readerBody && font) readerBody.setAttribute('data-vfont', font);
+      document.querySelectorAll('[data-vfont-pick]').forEach((c) =>
+        c.classList.toggle('active', c === chip)
       );
     });
   });
