@@ -50,7 +50,12 @@ class _ShareIntentWrapperState extends ConsumerState<ShareIntentWrapper> {
           return lower.endsWith('.pdf') ||
               lower.endsWith('.epub') ||
               lower.endsWith('.docx') ||
-              lower.endsWith('.doc');
+              lower.endsWith('.doc') ||
+              lower.endsWith('.rtf') ||
+              lower.endsWith('.txt') ||
+              lower.endsWith('.mobi') ||
+              lower.endsWith('.prc') ||
+              lower.endsWith('.azw');
         })
         .toList();
     if (docPaths.isEmpty || !mounted) return;

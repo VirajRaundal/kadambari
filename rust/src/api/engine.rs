@@ -2,7 +2,10 @@ use crate::api::library::try_get_library_db;
 use crate::backend::lopdf_extract::{clean_human_title, sanitize_metadata_text, LopdfBackend};
 use crate::backend::PdfBackend;
 use crate::frb_generated::StreamSink;
-use crate::ingest::{docx::parse_docx_book, epub::parse_epub_book, sniff_book_format, IngestedBook};
+use crate::ingest::{
+    doc::parse_doc_book, docx::parse_docx_book, epub::parse_epub_book, mobi::parse_mobi_book,
+    sniff_book_format, txt::parse_txt_book, IngestedBook,
+};
 use crate::model::{BookManifest, BookSourceFormat, CachedBookGeometry, ReflowConfig};
 use crate::pipeline::compiler::{
     compile_geometry_to_bundle, get_dehyphen_dict, load_dehyphen_fst_from_file,
@@ -100,7 +103,11 @@ pub fn import_book(
         BookSourceFormat::Pdf => {
             import_pdf_internal(src_path, content_sha256, &books_root_dir, &sink)
         }
-        BookSourceFormat::Epub | BookSourceFormat::Docx => {
+        BookSourceFormat::Epub
+        | BookSourceFormat::Docx
+        | BookSourceFormat::Doc
+        | BookSourceFormat::Txt
+        | BookSourceFormat::Mobi => {
             import_structured_book(src_path, format, content_sha256, &books_root_dir, &sink)
         }
     }
@@ -143,6 +150,9 @@ fn import_structured_book(
     let ingested: IngestedBook = match format {
         BookSourceFormat::Epub => parse_epub_book(&book_id, src_path, &fallback_title)?,
         BookSourceFormat::Docx => parse_docx_book(&book_id, src_path, &fallback_title)?,
+        BookSourceFormat::Doc => parse_doc_book(&book_id, src_path, &fallback_title)?,
+        BookSourceFormat::Txt => parse_txt_book(&book_id, src_path, &fallback_title)?,
+        BookSourceFormat::Mobi => parse_mobi_book(&book_id, src_path, &fallback_title)?,
         BookSourceFormat::Pdf => unreachable!(),
     };
 

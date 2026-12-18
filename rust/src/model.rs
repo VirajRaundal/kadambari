@@ -393,6 +393,9 @@ pub enum BookSourceFormat {
     Pdf,
     Epub,
     Docx,
+    Doc,
+    Txt,
+    Mobi,
 }
 
 impl BookSourceFormat {
@@ -401,13 +404,19 @@ impl BookSourceFormat {
             Self::Pdf => "pdf",
             Self::Epub => "epub",
             Self::Docx => "docx",
+            Self::Doc => "doc",
+            Self::Txt => "txt",
+            Self::Mobi => "mobi",
         }
     }
 
     pub fn from_wire(raw: &str) -> Self {
         match raw.trim().to_ascii_lowercase().as_str() {
             "epub" => Self::Epub,
-            "docx" | "doc" => Self::Docx,
+            "docx" => Self::Docx,
+            "doc" => Self::Doc,
+            "txt" | "text" => Self::Txt,
+            "mobi" | "prc" | "azw" => Self::Mobi,
             _ => Self::Pdf,
         }
     }

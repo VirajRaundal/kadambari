@@ -130,6 +130,14 @@ void main() {
     expect(parsed, academic);
     expect(ReflowCropRect.trim8Percent.x0, 0.08);
     expect(ReflowCropRect.trim8Percent.x1, 0.92);
+
+    expect(BookSourceFormat.fromWire('pdf'), BookSourceFormat.pdf);
+    expect(BookSourceFormat.fromWire('epub'), BookSourceFormat.epub);
+    expect(BookSourceFormat.fromWire('docx'), BookSourceFormat.docx);
+    expect(BookSourceFormat.fromWire('doc'), BookSourceFormat.doc);
+    expect(BookSourceFormat.fromWire('txt'), BookSourceFormat.txt);
+    expect(BookSourceFormat.fromWire('mobi'), BookSourceFormat.mobi);
+    expect(BookSourceFormat.fromWire('azw'), BookSourceFormat.mobi);
   });
 
   testWidgets('GlobalSearchSheet debounces query, parses FTS5 sentinels, and jumps to anchor', (

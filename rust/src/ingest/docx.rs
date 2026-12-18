@@ -1021,13 +1021,12 @@ mod tests {
     use zip::ZipWriter;
 
     #[test]
-    fn rejects_ole2_legacy_doc_cleanly() {
+    fn sniffs_ole2_legacy_doc_cleanly() {
         let dir = std::env::temp_dir().join("vellum_test_legacy_doc");
         let _ = std::fs::create_dir_all(&dir);
         let p = dir.join("legacy.doc");
         std::fs::write(&p, [0xD0, 0xCF, 0x11, 0xE0, 0xA1, 0xB1, 0x1A, 0xE1, 0, 0]).unwrap();
-        let err = sniff_book_format(&p).unwrap_err().to_string();
-        assert!(err.contains("Legacy binary .doc"));
+        assert_eq!(sniff_book_format(&p).unwrap(), BookSourceFormat::Doc);
         let _ = std::fs::remove_dir_all(&dir);
     }
 

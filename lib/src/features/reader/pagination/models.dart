@@ -479,12 +479,18 @@ bool isRtlLanguageCode(String language) {
 enum BookSourceFormat {
   pdf,
   epub,
-  docx;
+  docx,
+  doc,
+  txt,
+  mobi;
 
   static BookSourceFormat fromWire(String wire) =>
       switch (wire.trim().toLowerCase()) {
         'epub' => BookSourceFormat.epub,
-        'docx' || 'doc' => BookSourceFormat.docx,
+        'docx' => BookSourceFormat.docx,
+        'doc' => BookSourceFormat.doc,
+        'txt' || 'text' => BookSourceFormat.txt,
+        'mobi' || 'prc' || 'azw' => BookSourceFormat.mobi,
         _ => BookSourceFormat.pdf,
       };
 }

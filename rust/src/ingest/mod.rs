@@ -1,5 +1,8 @@
+pub mod doc;
 pub mod docx;
 pub mod epub;
+pub mod mobi;
+pub mod txt;
 
 use crate::model::{BookSourceFormat, InlineSpan, SemanticBlock, SpanStyle};
 use crate::pipeline::chapters::CompiledBook;
@@ -23,23 +26,31 @@ pub struct IngestedBook {
     pub assets: Vec<ExtractedAsset>,
 }
 
-/// Identifies whether `path` is a PDF, EPUB, or DOCX (and rejects legacy binary `.doc`).
+/// Identifies whether `path` is a PDF, EPUB, DOCX, DOC, TXT, or MOBI document.
 pub fn sniff_book_format(path: &Path) -> Result<BookSourceFormat> {
     let mut file = File::open(path)?;
-    let mut head = [0u8; 8];
+    let mut head = [0u8; 72];
     let n = file.read(&mut head)?;
     let slice = &head[..n];
 
     // Legacy Word 97-2003 OLE2 binary container (`D0 CF 11 E0 A1 B1 1A E1`)
     if slice.len() >= 8 && slice[..8] == [0xD0, 0xCF, 0x11, 0xE0, 0xA1, 0xB1, 0x1A, 0xE1] {
-        bail!(
-            "Legacy binary .doc files (Word 97–2003) are not supported. \
-             Please save the file as .docx, .epub, or .pdf and re-import."
-        );
+        return Ok(BookSourceFormat::Doc);
     }
 
     if slice.starts_with(b"%PDF") {
         return Ok(BookSourceFormat::Pdf);
+    }
+
+    // PalmDB / Mobipocket (`BOOKMOBI` or `TEXtREAd` at byte offset 60..68)
+    if slice.len() >= 68
+        && (&slice[60..68] == b"BOOKMOBI" || &slice[60..68] == b"TEXtREAd")
+    {
+        return Ok(BookSourceFormat::Mobi);
+    }
+
+    if slice.starts_with(b"{\\rtf") {
+        return Ok(BookSourceFormat::Doc);
     }
 
     if slice.starts_with(b"PK\x03\x04") || slice.starts_with(b"PK\x05\x06") {
@@ -69,11 +80,14 @@ pub fn sniff_book_format(path: &Path) -> Result<BookSourceFormat> {
     {
         Some("epub") => Ok(BookSourceFormat::Epub),
         Some("docx") => Ok(BookSourceFormat::Docx),
+        Some("doc") | Some("rtf") => Ok(BookSourceFormat::Doc),
+        Some("txt") | Some("text") => Ok(BookSourceFormat::Txt),
+        Some("mobi") | Some("prc") | Some("azw") => Ok(BookSourceFormat::Mobi),
         Some("pdf") => Ok(BookSourceFormat::Pdf),
-        Some("doc") => bail!(
-            "Legacy binary .doc files are not supported. Please save as .docx, .epub, or .pdf."
+        Some(other) => bail!(
+            "Unsupported file format '.{other}'. Supported formats: PDF, EPUB, DOCX, DOC, TXT, MOBI."
         ),
-        _ => Ok(BookSourceFormat::Pdf),
+        None => Ok(BookSourceFormat::Pdf),
     }
 }
 

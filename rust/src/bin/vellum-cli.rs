@@ -8,7 +8,10 @@ use std::time::{Duration, Instant};
 use vellum_core::backend::lopdf_extract::LopdfBackend;
 use vellum_core::backend::PdfBackend;
 use vellum_core::export::epub::{export_book_to_epub, EpubImagePolicy};
-use vellum_core::ingest::{docx::parse_docx_book, epub::parse_epub_book, sniff_book_format};
+use vellum_core::ingest::{
+    doc::parse_doc_book, docx::parse_docx_book, epub::parse_epub_book, mobi::parse_mobi_book,
+    sniff_book_format, txt::parse_txt_book,
+};
 use vellum_core::model::{BookSourceFormat, NormRect, ReflowConfig, SplitStrategyUsed};
 use vellum_core::pipeline::compiler::write_bundle_atomically;
 use vellum_core::pipeline::chapters::{
@@ -116,6 +119,9 @@ fn main() -> Result<()> {
         let ingested = match fmt {
             BookSourceFormat::Epub => parse_epub_book(&book_slug, &cli.input_pdf, &book_slug)?,
             BookSourceFormat::Docx => parse_docx_book(&book_slug, &cli.input_pdf, &book_slug)?,
+            BookSourceFormat::Doc => parse_doc_book(&book_slug, &cli.input_pdf, &book_slug)?,
+            BookSourceFormat::Txt => parse_txt_book(&book_slug, &cli.input_pdf, &book_slug)?,
+            BookSourceFormat::Mobi => parse_mobi_book(&book_slug, &cli.input_pdf, &book_slug)?,
             BookSourceFormat::Pdf => unreachable!(),
         };
         for asset in &ingested.assets {

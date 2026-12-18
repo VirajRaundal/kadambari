@@ -36,9 +36,11 @@ class _BookshelfLibraryScreenState
 
   Future<void> _pickAndImportBooks() async {
     final result = await FilePicker.platform.pickFiles(
-      dialogTitle: 'Import Books (PDF, EPUB, DOCX)',
-      type: FileType.custom,
-      allowedExtensions: const ['pdf', 'epub', 'docx', 'doc'],
+      dialogTitle: 'Import Books (PDF, EPUB, Word, TXT, MOBI)',
+      type: Platform.isAndroid ? FileType.any : FileType.custom,
+      allowedExtensions: Platform.isAndroid
+          ? null
+          : const ['pdf', 'epub', 'docx', 'doc', 'txt', 'mobi'],
       allowMultiple: true,
     );
     if (result == null) return;
@@ -421,7 +423,7 @@ class _BookshelfLibraryScreenState
             icon: Icons.menu_book_outlined,
             title: 'Your offline shelf is empty',
             subtitle:
-                'Tap Import Book or share any PDF, EPUB, or Word file into Vellum.',
+                'Tap Import Book or share PDF, Word, EPUB, TXT, or MOBI files.',
             palette: palette,
           )
         else if (totalOtherGridCount == 0 &&
