@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:math' as math;
 import 'dart:ui' as ui;
 import 'package:flutter/material.dart';
+import 'package:vellum/src/core/responsive/responsive_layout.dart';
 import 'package:vellum/src/core/theme/reader_theme.dart';
 import 'package:vellum/src/features/reader/pagination/models.dart';
 import 'package:vellum/src/features/reader/services/pdf_render_service.dart';
@@ -184,6 +185,7 @@ class _XRaySourcePeekOverlayState extends State<XRaySourcePeekOverlay> {
                           style: TextStyle(
                             color: Colors.white.withValues(alpha: 0.72),
                             fontSize: 12,
+                            fontFeatures: VellumResponsive.tabularFigures,
                           ),
                         ),
                       ],
@@ -259,8 +261,11 @@ class _XRaySourcePeekOverlayState extends State<XRaySourcePeekOverlay> {
             // Bottom page stepper
             Padding(
               padding: const EdgeInsets.fromLTRB(20, 8, 20, 14),
-              child: Row(
-                mainAxisAlignment: MainAxisAlignment.center,
+              child: Wrap(
+                alignment: WrapAlignment.center,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                spacing: 12,
+                runSpacing: 8,
                 children: [
                   FilledButton.tonalIcon(
                     key: const ValueKey('xray_prev_page'),
@@ -269,15 +274,14 @@ class _XRaySourcePeekOverlayState extends State<XRaySourcePeekOverlay> {
                     icon: const Icon(Icons.chevron_left_rounded),
                     label: const Text('Prev Page'),
                   ),
-                  const SizedBox(width: 16),
                   Text(
                     '${_currentPageIndex + 1} / ${math.max(1, widget.totalPages)}',
                     style: const TextStyle(
                       color: Colors.white,
                       fontWeight: FontWeight.w600,
+                      fontFeatures: VellumResponsive.tabularFigures,
                     ),
                   ),
-                  const SizedBox(width: 16),
                   FilledButton.tonalIcon(
                     key: const ValueKey('xray_next_page'),
                     onPressed: _currentPageIndex + 1 < widget.totalPages

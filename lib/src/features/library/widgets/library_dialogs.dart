@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:path/path.dart' as p;
 import 'package:share_plus/share_plus.dart';
+import 'package:vellum/src/core/responsive/responsive_layout.dart';
 import 'package:vellum/src/core/theme/reader_theme.dart';
 import 'package:vellum/src/features/library/state/library_controller.dart';
 import 'package:vellum/src/rust/storage/catalog.dart';
@@ -17,6 +18,8 @@ Future<T?> _showVellumSheet<T>({
     showModalBottomSheet<T>(
       context: context,
       isScrollControlled: true,
+      useSafeArea: true,
+      constraints: VellumResponsive.sheetConstraints(),
       backgroundColor: palette.hudSurface,
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(22)),
@@ -66,17 +69,19 @@ Future<String?> promptSingleLineTextDialog({
       builder: (dlgCtx) => AlertDialog(
         backgroundColor: palette.hudSurface,
         title: Text(title, style: TextStyle(color: palette.foreground)),
-        content: TextField(
-          key: fieldKey,
-          controller: ctrl,
-          autofocus: true,
-          textCapitalization: TextCapitalization.words,
-          style: TextStyle(color: palette.foreground),
-          decoration: InputDecoration(
-            hintText: hintText,
-            hintStyle: TextStyle(color: palette.mutedForeground),
-            labelText: labelText,
-            labelStyle: TextStyle(color: palette.mutedForeground),
+        content: VellumScrollableDialogContent(
+          child: TextField(
+            key: fieldKey,
+            controller: ctrl,
+            autofocus: true,
+            textCapitalization: TextCapitalization.words,
+            style: TextStyle(color: palette.foreground),
+            decoration: InputDecoration(
+              hintText: hintText,
+              hintStyle: TextStyle(color: palette.mutedForeground),
+              labelText: labelText,
+              labelStyle: TextStyle(color: palette.mutedForeground),
+            ),
           ),
         ),
         actions: [
@@ -163,9 +168,11 @@ Future<void> confirmDeleteShelfDialog(
         'Delete Shelf "$shelfName"?',
         style: TextStyle(color: palette.foreground),
       ),
-      content: Text(
-        'Books inside this shelf will stay in your Library.',
-        style: TextStyle(color: palette.mutedForeground),
+      content: VellumScrollableDialogContent(
+        child: Text(
+          'Books inside this shelf will stay in your Library.',
+          style: TextStyle(color: palette.mutedForeground),
+        ),
       ),
       actions: [
         TextButton(
@@ -370,31 +377,33 @@ Future<void> _showEditMetadataDialog(
           'Edit Title & Author',
           style: TextStyle(color: palette.foreground),
         ),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            TextField(
-              key: const ValueKey('edit_book_title_field'),
-              controller: titleCtrl,
-              textCapitalization: TextCapitalization.words,
-              style: TextStyle(color: palette.foreground),
-              decoration: InputDecoration(
-                labelText: 'Title',
-                labelStyle: TextStyle(color: palette.mutedForeground),
+        content: VellumScrollableDialogContent(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              TextField(
+                key: const ValueKey('edit_book_title_field'),
+                controller: titleCtrl,
+                textCapitalization: TextCapitalization.words,
+                style: TextStyle(color: palette.foreground),
+                decoration: InputDecoration(
+                  labelText: 'Title',
+                  labelStyle: TextStyle(color: palette.mutedForeground),
+                ),
               ),
-            ),
-            const SizedBox(height: 12),
-            TextField(
-              key: const ValueKey('edit_book_author_field'),
-              controller: authorCtrl,
-              textCapitalization: TextCapitalization.words,
-              style: TextStyle(color: palette.foreground),
-              decoration: InputDecoration(
-                labelText: 'Author (optional)',
-                labelStyle: TextStyle(color: palette.mutedForeground),
+              const SizedBox(height: 12),
+              TextField(
+                key: const ValueKey('edit_book_author_field'),
+                controller: authorCtrl,
+                textCapitalization: TextCapitalization.words,
+                style: TextStyle(color: palette.foreground),
+                decoration: InputDecoration(
+                  labelText: 'Author (optional)',
+                  labelStyle: TextStyle(color: palette.mutedForeground),
+                ),
               ),
-            ),
-          ],
+            ],
+          ),
         ),
         actions: [
           TextButton(

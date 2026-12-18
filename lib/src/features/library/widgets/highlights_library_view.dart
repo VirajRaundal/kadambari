@@ -3,6 +3,7 @@ import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:path/path.dart' as p;
+import 'package:vellum/src/core/responsive/responsive_layout.dart';
 import 'package:vellum/src/core/theme/reader_theme.dart';
 import 'package:vellum/src/features/reader/pagination/models.dart';
 import 'package:vellum/src/features/reader/selection/selection_resolver.dart';
@@ -168,9 +169,11 @@ class _HighlightsLibraryViewState extends State<HighlightsLibraryView> {
           'Delete Highlight?',
           style: TextStyle(color: palette.foreground),
         ),
-        content: Text(
-          'Remove this highlight and any attached note from "${item.bookTitle}"?',
-          style: TextStyle(color: palette.mutedForeground),
+        content: VellumScrollableDialogContent(
+          child: Text(
+            'Remove this highlight and any attached note from "${item.bookTitle}"?',
+            style: TextStyle(color: palette.mutedForeground),
+          ),
         ),
         actions: [
           TextButton(
@@ -271,100 +274,113 @@ class _HighlightsLibraryViewState extends State<HighlightsLibraryView> {
             ),
           ),
           SliverToBoxAdapter(
-            child: Padding(
-              padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
-              child: TextField(
-                key: const ValueKey('notes_search_input'),
-                controller: _searchController,
-                style: TextStyle(color: palette.foreground, fontSize: 14),
-                decoration: InputDecoration(
-                  prefixIcon: Icon(
-                    Icons.search_rounded,
-                    color: palette.accent,
-                    size: 20,
-                  ),
-                  suffixIcon: _query.isNotEmpty
-                      ? IconButton(
-                          icon: const Icon(Icons.close_rounded, size: 18),
-                          onPressed: () {
-                            _searchController.clear();
-                            setState(() => _query = '');
-                          },
-                        )
-                      : null,
-                  hintText: activeBookId == null
-                      ? 'Search book folders or notes…'
-                      : 'Search highlights or notes in this book…',
-                  hintStyle: TextStyle(
-                    color: palette.mutedForeground,
-                    fontSize: 13.5,
-                  ),
-                  filled: true,
-                  fillColor: palette.hudSurface,
-                  contentPadding: const EdgeInsets.symmetric(vertical: 10),
-                  border: border,
-                  enabledBorder: border,
+            child: VellumConstrainedBody(
+              child: Padding(
+                padding: EdgeInsets.fromLTRB(
+                  VellumResponsive.horizontalPaddingOf(context),
+                  4,
+                  VellumResponsive.horizontalPaddingOf(context),
+                  8,
                 ),
-                onChanged: (v) => setState(() => _query = v),
+                child: TextField(
+                  key: const ValueKey('notes_search_input'),
+                  controller: _searchController,
+                  style: TextStyle(color: palette.foreground, fontSize: 14),
+                  decoration: InputDecoration(
+                    prefixIcon: Icon(
+                      Icons.search_rounded,
+                      color: palette.accent,
+                      size: 20,
+                    ),
+                    suffixIcon: _query.isNotEmpty
+                        ? IconButton(
+                            icon: const Icon(Icons.close_rounded, size: 18),
+                            onPressed: () {
+                              _searchController.clear();
+                              setState(() => _query = '');
+                            },
+                          )
+                        : null,
+                    hintText: activeBookId == null
+                        ? 'Search book folders or notes…'
+                        : 'Search highlights or notes in this book…',
+                    hintStyle: TextStyle(
+                      color: palette.mutedForeground,
+                      fontSize: 13.5,
+                    ),
+                    filled: true,
+                    fillColor: palette.hudSurface,
+                    contentPadding: const EdgeInsets.symmetric(vertical: 10),
+                    border: border,
+                    enabledBorder: border,
+                  ),
+                  onChanged: (v) => setState(() => _query = v),
+                ),
               ),
             ),
           ),
           SliverToBoxAdapter(
-            child: SizedBox(
-              height: 44,
-              child: ListView(
+            child: VellumConstrainedBody(
+              child: SingleChildScrollView(
                 scrollDirection: Axis.horizontal,
-                padding: const EdgeInsets.symmetric(horizontal: 16),
-                children: [
-                  _buildFilterChip(
-                    chipKey: const ValueKey('notes_filter_with_notes'),
-                    palette: palette,
-                    selected: _notesOnly,
-                    accentColor: palette.accent,
-                    avatar: Icon(
-                      Icons.sticky_note_2_outlined,
-                      size: 16,
-                      color:
-                          _notesOnly ? palette.accent : palette.mutedForeground,
-                    ),
-                    label: 'With Notes',
-                    labelColor: _notesOnly ? palette.accent : palette.foreground,
-                    onSelected: (v) => setState(() => _notesOnly = v),
-                  ),
-                  for (final token in HighlightColorToken.values)
+                padding: EdgeInsets.symmetric(
+                  horizontal: VellumResponsive.horizontalPaddingOf(context),
+                  vertical: 4,
+                ),
+                child: Row(
+                  children: [
                     _buildFilterChip(
-                      chipKey: ValueKey('notes_color_${token.token}'),
+                      chipKey: const ValueKey('notes_filter_with_notes'),
                       palette: palette,
-                      selected: _selectedColor == token,
-                      accentColor: token.swatch(isDark: palette.isDark),
-                      avatar: Container(
-                        width: 12,
-                        height: 12,
-                        decoration: BoxDecoration(
-                          shape: BoxShape.circle,
-                          color: token.swatch(isDark: palette.isDark),
+                      selected: _notesOnly,
+                      accentColor: palette.accent,
+                      avatar: Icon(
+                        Icons.sticky_note_2_outlined,
+                        size: 16,
+                        color: _notesOnly
+                            ? palette.accent
+                            : palette.mutedForeground,
+                      ),
+                      label: 'With Notes',
+                      labelColor:
+                          _notesOnly ? palette.accent : palette.foreground,
+                      onSelected: (v) => setState(() => _notesOnly = v),
+                    ),
+                    for (final token in HighlightColorToken.values)
+                      _buildFilterChip(
+                        chipKey: ValueKey('notes_color_${token.token}'),
+                        palette: palette,
+                        selected: _selectedColor == token,
+                        accentColor: token.swatch(isDark: palette.isDark),
+                        avatar: Container(
+                          width: 12,
+                          height: 12,
+                          decoration: BoxDecoration(
+                            shape: BoxShape.circle,
+                            color: token.swatch(isDark: palette.isDark),
+                          ),
+                        ),
+                        label: token.label,
+                        labelColor: palette.foreground,
+                        onSelected: (selected) => setState(
+                          () => _selectedColor = selected ? token : null,
                         ),
                       ),
-                      label: token.label,
-                      labelColor: palette.foreground,
-                      onSelected: (selected) => setState(
-                        () => _selectedColor = selected ? token : null,
-                      ),
-                    ),
-                ],
+                  ],
+                ),
               ),
             ),
           ),
           if (activeBookId == null)
-            _buildFoldersSliver(palette)
+            _buildFoldersSliver(context, palette)
           else
-            _buildBookNotesSliver(palette, activeBookId),
+            _buildBookNotesSliver(context, palette, activeBookId),
         ],
       ),
     );
   }
 
-  Widget _buildFoldersSliver(VellumThemePalette palette) {
+  Widget _buildFoldersSliver(BuildContext context, VellumThemePalette palette) {
     final folders = _buildFolders();
     if (folders.isEmpty) {
       return _NotesEmptySliver(
@@ -378,22 +394,29 @@ class _HighlightsLibraryViewState extends State<HighlightsLibraryView> {
         palette: palette,
       );
     }
+    final hPad = VellumResponsive.horizontalPaddingOf(context);
     return SliverPadding(
-      padding: const EdgeInsets.fromLTRB(16, 10, 16, 96),
+      padding: EdgeInsets.fromLTRB(hPad, 12, hPad, 96),
       sliver: SliverList.separated(
         itemCount: folders.length,
-        separatorBuilder: (_, __) => const SizedBox(height: 10),
-        itemBuilder: (_, index) => _BookNotesFolderCard(
-          folder: folders[index],
-          booksRootDir: widget.booksRootDir,
-          palette: palette,
-          onTap: () => _setActiveBook(folders[index].bookId),
+        separatorBuilder: (_, __) => const SizedBox(height: 12),
+        itemBuilder: (_, index) => VellumConstrainedBody(
+          child: _BookNotesFolderCard(
+            folder: folders[index],
+            booksRootDir: widget.booksRootDir,
+            palette: palette,
+            onTap: () => _setActiveBook(folders[index].bookId),
+          ),
         ),
       ),
     );
   }
 
-  Widget _buildBookNotesSliver(VellumThemePalette palette, String bookId) {
+  Widget _buildBookNotesSliver(
+    BuildContext context,
+    VellumThemePalette palette,
+    String bookId,
+  ) {
     final q = _query.trim().toLowerCase();
     final items = widget.annotations
         .where((item) => item.bookId == bookId && _matchesNoteFilters(item, q))
@@ -411,26 +434,29 @@ class _HighlightsLibraryViewState extends State<HighlightsLibraryView> {
         palette: palette,
       );
     }
+    final hPad = VellumResponsive.horizontalPaddingOf(context);
     return SliverPadding(
-      padding: const EdgeInsets.fromLTRB(16, 8, 16, 96),
+      padding: EdgeInsets.fromLTRB(hPad, 8, hPad, 96),
       sliver: SliverList.separated(
         itemCount: items.length,
         separatorBuilder: (_, __) => const SizedBox(height: 12),
         itemBuilder: (_, index) {
           final item = items[index];
-          return _AnnotationCard(
-            item: item,
-            palette: palette,
-            onTap: () => widget.onOpenAnnotation(
-              item.bookId,
-              ReadingAnchor(
-                chapterIndex: item.chapterIndex,
-                blockId: item.startBlockId,
-                utf16Offset: item.startUtf16,
+          return VellumConstrainedBody(
+            child: _AnnotationCard(
+              item: item,
+              palette: palette,
+              onTap: () => widget.onOpenAnnotation(
+                item.bookId,
+                ReadingAnchor(
+                  chapterIndex: item.chapterIndex,
+                  blockId: item.startBlockId,
+                  utf16Offset: item.startUtf16,
+                ),
               ),
+              onEdit: () => unawaited(_editAnnotation(item)),
+              onDelete: () => unawaited(_confirmDelete(item)),
             ),
-            onEdit: () => unawaited(_editAnnotation(item)),
-            onDelete: () => unawaited(_confirmDelete(item)),
           );
         },
       ),
@@ -628,32 +654,35 @@ class _NotesEmptySliver extends StatelessWidget {
   Widget build(BuildContext context) => SliverFillRemaining(
         hasScrollBody: false,
         child: Center(
-          child: Padding(
-            padding: const EdgeInsets.all(32),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Icon(icon, size: 50, color: palette.mutedForeground),
-                const SizedBox(height: 12),
-                Text(
-                  title,
-                  textAlign: TextAlign.center,
-                  style: TextStyle(
-                    color: palette.foreground,
-                    fontSize: 16.5,
-                    fontWeight: FontWeight.w700,
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 420),
+            child: Padding(
+              padding: const EdgeInsets.all(24),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Icon(icon, size: 48, color: palette.mutedForeground),
+                  const SizedBox(height: 12),
+                  Text(
+                    title,
+                    textAlign: TextAlign.center,
+                    style: TextStyle(
+                      color: palette.foreground,
+                      fontSize: 16.5,
+                      fontWeight: FontWeight.w700,
+                    ),
                   ),
-                ),
-                const SizedBox(height: 6),
-                Text(
-                  subtitle,
-                  textAlign: TextAlign.center,
-                  style: TextStyle(
-                    color: palette.mutedForeground,
-                    fontSize: 13.5,
+                  const SizedBox(height: 8),
+                  Text(
+                    subtitle,
+                    textAlign: TextAlign.start,
+                    style: TextStyle(
+                      color: palette.mutedForeground,
+                      fontSize: 13.5,
+                    ),
                   ),
-                ),
-              ],
+                ],
+              ),
             ),
           ),
         ),
@@ -722,6 +751,7 @@ class _AnnotationCard extends StatelessWidget {
                               color: palette.accent,
                               fontSize: 11.5,
                               fontWeight: FontWeight.w700,
+                              fontFeatures: VellumResponsive.tabularFigures,
                             ),
                           ),
                         ),
@@ -734,7 +764,10 @@ class _AnnotationCard extends StatelessWidget {
                             color: palette.mutedForeground,
                           ),
                           tooltip: 'Edit Note & Color',
-                          visualDensity: VisualDensity.compact,
+                          constraints: const BoxConstraints(
+                            minWidth: kMinInteractiveDimension,
+                            minHeight: kMinInteractiveDimension,
+                          ),
                           onPressed: onEdit,
                         ),
                         IconButton(
@@ -745,7 +778,10 @@ class _AnnotationCard extends StatelessWidget {
                             color: palette.mutedForeground,
                           ),
                           tooltip: 'Delete Highlight',
-                          visualDensity: VisualDensity.compact,
+                          constraints: const BoxConstraints(
+                            minWidth: kMinInteractiveDimension,
+                            minHeight: kMinInteractiveDimension,
+                          ),
                           onPressed: onDelete,
                         ),
                       ],

@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:vellum/src/core/responsive/responsive_layout.dart';
 import 'package:vellum/src/core/theme/reader_theme.dart';
 
 Future<void> showAppearanceThemeSheet(
@@ -11,6 +12,8 @@ Future<void> showAppearanceThemeSheet(
     showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
+      useSafeArea: true,
+      constraints: VellumResponsive.sheetConstraints(),
       backgroundColor: Colors.transparent,
       builder: (_) => const _AppearanceThemeSheet(),
     );
@@ -67,7 +70,12 @@ class _AppearanceThemeSheet extends ConsumerWidget {
       child: SafeArea(
         top: false,
         child: SingleChildScrollView(
-          padding: const EdgeInsets.fromLTRB(18, 12, 18, 22),
+          padding: EdgeInsets.fromLTRB(
+            20,
+            12,
+            20,
+            MediaQuery.viewInsetsOf(context).bottom + 24,
+          ),
           child: Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -292,12 +300,16 @@ class _CustomThemeCustomizerCardState extends State<CustomThemeCustomizerCard> {
                     child: Row(
                       mainAxisSize: MainAxisSize.min,
                       children: [
-                        Text(
-                          config.preset.label,
-                          style: TextStyle(
-                            color: palette.foreground,
-                            fontSize: 13,
-                            fontWeight: FontWeight.w500,
+                        Flexible(
+                          child: Text(
+                            config.preset.label,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              color: palette.foreground,
+                              fontSize: 13,
+                              fontWeight: FontWeight.w500,
+                            ),
                           ),
                         ),
                         const SizedBox(width: 6),
@@ -425,21 +437,33 @@ class _SettingsRow extends StatelessWidget {
   Widget build(BuildContext context) => InkWell(
         key: rowKey,
         onTap: onTap,
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 11),
-          child: Row(
-            children: [
-              Text(
-                label,
-                style: TextStyle(
-                  color: palette.foreground,
-                  fontSize: 13.5,
-                  fontWeight: FontWeight.w500,
-                ),
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(minHeight: kMinInteractiveDimension),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+            child: LayoutBuilder(
+              builder: (context, constraints) => Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      label,
+                      style: TextStyle(
+                        color: palette.foreground,
+                        fontSize: 13.5,
+                        fontWeight: FontWeight.w500,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                  ConstrainedBox(
+                    constraints: BoxConstraints(
+                      maxWidth: constraints.maxWidth * 0.62,
+                    ),
+                    child: trailing,
+                  ),
+                ],
               ),
-              const Spacer(),
-              trailing,
-            ],
+            ),
           ),
         ),
       );
@@ -532,61 +556,60 @@ class _HexColorPickerDialogState extends State<_HexColorPickerDialog> {
         'Custom ${widget.title}',
         style: TextStyle(color: palette.foreground, fontSize: 16),
       ),
-      content: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Row(
-            children: [
-              Container(
-                width: 44,
-                height: 44,
-                decoration: BoxDecoration(
-                  color: _color,
-                  borderRadius: BorderRadius.circular(10),
-                  border: Border.all(
-                    color: palette.mutedForeground.withValues(alpha: 0.4),
-                  ),
-                ),
-              ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: TextField(
-                  key: const ValueKey('hex_color_input'),
-                  controller: _hexCtrl,
-                  style: TextStyle(
-                    color: palette.foreground,
-                    fontFamily: 'JetBrainsMono',
-                  ),
-                  decoration: InputDecoration(
-                    hintText: '#1A1B1E',
-                    errorText: _invalid ? 'Enter 6 hex digits' : null,
-                    isDense: true,
-                    border: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(10),
-                    ),
-                  ),
-                  onChanged: (raw) {
-                    final parsed = CustomThemeConfig.tryParseHex(raw);
-                    setState(() {
-                      if (parsed != null) {
-                        _color = parsed;
-                        _invalid = false;
-                      } else {
-                        _invalid = raw.trim().isNotEmpty;
-                      }
-                    });
-                  },
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 12),
-          for (final ch in _RgbChannel.values)
+      content: VellumScrollableDialogContent(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
             Row(
               children: [
-                SizedBox(
-                  width: 18,
-                  child: Text(
+                Container(
+                  width: 44,
+                  height: 44,
+                  decoration: BoxDecoration(
+                    color: _color,
+                    borderRadius: BorderRadius.circular(10),
+                    border: Border.all(
+                      color: palette.mutedForeground.withValues(alpha: 0.4),
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: TextField(
+                    key: const ValueKey('hex_color_input'),
+                    controller: _hexCtrl,
+                    style: TextStyle(
+                      color: palette.foreground,
+                      fontFamily: 'JetBrainsMono',
+                    ),
+                    decoration: InputDecoration(
+                      hintText: '#1A1B1E',
+                      errorText: _invalid ? 'Enter 6 hex digits' : null,
+                      isDense: true,
+                      border: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(10),
+                      ),
+                    ),
+                    onChanged: (raw) {
+                      final parsed = CustomThemeConfig.tryParseHex(raw);
+                      setState(() {
+                        if (parsed != null) {
+                          _color = parsed;
+                          _invalid = false;
+                        } else {
+                          _invalid = raw.trim().isNotEmpty;
+                        }
+                      });
+                    },
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 12),
+            for (final ch in _RgbChannel.values)
+              Row(
+                children: [
+                  Text(
                     ch.label,
                     style: TextStyle(
                       color: palette.mutedForeground,
@@ -594,30 +617,32 @@ class _HexColorPickerDialogState extends State<_HexColorPickerDialog> {
                       fontSize: 12,
                     ),
                   ),
-                ),
-                Expanded(
-                  child: Slider(
-                    value: ch.read(_color).toDouble(),
-                    max: 255,
-                    activeColor: ch.activeColor,
-                    onChanged: (v) => _setColor(ch.write(_color, v.round())),
-                  ),
-                ),
-                SizedBox(
-                  width: 32,
-                  child: Text(
-                    '${ch.read(_color)}',
-                    textAlign: TextAlign.end,
-                    style: TextStyle(
-                      color: palette.foreground,
-                      fontSize: 12,
-                      fontFamily: 'JetBrainsMono',
+                  const SizedBox(width: 4),
+                  Expanded(
+                    child: Slider(
+                      value: ch.read(_color).toDouble(),
+                      max: 255,
+                      activeColor: ch.activeColor,
+                      onChanged: (v) => _setColor(ch.write(_color, v.round())),
                     ),
                   ),
-                ),
-              ],
-            ),
-        ],
+                  ConstrainedBox(
+                    constraints: const BoxConstraints(minWidth: 32),
+                    child: Text(
+                      '${ch.read(_color)}',
+                      textAlign: TextAlign.end,
+                      style: TextStyle(
+                        color: palette.foreground,
+                        fontSize: 12,
+                        fontFamily: 'JetBrainsMono',
+                        fontFeatures: VellumResponsive.tabularFigures,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+          ],
+        ),
       ),
       actions: [
         TextButton(

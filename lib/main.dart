@@ -100,35 +100,38 @@ class _StartupErrorApp extends StatelessWidget {
         backgroundColor: const Color(0xFFF6F1E7),
         body: SafeArea(
           child: Center(
-            child: Padding(
-              padding: const EdgeInsets.all(24),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  const Icon(
-                    Icons.error_outline_rounded,
-                    size: 48,
-                    color: Color(0xFF9E3B33),
-                  ),
-                  const SizedBox(height: 16),
-                  const Text(
-                    'Vellum failed to initialize',
-                    style: TextStyle(
-                      fontSize: 18,
-                      fontWeight: FontWeight.w600,
-                      color: Color(0xFF2B2118),
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 640),
+              child: SingleChildScrollView(
+                padding: const EdgeInsets.all(24),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    const Icon(
+                      Icons.error_outline_rounded,
+                      size: 48,
+                      color: Color(0xFF9E3B33),
                     ),
-                  ),
-                  const SizedBox(height: 8),
-                  Text(
-                    '$error',
-                    textAlign: TextAlign.center,
-                    style: const TextStyle(
-                      fontSize: 13,
-                      color: Color(0xFF5C4D3C),
+                    const SizedBox(height: 16),
+                    const Text(
+                      'Vellum failed to initialize',
+                      textAlign: TextAlign.center,
+                      style: TextStyle(
+                        fontSize: 18,
+                        fontWeight: FontWeight.w600,
+                        color: Color(0xFF2B2118),
+                      ),
                     ),
-                  ),
-                ],
+                    const SizedBox(height: 8),
+                    Text(
+                      '$error',
+                      style: const TextStyle(
+                        fontSize: 13,
+                        color: Color(0xFF5C4D3C),
+                      ),
+                    ),
+                  ],
+                ),
               ),
             ),
           ),

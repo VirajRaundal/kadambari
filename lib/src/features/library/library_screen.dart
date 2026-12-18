@@ -1,10 +1,12 @@
 import 'dart:async';
 import 'dart:io';
+import 'dart:math' as math;
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:path/path.dart' as p;
+import 'package:vellum/src/core/responsive/responsive_layout.dart';
 import 'package:vellum/src/core/theme/dark_theme_customizer.dart';
 import 'package:vellum/src/core/theme/reader_theme.dart';
 import 'package:vellum/src/features/library/state/library_controller.dart';
@@ -73,6 +75,48 @@ class _BookshelfLibraryScreenState
   Widget build(BuildContext context) {
     final asyncState = ref.watch(libraryControllerProvider);
     final palette = ref.watch(typographyProvider).palette;
+    final useRail = VellumResponsive.useNavigationRail(context);
+
+    final mainBody = asyncState.when(
+      loading: () => Center(
+        child: CircularProgressIndicator(color: palette.accent),
+      ),
+      error: (err, _) => Center(
+        child: VellumConstrainedBody(
+          child: Padding(
+            padding: const EdgeInsets.all(24),
+            child: Text(
+              'Unable to load library: $err',
+              style: TextStyle(color: palette.foreground),
+            ),
+          ),
+        ),
+      ),
+      data: (state) {
+        if (_selectedTabIndex == 1) {
+          final controller = ref.read(libraryControllerProvider.notifier);
+          return HighlightsLibraryView(
+            annotations: state.annotations,
+            books: state.books,
+            booksRootDir: state.booksRootDir,
+            selectedBookId: _selectedNotesBookId,
+            onSelectedBookChanged: (bookId) =>
+                setState(() => _selectedNotesBookId = bookId),
+            palette: palette,
+            onOpenAnnotation: (bookId, anchor) =>
+                _openBook(context, bookId, anchor: anchor),
+            onUpdateAnnotation: controller.updateAnnotationNoteAndColor,
+            onDeleteAnnotation: controller.deleteAnnotation,
+          );
+        }
+        return _buildLibraryScroll(context, state, palette);
+      },
+    );
+
+    void onSelectTab(int idx) => setState(() {
+          _selectedTabIndex = idx;
+          if (idx == 1) _selectedNotesBookId = null;
+        });
 
     return Scaffold(
       backgroundColor: palette.background,
@@ -86,69 +130,83 @@ class _BookshelfLibraryScreenState
               label: const Text('Import Book'),
             )
           : null,
-      bottomNavigationBar: NavigationBar(
-        key: const ValueKey('vellum_bottom_nav'),
-        selectedIndex: _selectedTabIndex,
-        backgroundColor: palette.hudSurface,
-        indicatorColor: palette.accent.withValues(alpha: 0.16),
-        onDestinationSelected: (idx) => setState(() {
-          _selectedTabIndex = idx;
-          if (idx == 1) {
-            _selectedNotesBookId = null;
-          }
-        }),
-        destinations: [
-          NavigationDestination(
-            icon: Icon(
-              Icons.collections_bookmark_outlined,
-              color: palette.mutedForeground,
+      bottomNavigationBar: useRail
+          ? null
+          : NavigationBar(
+              key: const ValueKey('vellum_bottom_nav'),
+              selectedIndex: _selectedTabIndex,
+              backgroundColor: palette.hudSurface,
+              indicatorColor: palette.accent.withValues(alpha: 0.16),
+              onDestinationSelected: onSelectTab,
+              destinations: [
+                NavigationDestination(
+                  icon: Icon(
+                    Icons.collections_bookmark_outlined,
+                    color: palette.mutedForeground,
+                  ),
+                  selectedIcon: Icon(
+                    Icons.collections_bookmark,
+                    color: palette.accent,
+                  ),
+                  label: 'Library',
+                ),
+                NavigationDestination(
+                  icon: Icon(
+                    Icons.bookmarks_outlined,
+                    color: palette.mutedForeground,
+                  ),
+                  selectedIcon: Icon(Icons.bookmarks, color: palette.accent),
+                  label: 'Notes',
+                ),
+              ],
             ),
-            selectedIcon: Icon(
-              Icons.collections_bookmark,
-              color: palette.accent,
-            ),
-            label: 'Library',
-          ),
-          NavigationDestination(
-            icon: Icon(
-              Icons.bookmarks_outlined,
-              color: palette.mutedForeground,
-            ),
-            selectedIcon: Icon(Icons.bookmarks, color: palette.accent),
-            label: 'Notes',
-          ),
-        ],
-      ),
-      body: asyncState.when(
-        loading: () => Center(
-          child: CircularProgressIndicator(color: palette.accent),
-        ),
-        error: (err, _) => Center(
-          child: Text(
-            'Unable to load library: $err',
-            style: TextStyle(color: palette.foreground),
-          ),
-        ),
-        data: (state) {
-          if (_selectedTabIndex == 1) {
-            final controller = ref.read(libraryControllerProvider.notifier);
-            return HighlightsLibraryView(
-              annotations: state.annotations,
-              books: state.books,
-              booksRootDir: state.booksRootDir,
-              selectedBookId: _selectedNotesBookId,
-              onSelectedBookChanged: (bookId) =>
-                  setState(() => _selectedNotesBookId = bookId),
-              palette: palette,
-              onOpenAnnotation: (bookId, anchor) =>
-                  _openBook(context, bookId, anchor: anchor),
-              onUpdateAnnotation: controller.updateAnnotationNoteAndColor,
-              onDeleteAnnotation: controller.deleteAnnotation,
-            );
-          }
-          return _buildLibraryScroll(context, state, palette);
-        },
-      ),
+      body: useRail
+          ? Row(
+              children: [
+                SafeArea(
+                  right: false,
+                  child: NavigationRail(
+                    key: const ValueKey('vellum_nav_rail'),
+                    selectedIndex: _selectedTabIndex,
+                    backgroundColor: palette.hudSurface,
+                    indicatorColor: palette.accent.withValues(alpha: 0.16),
+                    labelType: NavigationRailLabelType.all,
+                    onDestinationSelected: onSelectTab,
+                    destinations: [
+                      NavigationRailDestination(
+                        icon: Icon(
+                          Icons.collections_bookmark_outlined,
+                          color: palette.mutedForeground,
+                        ),
+                        selectedIcon: Icon(
+                          Icons.collections_bookmark,
+                          color: palette.accent,
+                        ),
+                        label: const Text('Library'),
+                      ),
+                      NavigationRailDestination(
+                        icon: Icon(
+                          Icons.bookmarks_outlined,
+                          color: palette.mutedForeground,
+                        ),
+                        selectedIcon: Icon(
+                          Icons.bookmarks,
+                          color: palette.accent,
+                        ),
+                        label: const Text('Notes'),
+                      ),
+                    ],
+                  ),
+                ),
+                VerticalDivider(
+                  width: 1,
+                  thickness: 0.5,
+                  color: palette.mutedForeground.withValues(alpha: 0.18),
+                ),
+                Expanded(child: mainBody),
+              ],
+            )
+          : mainBody,
     );
   }
 
@@ -157,12 +215,7 @@ class _BookshelfLibraryScreenState
     LibraryState state,
     VellumThemePalette palette,
   ) {
-    final width = MediaQuery.sizeOf(context).width;
-    final crossAxisCount = width >= 960
-        ? 4
-        : width >= 640
-            ? 3
-            : 2;
+    final hPad = VellumResponsive.horizontalPaddingOf(context);
     final readingNow = state.readingNowBooks;
     final otherBooks = state.bookshelfOtherBooks;
     final annotatedBookIds = {
@@ -261,23 +314,28 @@ class _BookshelfLibraryScreenState
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Padding(
-                  padding: const EdgeInsets.fromLTRB(16, 4, 12, 6),
+                  padding: EdgeInsets.fromLTRB(hPad, 4, hPad - 4, 8),
                   child: Row(
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
-                      Text(
-                        'Shelves',
-                        style: TextStyle(
-                          color: palette.foreground,
-                          fontSize: 15,
-                          fontWeight: FontWeight.w800,
-                          letterSpacing: -0.2,
+                      Flexible(
+                        child: Text(
+                          'Shelves',
+                          style: TextStyle(
+                            color: palette.foreground,
+                            fontSize: 15,
+                            fontWeight: FontWeight.w800,
+                            letterSpacing: -0.2,
+                          ),
                         ),
                       ),
                       TextButton.icon(
                         key: const ValueKey('create_shelf_btn'),
                         style: TextButton.styleFrom(
-                          visualDensity: VisualDensity.compact,
+                          minimumSize: const Size(
+                            kMinInteractiveDimension,
+                            kMinInteractiveDimension,
+                          ),
                           foregroundColor: palette.accent,
                         ),
                         onPressed: () =>
@@ -298,14 +356,17 @@ class _BookshelfLibraryScreenState
                   ),
                 ),
                 SizedBox(
-                  height: 44,
+                  height: math.max(
+                    48.0,
+                    MediaQuery.textScalerOf(context).scale(46.0),
+                  ),
                   child: CustomScrollView(
                     key: const ValueKey('shelves_scroll_view'),
                     scrollDirection: Axis.horizontal,
                     slivers: [
                       SliverToBoxAdapter(
                         child: Padding(
-                          padding: const EdgeInsets.only(left: 16, right: 8),
+                          padding: EdgeInsets.only(left: hPad, right: 8),
                           child: _ShelfFolderChip(
                             key: const ValueKey('shelf_chip_all'),
                             label: 'All Books',
@@ -390,14 +451,14 @@ class _BookshelfLibraryScreenState
               count: readingNow.length,
               accentHighlight: true,
               palette: palette,
-              padding: const EdgeInsets.fromLTRB(16, 14, 16, 2),
+              padding: EdgeInsets.fromLTRB(hPad, 16, hPad, 4),
             ),
           ),
           _buildBookCoverGridSliver(
             context: context,
             palette: palette,
             booksRootDir: state.booksRootDir,
-            crossAxisCount: crossAxisCount,
+            horizontalPadding: hPad,
             books: readingNow,
             activeImports: const [],
             annotatedBookIds: annotatedBookIds,
@@ -418,7 +479,7 @@ class _BookshelfLibraryScreenState
               count: totalOtherGridCount,
               accentHighlight: state.filterMode == LibraryFilterMode.reading,
               palette: palette,
-              padding: const EdgeInsets.fromLTRB(16, 16, 16, 2),
+              padding: EdgeInsets.fromLTRB(hPad, 16, hPad, 4),
             ),
           ),
         if (state.books.isEmpty && state.activeImports.isEmpty)
@@ -464,7 +525,7 @@ class _BookshelfLibraryScreenState
             context: context,
             palette: palette,
             booksRootDir: state.booksRootDir,
-            crossAxisCount: crossAxisCount,
+            horizontalPadding: hPad,
             books: otherBooks,
             activeImports: (activeShelf != null ||
                     state.filterMode != LibraryFilterMode.all)
@@ -483,9 +544,13 @@ class _BookshelfLibraryScreenState
     BuildContext context,
     ShelfSummary shelf,
     VellumThemePalette palette,
-  ) => showModalBottomSheet<void>(
-      context: context,
-      backgroundColor: palette.hudSurface,
+  ) =>
+      showModalBottomSheet<void>(
+        context: context,
+        isScrollControlled: true,
+        useSafeArea: true,
+        constraints: VellumResponsive.sheetConstraints(),
+        backgroundColor: palette.hudSurface,
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
       ),
@@ -587,7 +652,7 @@ class _BookshelfLibraryScreenState
     required BuildContext context,
     required VellumThemePalette palette,
     required String booksRootDir,
-    required int crossAxisCount,
+    required double horizontalPadding,
     required List<BookCatalogItem> books,
     required List<ActiveImportJob> activeImports,
     required Set<String> annotatedBookIds,
@@ -595,14 +660,14 @@ class _BookshelfLibraryScreenState
   }) {
     final totalCount = activeImports.length + books.length;
     return SliverPadding(
-      padding: EdgeInsets.fromLTRB(16, 12, 16, bottomPadding),
+      padding: EdgeInsets.fromLTRB(
+        horizontalPadding,
+        12,
+        horizontalPadding,
+        bottomPadding,
+      ),
       sliver: SliverGrid(
-        gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-          crossAxisCount: crossAxisCount,
-          mainAxisSpacing: 16,
-          crossAxisSpacing: 14,
-          childAspectRatio: 0.60,
-        ),
+        gridDelegate: VellumResponsive.bookGridDelegate(),
         delegate: SliverChildBuilderDelegate(
           (context, index) {
             if (index < activeImports.length) {
@@ -692,6 +757,7 @@ class _SectionHeader extends StatelessWidget {
                     accentHighlight ? palette.accent : palette.mutedForeground,
                 fontSize: 11.5,
                 fontWeight: FontWeight.w700,
+                fontFeatures: VellumResponsive.tabularFigures,
               ),
             ),
           ),
@@ -717,40 +783,44 @@ class _EmptyPlaceholderSliver extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => SliverFillRemaining(
-      hasScrollBody: false,
-      child: Center(
-        child: Padding(
-          padding: const EdgeInsets.all(32),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Icon(icon, size: 50, color: palette.mutedForeground),
-              const SizedBox(height: 12),
-              Text(
-                title,
-                style: TextStyle(
-                  color: palette.foreground,
-                  fontSize: 16.5,
-                  fontWeight: FontWeight.w700,
-                ),
-              ),
-              if (subtitle != null) ...[
-                const SizedBox(height: 6),
-                Text(
-                  subtitle!,
-                  textAlign: TextAlign.center,
-                  style: TextStyle(
-                    color: palette.mutedForeground,
-                    fontSize: 13.5,
+        hasScrollBody: false,
+        child: Center(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 420),
+            child: Padding(
+              padding: const EdgeInsets.all(24),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Icon(icon, size: 48, color: palette.mutedForeground),
+                  const SizedBox(height: 12),
+                  Text(
+                    title,
+                    textAlign: TextAlign.center,
+                    style: TextStyle(
+                      color: palette.foreground,
+                      fontSize: 16.5,
+                      fontWeight: FontWeight.w700,
+                    ),
                   ),
-                ),
-              ],
-              if (action != null) ...[const SizedBox(height: 12), action!],
-            ],
+                  if (subtitle != null) ...[
+                    const SizedBox(height: 8),
+                    Text(
+                      subtitle!,
+                      textAlign: TextAlign.start,
+                      style: TextStyle(
+                        color: palette.mutedForeground,
+                        fontSize: 13.5,
+                      ),
+                    ),
+                  ],
+                  if (action != null) ...[const SizedBox(height: 16), action!],
+                ],
+              ),
+            ),
           ),
         ),
-      ),
-    );
+      );
 }
 
 class _ShelfFolderChip extends StatelessWidget {
@@ -826,6 +896,7 @@ class _ShelfFolderChip extends StatelessWidget {
                         selected ? palette.accent : palette.mutedForeground,
                     fontSize: 11,
                     fontWeight: FontWeight.w700,
+                    fontFeatures: VellumResponsive.tabularFigures,
                   ),
                 ),
               ),
@@ -1035,6 +1106,7 @@ class _BookGridCard extends StatelessWidget {
                               color: Colors.white,
                               fontSize: 10,
                               fontWeight: FontWeight.w700,
+                              fontFeatures: VellumResponsive.tabularFigures,
                             ),
                           ),
                         ),
@@ -1080,9 +1152,11 @@ class _BookGridCard extends StatelessWidget {
                 key: ValueKey('book_notes_btn_${book.bookId}'),
                 onPressed: onOpenNotes,
                 tooltip: 'Book Notes Folder',
-                visualDensity: VisualDensity.compact,
                 padding: const EdgeInsets.only(left: 4, top: 2),
-                constraints: const BoxConstraints(minWidth: 32, minHeight: 32),
+                constraints: const BoxConstraints(
+                  minWidth: kMinInteractiveDimension,
+                  minHeight: kMinInteractiveDimension,
+                ),
                 icon: Icon(
                   hasNotes
                       ? Icons.bookmarks_rounded
@@ -1133,28 +1207,29 @@ final class _SelectSortAction extends _ViewSortMenuAction {
 PopupMenuEntry<_ViewSortMenuAction> _buildMenuHeader(
   String title,
   VellumThemePalette palette,
-) => PopupMenuItem<_ViewSortMenuAction>(
-    enabled: false,
-    height: 26,
-    child: Text(
-      title,
-      style: TextStyle(
-        color: palette.mutedForeground,
-        fontSize: 11,
-        fontWeight: FontWeight.w800,
-        letterSpacing: 0.8,
+) =>
+    PopupMenuItem<_ViewSortMenuAction>(
+      enabled: false,
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
+      child: Text(
+        title,
+        style: TextStyle(
+          color: palette.mutedForeground,
+          fontSize: 11,
+          fontWeight: FontWeight.w800,
+          letterSpacing: 0.8,
+        ),
       ),
-    ),
-  );
+    );
 
 PopupMenuItem<_ViewSortMenuAction> _buildCheckMenuItem({
   required _ViewSortMenuAction value,
   required String label,
   required bool selected,
   required VellumThemePalette palette,
-}) => PopupMenuItem<_ViewSortMenuAction>(
-    value: value,
-    height: 40,
+}) =>
+    PopupMenuItem<_ViewSortMenuAction>(
+      value: value,
     child: Row(
       children: [
         SizedBox(

@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:vellum/src/core/responsive/responsive_layout.dart';
 import 'package:vellum/src/core/theme/reader_theme.dart';
 import 'package:vellum/src/features/reader/selection/selection_resolver.dart';
 
@@ -51,33 +52,37 @@ class SelectionFloatingToolbar extends StatelessWidget {
           mainAxisSize: MainAxisSize.min,
           children: [
             // Row 1: 5 highlight swatches + optional Delete button
-            Row(
-              mainAxisSize: MainAxisSize.min,
+            Wrap(
+              alignment: WrapAlignment.center,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              spacing: 4,
+              runSpacing: 4,
               children: [
                 for (final token in HighlightColorToken.values) ...[
                   GestureDetector(
                     key: ValueKey('hl_swatch_${token.token}'),
                     onTap: () => onSelectColor(token),
                     behavior: HitTestBehavior.opaque,
-                    child: Container(
-                      width: 28,
-                      height: 28,
-                      margin: const EdgeInsets.symmetric(horizontal: 4),
-                      decoration: BoxDecoration(
-                        shape: BoxShape.circle,
-                        color: token.swatch(isDark: palette.isDark),
-                        border: Border.all(
-                          color: activeColor == token
-                              ? palette.foreground
-                              : Colors.transparent,
-                          width: 2.2,
+                    child: Padding(
+                      padding: const EdgeInsets.all(6),
+                      child: Container(
+                        width: 28,
+                        height: 28,
+                        decoration: BoxDecoration(
+                          shape: BoxShape.circle,
+                          color: token.swatch(isDark: palette.isDark),
+                          border: Border.all(
+                            color: activeColor == token
+                                ? palette.foreground
+                                : Colors.transparent,
+                            width: 2.2,
+                          ),
                         ),
                       ),
                     ),
                   ),
                 ],
                 if (isExistingHighlight && onDeleteHighlight != null) ...[
-                  const SizedBox(width: 4),
                   IconButton(
                     key: const ValueKey('hl_delete_btn'),
                     icon: Icon(
@@ -100,8 +105,10 @@ class SelectionFloatingToolbar extends StatelessWidget {
             ),
             const SizedBox(height: 6),
             // Row 2: Action buttons
-            Row(
-              mainAxisSize: MainAxisSize.min,
+            Wrap(
+              alignment: WrapAlignment.center,
+              spacing: 4,
+              runSpacing: 4,
               children: [
                 _ToolbarAction(
                   key: const ValueKey('toolbar_note'),
@@ -199,6 +206,8 @@ Future<HighlightNoteResult?> showHighlightNoteSheet({
 }) => showModalBottomSheet<HighlightNoteResult>(
     context: context,
     isScrollControlled: true,
+    useSafeArea: true,
+    constraints: VellumResponsive.sheetConstraints(),
     backgroundColor: palette.hudSurface,
     shape: const RoundedRectangleBorder(
       borderRadius: BorderRadius.vertical(top: Radius.circular(22)),
@@ -251,44 +260,57 @@ class _HighlightNoteSheetState extends State<_HighlightNoteSheet> {
     final palette = widget.palette;
     final bottomInset = MediaQuery.viewInsetsOf(context).bottom;
 
-    return Padding(
-      padding: EdgeInsets.fromLTRB(20, 16, 20, bottomInset + 20),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Row(
-            children: [
-              Text(
-                'Highlight Note (Markdown)',
-                style: TextStyle(
-                  color: palette.foreground,
-                  fontSize: 16,
-                  fontWeight: FontWeight.w700,
-                ),
-              ),
-              const Spacer(),
-              for (final token in HighlightColorToken.values)
-                GestureDetector(
-                  onTap: () => setState(() => _color = token),
-                  child: Container(
-                    width: 22,
-                    height: 22,
-                    margin: const EdgeInsets.only(left: 6),
-                    decoration: BoxDecoration(
-                      shape: BoxShape.circle,
-                      color: token.swatch(isDark: palette.isDark),
-                      border: Border.all(
-                        color: _color == token
-                            ? palette.foreground
-                            : Colors.transparent,
-                        width: 2,
-                      ),
-                    ),
+    return SafeArea(
+      top: false,
+      child: SingleChildScrollView(
+        padding: EdgeInsets.fromLTRB(20, 16, 20, bottomInset + 20),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Wrap(
+              alignment: WrapAlignment.spaceBetween,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              spacing: 12,
+              runSpacing: 8,
+              children: [
+                Text(
+                  'Highlight Note (Markdown)',
+                  style: TextStyle(
+                    color: palette.foreground,
+                    fontSize: 16,
+                    fontWeight: FontWeight.w700,
                   ),
                 ),
-            ],
-          ),
+                Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    for (final token in HighlightColorToken.values)
+                      GestureDetector(
+                        onTap: () => setState(() => _color = token),
+                        behavior: HitTestBehavior.opaque,
+                        child: Padding(
+                          padding: const EdgeInsets.all(5),
+                          child: Container(
+                            width: 24,
+                            height: 24,
+                            decoration: BoxDecoration(
+                              shape: BoxShape.circle,
+                              color: token.swatch(isDark: palette.isDark),
+                              border: Border.all(
+                                color: _color == token
+                                    ? palette.foreground
+                                    : Colors.transparent,
+                                width: 2,
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                  ],
+                ),
+              ],
+            ),
           const SizedBox(height: 10),
           Container(
             padding: const EdgeInsets.all(10),
@@ -362,6 +384,7 @@ class _HighlightNoteSheetState extends State<_HighlightNoteSheet> {
             ],
           ),
         ],
+      ),
       ),
     );
   }

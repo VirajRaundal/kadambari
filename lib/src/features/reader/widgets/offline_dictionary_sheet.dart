@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:vellum/src/core/responsive/responsive_layout.dart';
 import 'package:vellum/src/core/theme/reader_theme.dart';
 import 'package:vellum/src/rust/api/dictionary.dart' as rust_dict;
 
@@ -41,6 +42,8 @@ Future<void> showOfflineDictionarySheet({
     context: context,
     backgroundColor: palette.hudSurface,
     isScrollControlled: true,
+    useSafeArea: true,
+    constraints: VellumResponsive.sheetConstraints(),
     shape: const RoundedRectangleBorder(
       borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
     ),

@@ -1,5 +1,6 @@
 import 'dart:math' as math;
 import 'package:flutter/material.dart';
+import 'package:vellum/src/core/responsive/responsive_layout.dart';
 import 'package:vellum/src/core/theme/reader_theme.dart';
 import 'package:vellum/src/features/reflow_studio/models/reflow_config_dto.dart';
 import 'package:vellum/src/features/reflow_studio/widgets/pdf_margin_crop_canvas.dart';
@@ -89,240 +90,263 @@ class _ReflowStudioScreenState extends State<ReflowStudioScreen> {
   Widget build(BuildContext context) {
     final palette = widget.palette;
     final parityLabel = _previewPageIndex % 2 == 0 ? 'Even' : 'Odd';
+    final screenSize = MediaQuery.sizeOf(context);
+    final isWide = screenSize.width >= VellumResponsive.expandedMinWidth;
+    final hPad = VellumResponsive.horizontalPaddingForWidth(screenSize.width);
+    final maxCanvasHeight = isWide
+        ? math.max(240.0, screenSize.height * 0.62)
+        : math.min(280.0, math.max(150.0, screenSize.height * 0.34));
 
-    return Scaffold(
-      backgroundColor: palette.background,
-      appBar: AppBar(
-        backgroundColor: palette.hudSurface,
-        foregroundColor: palette.foreground,
-        title: const Text('Reflow Studio'),
-        actions: [
-          IconButton(
-            tooltip: 'Night Invert',
-            icon: Icon(
-              _nightInvert ? Icons.light_mode_rounded : Icons.dark_mode_rounded,
-              color: palette.accent,
+    final previewSection = Column(
+      mainAxisSize: isWide ? MainAxisSize.max : MainAxisSize.min,
+      children: [
+        if (isWide)
+          Expanded(
+            child: Container(
+              width: double.infinity,
+              color: Colors.black.withValues(alpha: 0.14),
+              padding: EdgeInsets.fromLTRB(hPad, 16, hPad, 10),
+              child: PdfMarginCropCanvas(
+                pdfPath: widget.pdfPath,
+                pageIndex: _previewPageIndex,
+                cropRect: _draft.cropRect,
+                nightInvert: _nightInvert,
+                palette: palette,
+                onCropChanged: (rect) =>
+                    setState(() => _draft = _draft.copyWith(cropRect: rect)),
+              ),
             ),
-            onPressed: () => setState(() => _nightInvert = !_nightInvert),
-          ),
-        ],
-      ),
-      body: Column(
-        children: [
-          // Interactive crop canvas + page stepper
-          Container(
-            height: 280,
-            color: Colors.black.withValues(alpha: 0.14),
-            padding: const EdgeInsets.fromLTRB(16, 12, 16, 6),
-            child: PdfMarginCropCanvas(
-              pdfPath: widget.pdfPath,
-              pageIndex: _previewPageIndex,
-              cropRect: _draft.cropRect,
-              nightInvert: _nightInvert,
-              palette: palette,
-              onCropChanged: (rect) =>
-                  setState(() => _draft = _draft.copyWith(cropRect: rect)),
+          )
+        else
+          ConstrainedBox(
+            constraints: BoxConstraints(maxHeight: maxCanvasHeight),
+            child: Container(
+              width: double.infinity,
+              color: Colors.black.withValues(alpha: 0.14),
+              padding: EdgeInsets.fromLTRB(hPad, 12, hPad, 6),
+              child: PdfMarginCropCanvas(
+                pdfPath: widget.pdfPath,
+                pageIndex: _previewPageIndex,
+                cropRect: _draft.cropRect,
+                nightInvert: _nightInvert,
+                palette: palette,
+                onCropChanged: (rect) =>
+                    setState(() => _draft = _draft.copyWith(cropRect: rect)),
+              ),
             ),
           ),
-          Padding(
-            padding: const EdgeInsets.fromLTRB(6, 4, 10, 4),
-            child: Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: [
-                Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    IconButton(
-                      visualDensity: VisualDensity.compact,
-                      padding: EdgeInsets.zero,
-                      constraints:
-                          const BoxConstraints(minWidth: 32, minHeight: 36),
-                      onPressed:
-                          _previewPageIndex > 0 ? () => _stepPage(-1) : null,
-                      icon: const Icon(Icons.chevron_left_rounded),
+        Padding(
+          padding: EdgeInsets.symmetric(horizontal: hPad - 8, vertical: 4),
+          child: Wrap(
+            alignment: WrapAlignment.spaceBetween,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            spacing: 8,
+            runSpacing: 4,
+            children: [
+              Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  IconButton(
+                    constraints: const BoxConstraints(
+                      minWidth: kMinInteractiveDimension,
+                      minHeight: kMinInteractiveDimension,
                     ),
-                    Text(
+                    onPressed:
+                        _previewPageIndex > 0 ? () => _stepPage(-1) : null,
+                    icon: const Icon(Icons.chevron_left_rounded),
+                  ),
+                  Flexible(
+                    child: Text(
                       'Page ${_previewPageIndex + 1} ($parityLabel)',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
                       style: TextStyle(
                         color: palette.foreground,
                         fontWeight: FontWeight.w600,
                         fontSize: 12.5,
+                        fontFeatures: VellumResponsive.tabularFigures,
                       ),
                     ),
-                    IconButton(
-                      visualDensity: VisualDensity.compact,
-                      padding: EdgeInsets.zero,
-                      constraints:
-                          const BoxConstraints(minWidth: 32, minHeight: 36),
-                      onPressed:
-                          _previewPageIndex + 1 < widget.totalSourcePages
-                              ? () => _stepPage(1)
-                              : null,
-                      icon: const Icon(Icons.chevron_right_rounded),
+                  ),
+                  IconButton(
+                    constraints: const BoxConstraints(
+                      minWidth: kMinInteractiveDimension,
+                      minHeight: kMinInteractiveDimension,
                     ),
-                  ],
+                    onPressed: _previewPageIndex + 1 < widget.totalSourcePages
+                        ? () => _stepPage(1)
+                        : null,
+                    icon: const Icon(Icons.chevron_right_rounded),
+                  ),
+                ],
+              ),
+              ActionChip(
+                key: const ValueKey('reflow_trim_8_chip'),
+                padding: const EdgeInsets.symmetric(horizontal: 6),
+                label: const Text(
+                  'Trim 8% Edges',
+                  style: TextStyle(fontSize: 12),
                 ),
-                Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    ActionChip(
-                      key: const ValueKey('reflow_trim_8_chip'),
-                      visualDensity: VisualDensity.compact,
-                      padding: const EdgeInsets.symmetric(horizontal: 6),
-                      label: const Text(
-                        'Trim 8% Edges',
-                        style: TextStyle(fontSize: 12),
-                      ),
-                      onPressed: () => setState(
-                        () => _draft = _draft.copyWith(
-                          cropRect: ReflowCropRect.trim8Percent,
-                        ),
-                      ),
-                    ),
-                    const SizedBox(width: 4),
-                    TextButton(
-                      style: TextButton.styleFrom(
-                        padding: const EdgeInsets.symmetric(horizontal: 6),
-                        minimumSize: const Size(40, 36),
-                        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                      ),
-                      onPressed: () => setState(
-                        () => _draft =
-                            _draft.copyWith(cropRect: ReflowCropRect.fullPage),
-                      ),
-                      child: const Text('Reset'),
-                    ),
-                  ],
-                ),
-              ],
-            ),
-          ),
-
-          Expanded(
-            child: ListView(
-              padding: const EdgeInsets.fromLTRB(16, 4, 16, 20),
-              children: [
-                Text(
-                  'LAYOUT PROFILE',
-                  style: TextStyle(
-                    color: palette.mutedForeground,
-                    fontSize: 11,
-                    fontWeight: FontWeight.w700,
-                    letterSpacing: 0.8,
+                onPressed: () => setState(
+                  () => _draft = _draft.copyWith(
+                    cropRect: ReflowCropRect.trim8Percent,
                   ),
                 ),
-                const SizedBox(height: 8),
-                GridView.count(
-                  shrinkWrap: true,
-                  physics: const NeverScrollableScrollPhysics(),
-                  crossAxisCount: 2,
-                  childAspectRatio: 2.35,
-                  mainAxisSpacing: 8,
-                  crossAxisSpacing: 8,
-                  children: [
-                    for (final prof in ReflowLayoutProfile.values)
-                      InkWell(
-                        key: ValueKey('profile_${prof.name}'),
-                        borderRadius: BorderRadius.circular(12),
-                        onTap: () => setState(
-                          () => _draft = _draft.applyProfilePreset(prof),
-                        ),
-                        child: Container(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 12,
-                            vertical: 8,
+              ),
+              TextButton(
+                style: TextButton.styleFrom(
+                  padding: const EdgeInsets.symmetric(horizontal: 10),
+                  minimumSize: const Size(
+                    kMinInteractiveDimension,
+                    kMinInteractiveDimension,
+                  ),
+                ),
+                onPressed: () => setState(
+                  () => _draft =
+                      _draft.copyWith(cropRect: ReflowCropRect.fullPage),
+                ),
+                child: const Text('Reset'),
+              ),
+            ],
+          ),
+        ),
+      ],
+    );
+
+    final controlsColumn = Column(
+      children: [
+        Expanded(
+          child: ListView(
+            padding: EdgeInsets.fromLTRB(hPad, 8, hPad, 20),
+            children: [
+              Text(
+                'LAYOUT PROFILE',
+                style: TextStyle(
+                  color: palette.mutedForeground,
+                  fontSize: 11,
+                  fontWeight: FontWeight.w700,
+                  letterSpacing: 0.8,
+                ),
+              ),
+              const SizedBox(height: 8),
+              LayoutBuilder(
+                builder: (context, constraints) {
+                  final halfW = (constraints.maxWidth - 8.0) / 2.0;
+                  return Wrap(
+                    spacing: 8,
+                    runSpacing: 8,
+                    children: [
+                      for (final prof in ReflowLayoutProfile.values)
+                        ConstrainedBox(
+                          constraints: BoxConstraints(
+                            minWidth: halfW,
+                            maxWidth: halfW,
+                            minHeight: 56,
                           ),
-                          decoration: BoxDecoration(
-                            color: _draft.profile == prof
-                                ? palette.accent.withValues(alpha: 0.16)
-                                : palette.hudSurface,
+                          child: InkWell(
+                            key: ValueKey('profile_${prof.name}'),
                             borderRadius: BorderRadius.circular(12),
-                            border: Border.all(
-                              color: _draft.profile == prof
-                                  ? palette.accent
-                                  : palette.mutedForeground
-                                      .withValues(alpha: 0.22),
-                              width: _draft.profile == prof ? 1.8 : 1.0,
+                            onTap: () => setState(
+                              () => _draft = _draft.applyProfilePreset(prof),
+                            ),
+                            child: Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 12,
+                                vertical: 10,
+                              ),
+                              decoration: BoxDecoration(
+                                color: _draft.profile == prof
+                                    ? palette.accent.withValues(alpha: 0.16)
+                                    : palette.hudSurface,
+                                borderRadius: BorderRadius.circular(12),
+                                border: Border.all(
+                                  color: _draft.profile == prof
+                                      ? palette.accent
+                                      : palette.mutedForeground
+                                          .withValues(alpha: 0.22),
+                                  width: _draft.profile == prof ? 1.8 : 1.0,
+                                ),
+                              ),
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                mainAxisAlignment: MainAxisAlignment.center,
+                                children: [
+                                  Text(
+                                    prof.label,
+                                    style: TextStyle(
+                                      color: palette.foreground,
+                                      fontWeight: FontWeight.w700,
+                                      fontSize: 13,
+                                    ),
+                                  ),
+                                  const SizedBox(height: 2),
+                                  Text(
+                                    prof.subtitle,
+                                    maxLines: 2,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: TextStyle(
+                                      color: palette.mutedForeground,
+                                      fontSize: 11,
+                                    ),
+                                  ),
+                                ],
+                              ),
                             ),
                           ),
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            mainAxisAlignment: MainAxisAlignment.center,
-                            children: [
-                              Text(
-                                prof.label,
-                                style: TextStyle(
-                                  color: palette.foreground,
-                                  fontWeight: FontWeight.w700,
-                                  fontSize: 13,
-                                ),
-                              ),
-                              Text(
-                                prof.subtitle,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: TextStyle(
-                                  color: palette.mutedForeground,
-                                  fontSize: 11,
-                                ),
-                              ),
-                            ],
-                          ),
                         ),
-                      ),
-                  ],
+                    ],
+                  );
+                },
+              ),
+              const SizedBox(height: 16),
+              SwitchListTile(
+                title: Text(
+                  'Strip Running Headers & Footers',
+                  style: TextStyle(color: palette.foreground, fontSize: 14),
                 ),
-                const SizedBox(height: 16),
-
-                SwitchListTile(
-                  title: Text(
-                    'Strip Running Headers & Footers',
-                    style: TextStyle(color: palette.foreground, fontSize: 14),
-                  ),
-                  value: _draft.stripHeadersFooters,
-                  activeThumbColor: palette.accent,
-                  onChanged: (v) => setState(
-                    () => _draft = _draft.copyWith(stripHeadersFooters: v),
-                  ),
+                value: _draft.stripHeadersFooters,
+                activeThumbColor: palette.accent,
+                onChanged: (v) => setState(
+                  () => _draft = _draft.copyWith(stripHeadersFooters: v),
                 ),
-                SwitchListTile(
-                  title: Text(
-                    'Offline FST Dehyphenation',
-                    style: TextStyle(color: palette.foreground, fontSize: 14),
-                  ),
-                  value: _draft.dehyphenate,
-                  activeThumbColor: palette.accent,
-                  onChanged: (v) =>
-                      setState(() => _draft = _draft.copyWith(dehyphenate: v)),
+              ),
+              SwitchListTile(
+                title: Text(
+                  'Offline FST Dehyphenation',
+                  style: TextStyle(color: palette.foreground, fontSize: 14),
                 ),
-                SwitchListTile(
-                  title: Text(
-                    'Extract Tables, Figures & Equations',
-                    style: TextStyle(color: palette.foreground, fontSize: 14),
-                  ),
-                  value: _draft.extractHybridFigures,
-                  activeThumbColor: palette.accent,
-                  onChanged: (v) => setState(
-                    () => _draft = _draft.copyWith(extractHybridFigures: v),
-                  ),
+                value: _draft.dehyphenate,
+                activeThumbColor: palette.accent,
+                onChanged: (v) =>
+                    setState(() => _draft = _draft.copyWith(dehyphenate: v)),
+              ),
+              SwitchListTile(
+                title: Text(
+                  'Extract Tables, Figures & Equations',
+                  style: TextStyle(color: palette.foreground, fontSize: 14),
                 ),
-                SwitchListTile(
-                  title: Text(
-                    'Detect Academic Footnotes',
-                    style: TextStyle(color: palette.foreground, fontSize: 14),
-                  ),
-                  value: _draft.detectFootnotes,
-                  activeThumbColor: palette.accent,
-                  onChanged: (v) => setState(
-                    () => _draft = _draft.copyWith(detectFootnotes: v),
-                  ),
+                value: _draft.extractHybridFigures,
+                activeThumbColor: palette.accent,
+                onChanged: (v) => setState(
+                  () => _draft = _draft.copyWith(extractHybridFigures: v),
                 ),
-
-                const SizedBox(height: 8),
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  children: [
-                    Text(
+              ),
+              SwitchListTile(
+                title: Text(
+                  'Detect Academic Footnotes',
+                  style: TextStyle(color: palette.foreground, fontSize: 14),
+                ),
+                value: _draft.detectFootnotes,
+                activeThumbColor: palette.accent,
+                onChanged: (v) => setState(
+                  () => _draft = _draft.copyWith(detectFootnotes: v),
+                ),
+              ),
+              const SizedBox(height: 8),
+              Row(
+                children: [
+                  Expanded(
+                    child: Text(
                       'Paragraph Split Sensitivity',
                       style: TextStyle(
                         color: palette.foreground,
@@ -330,38 +354,42 @@ class _ReflowStudioScreenState extends State<ReflowStudioScreen> {
                         fontSize: 13.5,
                       ),
                     ),
-                    Text(
-                      '${_draft.paragraphGapMultiplier.toStringAsFixed(2)}x',
-                      style: TextStyle(
-                        color: palette.mutedForeground,
-                        fontWeight: FontWeight.w600,
-                      ),
-                    ),
-                  ],
-                ),
-                Slider(
-                  key: const ValueKey('reflow_gap_slider'),
-                  value: _draft.paragraphGapMultiplier.clamp(1.10, 1.80),
-                  min: 1.10,
-                  max: 1.80,
-                  divisions: 14,
-                  activeColor: palette.accent,
-                  onChanged: (v) => setState(
-                    () => _draft = _draft.copyWith(paragraphGapMultiplier: v),
                   ),
+                  const SizedBox(width: 8),
+                  Text(
+                    '${_draft.paragraphGapMultiplier.toStringAsFixed(2)}x',
+                    style: TextStyle(
+                      color: palette.mutedForeground,
+                      fontWeight: FontWeight.w600,
+                      fontFeatures: VellumResponsive.tabularFigures,
+                    ),
+                  ),
+                ],
+              ),
+              Slider(
+                key: const ValueKey('reflow_gap_slider'),
+                value: _draft.paragraphGapMultiplier.clamp(1.10, 1.80),
+                min: 1.10,
+                max: 1.80,
+                divisions: 14,
+                activeColor: palette.accent,
+                onChanged: (v) => setState(
+                  () => _draft = _draft.copyWith(paragraphGapMultiplier: v),
                 ),
-              ],
-            ),
+              ),
+            ],
           ),
-
-          // Sticky bottom Apply button
-          SafeArea(
-            top: false,
-            child: Padding(
-              padding: const EdgeInsets.fromLTRB(16, 8, 16, 14),
-              child: SizedBox(
-                width: double.infinity,
-                height: 48,
+        ),
+        SafeArea(
+          top: false,
+          child: Padding(
+            padding: EdgeInsets.fromLTRB(hPad, 8, hPad, 16),
+            child: SizedBox(
+              width: double.infinity,
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(
+                  minHeight: kMinInteractiveDimension,
+                ),
                 child: FilledButton(
                   key: const ValueKey('apply_reflow_btn'),
                   style: FilledButton.styleFrom(
@@ -386,7 +414,53 @@ class _ReflowStudioScreenState extends State<ReflowStudioScreen> {
               ),
             ),
           ),
+        ),
+      ],
+    );
+
+    return Scaffold(
+      backgroundColor: palette.background,
+      appBar: AppBar(
+        backgroundColor: palette.hudSurface,
+        foregroundColor: palette.foreground,
+        title: const Text('Reflow Studio'),
+        actions: [
+          IconButton(
+            tooltip: 'Night Invert',
+            icon: Icon(
+              _nightInvert ? Icons.light_mode_rounded : Icons.dark_mode_rounded,
+              color: palette.accent,
+            ),
+            onPressed: () => setState(() => _nightInvert = !_nightInvert),
+          ),
         ],
+      ),
+      body: SafeArea(
+        top: false,
+        bottom: false,
+        child: isWide
+            ? Row(
+                children: [
+                  Expanded(flex: 5, child: previewSection),
+                  VerticalDivider(
+                    width: 1,
+                    thickness: 0.5,
+                    color: palette.mutedForeground.withValues(alpha: 0.18),
+                  ),
+                  Expanded(
+                    flex: 6,
+                    child: VellumConstrainedBody(child: controlsColumn),
+                  ),
+                ],
+              )
+            : VellumConstrainedBody(
+                child: Column(
+                  children: [
+                    previewSection,
+                    Expanded(child: controlsColumn),
+                  ],
+                ),
+              ),
       ),
     );
   }

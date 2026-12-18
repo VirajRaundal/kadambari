@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
+import 'package:vellum/src/core/responsive/responsive_layout.dart';
 import 'package:vellum/src/core/theme/reader_theme.dart';
 import 'package:vellum/src/features/reader/pagination/models.dart';
 import 'package:vellum/src/rust/api/library.dart' as rust_lib;
@@ -21,6 +22,8 @@ Future<void> showGlobalSearchSheet({
 }) => showModalBottomSheet<void>(
     context: context,
     isScrollControlled: true,
+    useSafeArea: true,
+    constraints: VellumResponsive.sheetConstraints(),
     backgroundColor: palette.hudSurface,
     shape: const RoundedRectangleBorder(
       borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
@@ -114,14 +117,17 @@ class _GlobalSearchSheetState extends State<GlobalSearchSheet> {
   @override
   Widget build(BuildContext context) {
     final palette = widget.palette;
-    final height = MediaQuery.sizeOf(context).height * 0.78;
+    final maxHeight = MediaQuery.sizeOf(context).height * 0.82;
+    final bottomInset = MediaQuery.viewInsetsOf(context).bottom;
 
     return SafeArea(
       top: false,
-      child: SizedBox(
-        height: height,
-        child: Column(
-          children: [
+      child: ConstrainedBox(
+        constraints: BoxConstraints(maxHeight: maxHeight),
+        child: Padding(
+          padding: EdgeInsets.only(bottom: bottomInset),
+          child: Column(
+            children: [
             const SizedBox(height: 10),
             Container(
               width: 38,
@@ -178,17 +184,24 @@ class _GlobalSearchSheetState extends State<GlobalSearchSheet> {
             Expanded(
               child: _results.isEmpty
                   ? Center(
-                      child: Text(
-                        _queryController.text.trim().isEmpty
-                            ? 'Type keywords or quoted phrases to search offline FTS5.'
-                            : (_loading
-                                ? 'Searching…'
-                                : 'No matches found.'),
-                        style: TextStyle(
-                          color: palette.mutedForeground,
-                          fontSize: 13.5,
-                        ),
-                      ),
+                      child: _queryController.text.trim().isEmpty
+                        ? Padding(
+                            padding: const EdgeInsets.symmetric(horizontal: 24),
+                            child: Text(
+                              'Type keywords or quoted phrases to search offline FTS5.',
+                              style: TextStyle(
+                                color: palette.mutedForeground,
+                                fontSize: 13.5,
+                              ),
+                            ),
+                          )
+                        : Text(
+                            _loading ? 'Searching…' : 'No matches found.',
+                            style: TextStyle(
+                              color: palette.mutedForeground,
+                              fontSize: 13.5,
+                            ),
+                          ),
                     )
                   : ListView.separated(
                       padding: const EdgeInsets.fromLTRB(16, 4, 16, 20),
@@ -210,6 +223,7 @@ class _GlobalSearchSheetState extends State<GlobalSearchSheet> {
                               color: palette.accent,
                               fontSize: 12,
                               fontWeight: FontWeight.w700,
+                              fontFeatures: VellumResponsive.tabularFigures,
                             ),
                           ),
                           subtitle: Padding(
@@ -235,6 +249,7 @@ class _GlobalSearchSheetState extends State<GlobalSearchSheet> {
                     ),
             ),
           ],
+        ),
         ),
       ),
     );

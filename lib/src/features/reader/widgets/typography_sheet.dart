@@ -1,4 +1,7 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
+import 'package:vellum/src/core/responsive/responsive_layout.dart';
 import 'package:vellum/src/core/theme/dark_theme_customizer.dart';
 import 'package:vellum/src/core/theme/reader_theme.dart';
 
@@ -63,7 +66,12 @@ class _VellumTypographySheetState extends State<VellumTypographySheet> {
       child: SafeArea(
         top: false,
         child: SingleChildScrollView(
-          padding: const EdgeInsets.fromLTRB(20, 12, 20, 20),
+          padding: EdgeInsets.fromLTRB(
+            20,
+            12,
+            20,
+            MediaQuery.viewInsetsOf(context).bottom + 20,
+          ),
           child: Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -141,7 +149,10 @@ class _VellumTypographySheetState extends State<VellumTypographySheet> {
 
               // Horizontally scrollable 10-font list rendered in each font's own typeface
               SizedBox(
-                height: 44,
+                height: math.max(
+                  46.0,
+                  MediaQuery.textScalerOf(context).scale(42.0),
+                ),
                 child: ListView.separated(
                   key: const ValueKey('typography_font_list'),
                   scrollDirection: Axis.horizontal,
@@ -360,47 +371,61 @@ class _ThemeSwatchButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => GestureDetector(
-      key: ValueKey('theme_swatch_${palette.id.name}'),
-      onTap: onTap,
-      behavior: HitTestBehavior.opaque,
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Container(
-            width: 52,
-            height: 40,
-            decoration: BoxDecoration(
-              color: palette.background,
-              borderRadius: BorderRadius.circular(12),
-              border: Border.all(
-                color: selected
-                    ? activeAccent
-                    : palette.mutedForeground.withValues(alpha: 0.35),
-                width: selected ? 2.5 : 1.0,
-              ),
-            ),
-            alignment: Alignment.center,
-            child: Text(
-              'Aa',
-              style: TextStyle(
-                color: palette.foreground,
-                fontSize: 16,
-                fontWeight: FontWeight.w600,
-              ),
+        key: ValueKey('theme_swatch_${palette.id.name}'),
+        onTap: onTap,
+        behavior: HitTestBehavior.opaque,
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(minHeight: kMinInteractiveDimension),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 2, vertical: 2),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                ConstrainedBox(
+                  constraints: const BoxConstraints(minHeight: 38),
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 12,
+                      vertical: 6,
+                    ),
+                    decoration: BoxDecoration(
+                      color: palette.background,
+                      borderRadius: BorderRadius.circular(12),
+                      border: Border.all(
+                        color: selected
+                            ? activeAccent
+                            : palette.mutedForeground.withValues(alpha: 0.35),
+                        width: selected ? 2.5 : 1.0,
+                      ),
+                    ),
+                    alignment: Alignment.center,
+                    child: Text(
+                      'Aa',
+                      style: TextStyle(
+                        color: palette.foreground,
+                        fontSize: 16,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 5),
+                Text(
+                  palette.label,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontSize: 11,
+                    fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
+                    color: selected ? activeAccent : labelColor,
+                  ),
+                ),
+              ],
             ),
           ),
-          const SizedBox(height: 5),
-          Text(
-            palette.label,
-            style: TextStyle(
-              fontSize: 11,
-              fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
-              color: selected ? activeAccent : labelColor,
-            ),
-          ),
-        ],
-      ),
-    );
+        ),
+      );
 }
 
 class _SliderRow extends StatelessWidget {
@@ -435,22 +460,25 @@ class _SliderRow extends StatelessWidget {
       mainAxisSize: MainAxisSize.min,
       children: [
         Row(
-          mainAxisAlignment: MainAxisAlignment.spaceBetween,
           children: [
-            Text(
-              label,
-              style: TextStyle(
-                fontSize: 13,
-                fontWeight: FontWeight.w600,
-                color: palette.foreground,
+            Expanded(
+              child: Text(
+                label,
+                style: TextStyle(
+                  fontSize: 13,
+                  fontWeight: FontWeight.w600,
+                  color: palette.foreground,
+                ),
               ),
             ),
+            const SizedBox(width: 8),
             Text(
               valueText,
               style: TextStyle(
                 fontSize: 12,
                 fontWeight: FontWeight.w600,
                 color: palette.mutedForeground,
+                fontFeatures: VellumResponsive.tabularFigures,
               ),
             ),
           ],

@@ -7,6 +7,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:path/path.dart' as p;
+import 'package:vellum/src/core/responsive/responsive_layout.dart';
 import 'package:vellum/src/core/theme/reader_theme.dart';
 import 'package:vellum/src/features/library/widgets/global_search_sheet.dart';
 import 'package:vellum/src/features/reader/pagination/models.dart';
@@ -489,13 +490,18 @@ class _VellumReaderScreenState extends ConsumerState<VellumReaderScreen> {
       context: context,
       backgroundColor: palette.hudSurface,
       isScrollControlled: true,
+      useSafeArea: true,
+      constraints: VellumResponsive.sheetConstraints(),
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(22)),
       ),
       builder: (ctx) => SafeArea(
-        child: SizedBox(
-          height: MediaQuery.sizeOf(ctx).height * 0.68,
+        child: ConstrainedBox(
+          constraints: BoxConstraints(
+            maxHeight: MediaQuery.sizeOf(ctx).height * 0.72,
+          ),
           child: ListView(
+            shrinkWrap: true,
             padding: const EdgeInsets.fromLTRB(16, 16, 16, 24),
             children: [
               Text(
@@ -526,6 +532,7 @@ class _VellumReaderScreenState extends ConsumerState<VellumReaderScreen> {
                     style: TextStyle(
                       color: palette.mutedForeground,
                       fontSize: 12,
+                      fontFeatures: VellumResponsive.tabularFigures,
                     ),
                   ),
                   onTap: () async {
@@ -580,17 +587,23 @@ class _VellumReaderScreenState extends ConsumerState<VellumReaderScreen> {
       showModalBottomSheet<void>(
         context: context,
         backgroundColor: palette.hudSurface,
+        isScrollControlled: true,
+        useSafeArea: true,
+        constraints: VellumResponsive.sheetConstraints(),
         shape: const RoundedRectangleBorder(
           borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
         ),
         builder: (ctx) => SafeArea(
-          child: Padding(
+          child: SingleChildScrollView(
             padding: const EdgeInsets.fromLTRB(20, 16, 20, 24),
             child: Column(
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Row(
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 4,
+                  crossAxisAlignment: WrapCrossAlignment.center,
                   children: [
                     Container(
                       padding: const EdgeInsets.symmetric(
@@ -610,12 +623,12 @@ class _VellumReaderScreenState extends ConsumerState<VellumReaderScreen> {
                         ),
                       ),
                     ),
-                    const SizedBox(width: 8),
                     Text(
                       'Source p. ${footnote.sourcePage + 1}',
                       style: TextStyle(
                         color: palette.mutedForeground,
                         fontSize: 12,
+                        fontFeatures: VellumResponsive.tabularFigures,
                       ),
                     ),
                   ],
@@ -661,6 +674,8 @@ class _VellumReaderScreenState extends ConsumerState<VellumReaderScreen> {
       backgroundColor: Colors.transparent,
       barrierColor: Colors.black.withValues(alpha: 0.12),
       isScrollControlled: true,
+      useSafeArea: true,
+      constraints: VellumResponsive.sheetConstraints(),
       builder: (_) => VellumTypographySheet(
         initialSettings: state.committedTypography,
         onDragStart: _controller.beginTypographyScrub,
@@ -912,22 +927,28 @@ class _VellumReaderScreenState extends ConsumerState<VellumReaderScreen> {
   }
 
   Widget _buildReadingFooter(ReaderState state, VellumThemePalette palette) {
+    final scaler = VellumResponsive.clampedChromeScaler(context);
     final textStyle = TextStyle(
       color: palette.mutedForeground,
       fontSize: 11,
       fontWeight: FontWeight.w500,
+      fontFeatures: VellumResponsive.tabularFigures,
     );
     return Positioned(
       left: state.committedTypography.horizontalMargin,
       right: state.committedTypography.horizontalMargin,
       bottom: math.max(8.0, state.contentInsets.bottom - _footerClearance),
       child: Row(
-        mainAxisAlignment: MainAxisAlignment.spaceBetween,
         children: [
-          IgnorePointer(
-            child: Text(
-              '${state.minutesLeftInChapter} min left in chapter',
-              style: textStyle,
+          Expanded(
+            child: IgnorePointer(
+              child: Text(
+                '${state.minutesLeftInChapter} min left in chapter',
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                textScaler: scaler,
+                style: textStyle,
+              ),
             ),
           ),
           Tooltip(
@@ -937,12 +958,12 @@ class _VellumReaderScreenState extends ConsumerState<VellumReaderScreen> {
               onTap: () => setState(() => _hudVisible = !_hudVisible),
               borderRadius: BorderRadius.circular(16),
               child: Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
                 child: AnimatedContainer(
                   duration: const Duration(milliseconds: 160),
                   padding: const EdgeInsets.symmetric(
                     horizontal: 10,
-                    vertical: 3,
+                    vertical: 4,
                   ),
                   decoration: BoxDecoration(
                     color: _hudVisible
@@ -969,10 +990,16 @@ class _VellumReaderScreenState extends ConsumerState<VellumReaderScreen> {
               ),
             ),
           ),
-          IgnorePointer(
-            child: Text(
-              '${state.currentChapterPageNumber}/${state.currentChapterTotalPages} · ${(state.bookProgressRatio * 100).round()}%',
-              style: textStyle,
+          Expanded(
+            child: IgnorePointer(
+              child: Text(
+                '${state.currentChapterPageNumber}/${state.currentChapterTotalPages} · ${(state.bookProgressRatio * 100).round()}%',
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                textAlign: TextAlign.end,
+                textScaler: scaler,
+                style: textStyle,
+              ),
             ),
           ),
         ],
@@ -1319,7 +1346,7 @@ class _HudGlassBar extends StatelessWidget {
     required this.visible,
     required this.isTop,
     required this.padding,
-    required this.height,
+    required this.minHeight,
     required this.palette,
     required this.child,
   });
@@ -1327,15 +1354,18 @@ class _HudGlassBar extends StatelessWidget {
   final bool visible;
   final bool isTop;
   final EdgeInsets padding;
-  final double height;
+  final double minHeight;
   final VellumThemePalette palette;
   final Widget child;
 
   @override
   Widget build(BuildContext context) {
     final surface = Container(
-      height: height,
-      padding: EdgeInsets.symmetric(horizontal: isTop ? 6 : 16),
+      constraints: BoxConstraints(minHeight: minHeight),
+      padding: EdgeInsets.symmetric(
+        horizontal: isTop ? 6 : 16,
+        vertical: isTop ? 4 : 6,
+      ),
       color: palette.hudSurface,
       child: child,
     );
@@ -1353,16 +1383,19 @@ class _HudGlassBar extends StatelessWidget {
           duration: const Duration(milliseconds: 180),
           child: IgnorePointer(
             ignoring: !visible,
-            child: Padding(
-              padding: padding,
-              child: ClipRRect(
-                borderRadius: BorderRadius.circular(18),
-                child: visible
-                    ? BackdropFilter(
-                        filter: ImageFilter.blur(sigmaX: 14, sigmaY: 14),
-                        child: surface,
-                      )
-                    : surface,
+            child: VellumConstrainedBody(
+              maxWidth: 680,
+              child: Padding(
+                padding: padding,
+                child: ClipRRect(
+                  borderRadius: BorderRadius.circular(18),
+                  child: visible
+                      ? BackdropFilter(
+                          filter: ImageFilter.blur(sigmaX: 14, sigmaY: 14),
+                          child: surface,
+                        )
+                      : surface,
+                ),
               ),
             ),
           ),
@@ -1414,7 +1447,7 @@ class _FloatingGlassHud extends StatelessWidget {
   }) =>
       IconButton(
         key: key,
-        constraints: const BoxConstraints(minWidth: 38, minHeight: 40),
+        constraints: const BoxConstraints(minWidth: 40, minHeight: 44),
         padding: EdgeInsets.zero,
         icon: Icon(icon, color: color ?? palette.foreground, size: 21),
         tooltip: tooltip,
@@ -1465,7 +1498,7 @@ class _FloatingGlassHud extends StatelessWidget {
             _HudGlassBar(
               visible: visible,
               isTop: true,
-              height: 54,
+              minHeight: 54,
               palette: palette,
               padding: EdgeInsets.fromLTRB(
                 12,
@@ -1517,16 +1550,19 @@ class _FloatingGlassHud extends StatelessWidget {
                 right: 16,
                 bottom: bottomReserve + 96,
                 child: IgnorePointer(
-                  child: _ScrubExcerptBubble(
-                    previewRef: previewRef,
-                    palette: palette,
+                  child: VellumConstrainedBody(
+                    maxWidth: 560,
+                    child: _ScrubExcerptBubble(
+                      previewRef: previewRef,
+                      palette: palette,
+                    ),
                   ),
                 ),
               ),
             _HudGlassBar(
               visible: visible,
               isTop: false,
-              height: pages.length > 1 ? 86 : 58,
+              minHeight: pages.length > 1 ? 86 : 58,
               palette: palette,
               padding: EdgeInsets.fromLTRB(12, 0, 12, bottomReserve),
               child: Column(
@@ -1579,6 +1615,7 @@ class _FloatingGlassHud extends StatelessWidget {
                                 color: palette.foreground,
                                 fontSize: 12,
                                 fontWeight: FontWeight.w600,
+                                fontFeatures: VellumResponsive.tabularFigures,
                               ),
                             ),
                             Text(
@@ -1588,6 +1625,7 @@ class _FloatingGlassHud extends StatelessWidget {
                               style: TextStyle(
                                 color: palette.mutedForeground,
                                 fontSize: 11,
+                                fontFeatures: VellumResponsive.tabularFigures,
                               ),
                             ),
                           ],
