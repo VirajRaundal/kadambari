@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Vellum — Air-Gapped 120fps Reflow Reader for PDF, Word, EPUB, TXT &amp; MOBI</title>
+  <title>Vellum — Air-Gapped Native Reflow Reader for PDF, Word, EPUB, TXT &amp; MOBI</title>
   <meta
     name="description"
     content="A 100% offline, open-source book and document reader powered by Flutter & Rust. Zero internet permission, zero tracking, geometric PDF reflow, X-Ray Source Peek, and on-device OCR."
@@ -43,9 +43,9 @@
             Reading, <em>unchained</em> from the cloud.
           </h1>
           <p class="hero-lead">
-            Vellum is a 120fps Rust &amp; Flutter reading sanctuary that transforms static PDFs,
-            Word documents, EPUBs, TXT, and MOBI files into tactile, typeset prose. No accounts,
-            no telemetry, no WebViews — ever.
+            Vellum is a Rust &amp; Flutter reading sanctuary that transforms static PDFs,
+            Word documents, EPUBs, TXT, and MOBI files into tactile, typeset prose on a
+            hardware-accelerated native canvas. No accounts, no telemetry, no WebViews — ever.
           </p>
           <div class="cta-row">
             <a class="btn btn-primary" href="#download">Download for Android</a>
@@ -60,66 +60,28 @@
           </div>
         </div>
 
-        <!-- Interactive Device Showcase -->
+        <!-- Real Device Screenshot Showcase -->
         <div class="showcase-wrap">
-          <div class="phone-frame" aria-label="Interactive Vellum Reader Preview">
-            <div id="preview-screen" class="phone-screen" data-reader-theme="paper">
-              <div>
-                <div class="reader-top-meta">
-                  <span>Chapter IV &middot; Geometric Reflow</span>
-                  <span>3 min left</span>
-                </div>
-                <div id="preview-body" class="reader-body" data-reader-font="serif">
-                  <h2 class="reader-chapter">A Sanctuary Without Antennas</h2>
-                  <p>
-                    Every PDF hides crisp typographic structure beneath fixed page coordinates.
-                    Vellum’s Rust core strips running headers, repairs hyphenated line breaks, and
-                    projects paragraphs straight onto Flutter’s native
-                    <span class="reader-highlight">120fps TextPainter canvas</span>.
-                  </p>
-                  <p>
-                    Want to verify a table or formula on the original scan? Touch with two fingers
-                    for instant X-Ray Source Peek — zero round-trips, zero cloud servers.
-                  </p>
-                </div>
-              </div>
-
-              <div class="reader-footer-bar">
-                <span>14 / 38</span>
-                <span>37% &middot; Literata 18pt</span>
-              </div>
-
-              <div id="xray-overlay" class="xray-layer" aria-hidden="true">
-                <div style="display:flex;justify-content:space-between;align-items:center;font-family:var(--mono);font-size:0.72rem;">
-                  <span>X-RAY SOURCE PEEK &middot; PDF p. 14</span>
-                  <span style="color:#F59E0B;">OS PDF RENDER</span>
-                </div>
-                <div class="xray-page-card">
-                  <div style="text-align:center;font-size:0.62rem;color:#666;margin-bottom:6px;">
-                    ORIGINAL DOCUMENT LAYOUT — CROPPED MARGINS
-                  </div>
-                  <strong>1.2 Native Reflow Architecture</strong>
-                  <div class="xray-spotlight">
-                    Vellum strips running headers, repairs hyphenated line breaks, and projects
-                    paragraphs straight onto Flutter’s native 120fps TextPainter canvas.
-                  </div>
-                </div>
-                <div style="font-family:var(--mono);font-size:0.68rem;color:#BDB8AE;text-align:center;">
-                  Tap “Exit X-Ray Peek” below to return to reflow
-                </div>
-              </div>
+          <div class="phone-frame" aria-label="Real Vellum Android Screenshots">
+            <div class="phone-screen-media">
+              <img
+                id="preview-screenshot"
+                src="assets/screen-reader.webp"
+                alt="Vellum reflowed book reader showing clean typeset prose and minimal footer"
+              />
             </div>
           </div>
 
-          <div class="showcase-controls" aria-label="Preview customization controls">
-            <button class="chip-btn active" type="button" data-theme-choice="paper">Paper</button>
-            <button class="chip-btn" type="button" data-theme-choice="sepia">Sepia</button>
-            <button class="chip-btn" type="button" data-theme-choice="dark">Dark</button>
-            <button class="chip-btn" type="button" data-theme-choice="oled">OLED</button>
-            <button class="chip-btn active" type="button" data-font-choice="serif">Serif</button>
-            <button class="chip-btn" type="button" data-font-choice="sans">Sans</button>
-            <button class="chip-btn" type="button" data-font-choice="mono">Mono</button>
-            <button id="xray-toggle-btn" class="chip-btn" type="button">Two-Finger X-Ray Peek</button>
+          <div id="preview-caption" class="preview-caption">
+            Reflow Reader — native TextPainter canvas with subtle bottom controls button
+          </div>
+
+          <div class="showcase-controls" aria-label="Select app screen preview">
+            <button class="chip-btn active" type="button" data-screen-shot="reader">Reader</button>
+            <button class="chip-btn" type="button" data-screen-shot="library">Library</button>
+            <button class="chip-btn" type="button" data-screen-shot="hud">Controls</button>
+            <button class="chip-btn" type="button" data-screen-shot="typography">Typography</button>
+            <button class="chip-btn" type="button" data-screen-shot="xray">X-Ray Peek</button>
           </div>
         </div>
       </div>

@@ -1,6 +1,6 @@
 # Vellum
 
-**An offline, air-gapped, 120fps book and document reader built with Flutter and Rust.**
+**An offline, air-gapped, native-canvas book and document reader built with Flutter and Rust.**
 
 Vellum transforms static PDFs and documents into crisp, reflowable typography with **zero network permissions**, **zero analytics**, and **zero cloud dependencies**. Every byte — extraction, reflow, full-text search, OCR, and annotations — runs locally on your device.
 
@@ -13,7 +13,7 @@ Vellum transforms static PDFs and documents into crisp, reflowable typography wi
 ## Key Capabilities
 
 - **6 Offline Document Formats:** `PDF` (pure-Rust `lopdf` + geometric reflow), `EPUB` (EPUB 2/3), `DOCX` (OOXML), `DOC` (OLE2 MS-DOC + RTF + Word XML), `TXT` (UTF-8 / UTF-16 / CP1252 with auto-chapter detection), and `MOBI` (`.mobi`, `.prc`, non-DRM `.azw` via PalmDOC LZ77 & HUFF/CDIC).
-- **120fps Native Canvas (Zero WebViews):** Chapters render directly on Flutter `TextPainter` + `CustomPainter` with a 5-page LRU pool, supporting **Slide**, **Page Curl**, **Instant**, and **Continuous Scroll** reading modes.
+- **Native Canvas (Zero WebViews):** Chapters render directly on Flutter Impeller (`TextPainter` + `CustomPainter` with a 5-page LRU pool, high-refresh-rate ProMotion / LTPO ready), supporting **Slide**, **Page Curl**, **Instant**, and **Continuous Scroll** reading modes.
 - **Reflow Studio:** Crop PDF margins interactively, strip running headers and page numbers, dehyphenate line wraps offline, and pick between `Novel`, `Academic`, `Technical`, or `Auto Detect` profiles.
 - **Two-Finger X-Ray Source Peek:** Tap anywhere with two fingers to view the exact origin PDF page rendered via zero-bloat OS APIs (`PdfRenderer` on Android, `PDFKit` on iOS) with an inverted spotlight.
 - **On-Device OCR:** Scanned PDFs automatically run offline two-speed OCR via bundled **Google ML Kit** (Android, including Devanagari) or **Apple Vision** (iOS).

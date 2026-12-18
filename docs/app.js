@@ -21,40 +21,49 @@
     }
   });
 
-  // Interactive hero reader preview controls
-  const phoneScreen = document.getElementById('preview-screen');
-  const readerBody = document.getElementById('preview-body');
-  const xrayOverlay = document.getElementById('xray-overlay');
-  const xrayToggleBtn = document.getElementById('xray-toggle-btn');
+  // Real Android device screenshot gallery inside the hero phone frame
+  const previewImg = document.getElementById('preview-screenshot');
+  const previewCaption = document.getElementById('preview-caption');
+  const shotMap = {
+    reader: {
+      src: 'assets/screen-reader.webp',
+      alt: 'Vellum reflowed book reader showing clean typeset prose and minimal footer',
+      caption: 'Reflow Reader — native TextPainter canvas with subtle bottom controls button',
+    },
+    library: {
+      src: 'assets/screen-library.webp',
+      alt: 'Vellum Library screen showing Shelves, Currently Reading, and View & Sort controls',
+      caption: 'Library — custom shelves, Currently Reading grid, and unified View & Sort menu',
+    },
+    hud: {
+      src: 'assets/screen-hud.webp',
+      alt: 'Vellum Reader HUD with chapter scrubber, Table of Contents, Search, Reflow Studio, and X-Ray buttons',
+      caption: 'Reader Controls — chapter progress slider, Reflow Studio, Search, and X-Ray shortcut',
+    },
+    typography: {
+      src: 'assets/screen-typography.webp',
+      alt: 'Vellum Typography sheet with theme swatches, 10 bundled fonts, sliders, and turn/direction toggles',
+      caption: 'Typography Studio — presets, custom hex themes, 10 fonts, curl/scroll & RTL',
+    },
+    xray: {
+      src: 'assets/screen-xray.webp',
+      alt: 'Vellum X-Ray Source Peek displaying original PDF page 97 with highlighted paragraph box',
+      caption: 'X-Ray Source Peek — spotlight exact paragraph on the origin PDF page',
+    },
+  };
 
-  document.querySelectorAll('[data-theme-choice]').forEach((btn) => {
+  document.querySelectorAll('[data-screen-shot]').forEach((btn) => {
     btn.addEventListener('click', () => {
-      const choice = btn.getAttribute('data-theme-choice');
-      if (phoneScreen && choice) {
-        phoneScreen.setAttribute('data-reader-theme', choice);
-      }
-      document.querySelectorAll('[data-theme-choice]').forEach((b) =>
+      const key = btn.getAttribute('data-screen-shot');
+      const entry = key ? shotMap[key] : null;
+      if (!entry || !previewImg) return;
+      previewImg.src = entry.src;
+      previewImg.alt = entry.alt;
+      if (previewCaption) previewCaption.textContent = entry.caption;
+      document.querySelectorAll('[data-screen-shot]').forEach((b) =>
         b.classList.toggle('active', b === btn)
       );
     });
-  });
-
-  document.querySelectorAll('[data-font-choice]').forEach((btn) => {
-    btn.addEventListener('click', () => {
-      const choice = btn.getAttribute('data-font-choice');
-      if (readerBody && choice) {
-        readerBody.setAttribute('data-reader-font', choice);
-      }
-      document.querySelectorAll('[data-font-choice]').forEach((b) =>
-        b.classList.toggle('active', b === btn)
-      );
-    });
-  });
-
-  xrayToggleBtn?.addEventListener('click', () => {
-    const isOpen = xrayOverlay?.classList.toggle('visible');
-    xrayToggleBtn.classList.toggle('active', Boolean(isOpen));
-    xrayToggleBtn.textContent = isOpen ? 'Exit X-Ray Peek' : 'Two-Finger X-Ray Peek';
   });
 
   // Open-source guide tabs
