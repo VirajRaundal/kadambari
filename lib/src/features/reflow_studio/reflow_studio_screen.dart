@@ -136,88 +136,216 @@ class _ReflowStudioScreenState extends State<ReflowStudioScreen> {
             ),
           ),
         Padding(
-          padding: EdgeInsets.symmetric(horizontal: hPad - 8, vertical: 4),
-          child: Wrap(
-            alignment: WrapAlignment.spaceBetween,
-            crossAxisAlignment: WrapCrossAlignment.center,
-            spacing: 8,
-            runSpacing: 4,
+          padding: EdgeInsets.symmetric(
+            horizontal: math.max(8.0, hPad - 6),
+            vertical: 2,
+          ),
+          child: LayoutBuilder(
+            builder: (context, constraints) => FittedBox(
+              fit: BoxFit.scaleDown,
+              child: ConstrainedBox(
+                constraints: BoxConstraints(minWidth: constraints.maxWidth),
+                child: Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        IconButton(
+                          constraints: const BoxConstraints(
+                            minWidth: 36,
+                            minHeight: 44,
+                          ),
+                          padding: EdgeInsets.zero,
+                          visualDensity: VisualDensity.compact,
+                          onPressed: _previewPageIndex > 0
+                              ? () => _stepPage(-1)
+                              : null,
+                          icon: const Icon(Icons.chevron_left_rounded),
+                        ),
+                        Text(
+                          'Page ${_previewPageIndex + 1} ($parityLabel)',
+                          maxLines: 1,
+                          style: TextStyle(
+                            color: palette.foreground,
+                            fontWeight: FontWeight.w600,
+                            fontSize: 12.5,
+                            fontFeatures: KadambariResponsive.tabularFigures,
+                          ),
+                        ),
+                        IconButton(
+                          constraints: const BoxConstraints(
+                            minWidth: 36,
+                            minHeight: 44,
+                          ),
+                          padding: EdgeInsets.zero,
+                          visualDensity: VisualDensity.compact,
+                          onPressed:
+                              _previewPageIndex + 1 < widget.totalSourcePages
+                                  ? () => _stepPage(1)
+                                  : null,
+                          icon: const Icon(Icons.chevron_right_rounded),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(width: 8),
+                    Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        OutlinedButton(
+                          key: const ValueKey('reflow_trim_8_chip'),
+                          style: OutlinedButton.styleFrom(
+                            foregroundColor: palette.foreground,
+                            side: BorderSide(
+                              color:
+                                  palette.mutedForeground.withValues(alpha: 0.28),
+                            ),
+                            backgroundColor: palette.hudSurface,
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 10,
+                              vertical: 6,
+                            ),
+                            minimumSize: const Size(0, 36),
+                            tapTargetSize: MaterialTapTargetSize.padded,
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(10),
+                            ),
+                          ),
+                          onPressed: () => setState(
+                            () => _draft = _draft.copyWith(
+                              cropRect: ReflowCropRect.trim8Percent,
+                            ),
+                          ),
+                          child: const Text(
+                            'Trim 8% Edges',
+                            maxLines: 1,
+                            style: TextStyle(
+                              fontSize: 12,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 2),
+                        TextButton(
+                          style: TextButton.styleFrom(
+                            foregroundColor: palette.accent,
+                            padding: const EdgeInsets.symmetric(horizontal: 8),
+                            minimumSize: const Size(44, 44),
+                          ),
+                          onPressed: () => setState(
+                            () => _draft = _draft.copyWith(
+                              cropRect: ReflowCropRect.fullPage,
+                            ),
+                          ),
+                          child: const Text(
+                            'Reset',
+                            maxLines: 1,
+                            style: TextStyle(
+                              fontSize: 12.5,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
+        if (!isWide)
+          Divider(
+            height: 1,
+            thickness: 0.5,
+            color: palette.mutedForeground.withValues(alpha: 0.16),
+          ),
+      ],
+    );
+
+    Widget buildProfileCard(ReflowLayoutProfile prof) {
+      final selected = _draft.profile == prof;
+      return InkWell(
+        key: ValueKey('profile_${prof.name}'),
+        borderRadius: BorderRadius.circular(12),
+        onTap: () => setState(
+          () => _draft = _draft.applyProfilePreset(prof),
+        ),
+        child: Container(
+          constraints: const BoxConstraints(minHeight: 74),
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+          decoration: BoxDecoration(
+            color: selected
+                ? palette.accent.withValues(alpha: 0.15)
+                : palette.hudSurface,
+            borderRadius: BorderRadius.circular(12),
+            border: Border.all(
+              color: selected
+                  ? palette.accent
+                  : palette.mutedForeground.withValues(alpha: 0.22),
+              width: selected ? 1.8 : 1.0,
+            ),
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  IconButton(
-                    constraints: const BoxConstraints(
-                      minWidth: kMinInteractiveDimension,
-                      minHeight: kMinInteractiveDimension,
-                    ),
-                    onPressed:
-                        _previewPageIndex > 0 ? () => _stepPage(-1) : null,
-                    icon: const Icon(Icons.chevron_left_rounded),
-                  ),
-                  Flexible(
-                    child: Text(
-                      'Page ${_previewPageIndex + 1} ($parityLabel)',
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        color: palette.foreground,
-                        fontWeight: FontWeight.w600,
-                        fontSize: 12.5,
-                        fontFeatures: KadambariResponsive.tabularFigures,
-                      ),
-                    ),
-                  ),
-                  IconButton(
-                    constraints: const BoxConstraints(
-                      minWidth: kMinInteractiveDimension,
-                      minHeight: kMinInteractiveDimension,
-                    ),
-                    onPressed: _previewPageIndex + 1 < widget.totalSourcePages
-                        ? () => _stepPage(1)
-                        : null,
-                    icon: const Icon(Icons.chevron_right_rounded),
-                  ),
-                ],
-              ),
-              ActionChip(
-                key: const ValueKey('reflow_trim_8_chip'),
-                padding: const EdgeInsets.symmetric(horizontal: 6),
-                label: const Text(
-                  'Trim 8% Edges',
-                  style: TextStyle(fontSize: 12),
-                ),
-                onPressed: () => setState(
-                  () => _draft = _draft.copyWith(
-                    cropRect: ReflowCropRect.trim8Percent,
-                  ),
+              Text(
+                prof.label,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  color: palette.foreground,
+                  fontWeight: FontWeight.w700,
+                  fontSize: 13.5,
                 ),
               ),
-              TextButton(
-                style: TextButton.styleFrom(
-                  padding: const EdgeInsets.symmetric(horizontal: 10),
-                  minimumSize: const Size(
-                    kMinInteractiveDimension,
-                    kMinInteractiveDimension,
-                  ),
+              const SizedBox(height: 4),
+              Text(
+                prof.subtitle,
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  color: palette.mutedForeground,
+                  fontSize: 11.5,
+                  height: 1.3,
                 ),
-                onPressed: () => setState(
-                  () => _draft =
-                      _draft.copyWith(cropRect: ReflowCropRect.fullPage),
-                ),
-                child: const Text('Reset'),
               ),
             ],
           ),
         ),
-      ],
-    );
+      );
+    }
+
+    Widget buildHeuristicSwitch({
+      required String label,
+      required bool value,
+      required ValueChanged<bool> onChanged,
+    }) =>
+        SwitchListTile(
+          contentPadding: EdgeInsets.zero,
+          dense: true,
+          visualDensity: const VisualDensity(vertical: -1),
+          title: Text(
+            label,
+            maxLines: 2,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(
+              color: palette.foreground,
+              fontSize: 13.5,
+              fontWeight: FontWeight.w500,
+            ),
+          ),
+          value: value,
+          activeThumbColor: palette.accent,
+          onChanged: onChanged,
+        );
 
     final controlsColumn = Column(
       children: [
         Expanded(
           child: ListView(
-            padding: EdgeInsets.fromLTRB(hPad, 8, hPad, 20),
+            padding: EdgeInsets.fromLTRB(hPad, 12, hPad, 20),
             children: [
               Text(
                 'LAYOUT PROFILE',
@@ -229,115 +357,55 @@ class _ReflowStudioScreenState extends State<ReflowStudioScreen> {
                 ),
               ),
               const SizedBox(height: 8),
-              LayoutBuilder(
-                builder: (context, constraints) {
-                  final halfW = (constraints.maxWidth - 8.0) / 2.0;
-                  return Wrap(
-                    spacing: 8,
-                    runSpacing: 8,
-                    children: [
-                      for (final prof in ReflowLayoutProfile.values)
-                        ConstrainedBox(
-                          constraints: BoxConstraints(
-                            minWidth: halfW,
-                            maxWidth: halfW,
-                            minHeight: 56,
-                          ),
-                          child: InkWell(
-                            key: ValueKey('profile_${prof.name}'),
-                            borderRadius: BorderRadius.circular(12),
-                            onTap: () => setState(
-                              () => _draft = _draft.applyProfilePreset(prof),
-                            ),
-                            child: Container(
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 12,
-                                vertical: 10,
-                              ),
-                              decoration: BoxDecoration(
-                                color: _draft.profile == prof
-                                    ? palette.accent.withValues(alpha: 0.16)
-                                    : palette.hudSurface,
-                                borderRadius: BorderRadius.circular(12),
-                                border: Border.all(
-                                  color: _draft.profile == prof
-                                      ? palette.accent
-                                      : palette.mutedForeground
-                                          .withValues(alpha: 0.22),
-                                  width: _draft.profile == prof ? 1.8 : 1.0,
-                                ),
-                              ),
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                mainAxisAlignment: MainAxisAlignment.center,
-                                children: [
-                                  Text(
-                                    prof.label,
-                                    style: TextStyle(
-                                      color: palette.foreground,
-                                      fontWeight: FontWeight.w700,
-                                      fontSize: 13,
-                                    ),
-                                  ),
-                                  const SizedBox(height: 2),
-                                  Text(
-                                    prof.subtitle,
-                                    maxLines: 2,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: TextStyle(
-                                      color: palette.mutedForeground,
-                                      fontSize: 11,
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ),
-                          ),
-                        ),
-                    ],
-                  );
-                },
-              ),
-              const SizedBox(height: 16),
-              SwitchListTile(
-                title: Text(
-                  'Strip Running Headers & Footers',
-                  style: TextStyle(color: palette.foreground, fontSize: 14),
+              IntrinsicHeight(
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Expanded(child: buildProfileCard(ReflowLayoutProfile.auto)),
+                    const SizedBox(width: 8),
+                    Expanded(child: buildProfileCard(ReflowLayoutProfile.novel)),
+                  ],
                 ),
+              ),
+              const SizedBox(height: 8),
+              IntrinsicHeight(
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Expanded(
+                      child: buildProfileCard(ReflowLayoutProfile.academic),
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: buildProfileCard(ReflowLayoutProfile.technical),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 12),
+              buildHeuristicSwitch(
+                label: 'Strip Running Headers & Footers',
                 value: _draft.stripHeadersFooters,
-                activeThumbColor: palette.accent,
                 onChanged: (v) => setState(
                   () => _draft = _draft.copyWith(stripHeadersFooters: v),
                 ),
               ),
-              SwitchListTile(
-                title: Text(
-                  'Offline FST Dehyphenation',
-                  style: TextStyle(color: palette.foreground, fontSize: 14),
-                ),
+              buildHeuristicSwitch(
+                label: 'Offline FST Dehyphenation',
                 value: _draft.dehyphenate,
-                activeThumbColor: palette.accent,
                 onChanged: (v) =>
                     setState(() => _draft = _draft.copyWith(dehyphenate: v)),
               ),
-              SwitchListTile(
-                title: Text(
-                  'Extract Tables, Figures & Equations',
-                  style: TextStyle(color: palette.foreground, fontSize: 14),
-                ),
+              buildHeuristicSwitch(
+                label: 'Extract Tables, Figures & Equations',
                 value: _draft.extractHybridFigures,
-                activeThumbColor: palette.accent,
                 onChanged: (v) => setState(
                   () => _draft = _draft.copyWith(extractHybridFigures: v),
                 ),
               ),
-              SwitchListTile(
-                title: Text(
-                  'Detect Academic Footnotes',
-                  style: TextStyle(color: palette.foreground, fontSize: 14),
-                ),
+              buildHeuristicSwitch(
+                label: 'Detect Academic Footnotes',
                 value: _draft.detectFootnotes,
-                activeThumbColor: palette.accent,
                 onChanged: (v) => setState(
                   () => _draft = _draft.copyWith(detectFootnotes: v),
                 ),
