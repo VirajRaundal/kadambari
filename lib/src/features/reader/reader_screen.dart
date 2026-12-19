@@ -21,7 +21,6 @@ import 'package:kadambari/src/features/reader/widgets/curl_page_deck.dart';
 import 'package:kadambari/src/features/reader/widgets/kadambari_page_painter.dart';
 import 'package:kadambari/src/features/reader/widgets/offline_dictionary_sheet.dart';
 import 'package:kadambari/src/features/reader/widgets/on_demand_figure_card.dart';
-import 'package:kadambari/src/features/reader/widgets/page_scrubber_sheet.dart';
 import 'package:kadambari/src/features/reader/widgets/reader_gesture_layer.dart';
 import 'package:kadambari/src/features/reader/widgets/typography_sheet.dart';
 import 'package:kadambari/src/features/reader/widgets/xray_source_peek_overlay.dart';
@@ -66,6 +65,7 @@ class _KadambariReaderScreenState extends ConsumerState<KadambariReaderScreen> {
   double? _selectionViewportTop;
   ReadingAnchor? _scrubReturnAnchor;
   int? _scrubReturnPageLabel;
+  Timer? _returnChipTimer;
   List<_ScrollSliceFrame>? _cachedScrollFrames;
   Object? _cachedScrollKey;
 
@@ -101,6 +101,7 @@ class _KadambariReaderScreenState extends ConsumerState<KadambariReaderScreen> {
 
   @override
   void dispose() {
+    _returnChipTimer?.cancel();
     _pageController?.dispose();
     _scrollController?.dispose();
     _hudScrubNotifier.dispose();
@@ -651,23 +652,43 @@ class _KadambariReaderScreenState extends ConsumerState<KadambariReaderScreen> {
         ),
       );
 
-  Future<void> _jumpToVirtualPageFromScrubber(
-    int targetVirtualIndex,
+  void _scheduleReturnChipHide() {
+    _returnChipTimer?.cancel();
+    _returnChipTimer = Timer(const Duration(seconds: 6), () {
+      if (!mounted) return;
+      setState(() {
+        _scrubReturnAnchor = null;
+        _scrubReturnPageLabel = null;
+      });
+    });
+  }
+
+  Future<void> _jumpToBookRatioFromScrubber(
+    double ratio,
     ReaderState state,
   ) async {
-    final pages = state.virtualPages;
-    if (pages.isEmpty) return;
-    final clamped = targetVirtualIndex.clamp(0, pages.length - 1);
-    if (_scrubReturnAnchor == null && clamped != state.currentVirtualIndex) {
-      _scrubReturnAnchor = state.currentAnchor;
-      _scrubReturnPageLabel = state.currentChapterPageNumber;
-    }
-    _syncPageController(clamped);
-    final rebased = await _controller.onVirtualPageSettled(clamped);
-    if (rebased != null && mounted) {
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted) _syncPageController(rebased);
+    final prevAnchor = state.currentAnchor;
+    final prevPageLabel = state.currentChapterPageNumber;
+    final prevChIdx = state.currentChapterIndex;
+    final prevVirtIdx = state.currentVirtualIndex;
+
+    final targetIdx = await _controller.jumpToBookRatio(ratio);
+    if (!mounted) return;
+
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _syncPageController(targetIdx);
+    });
+
+    final updated = ref.read(readerControllerProvider(_openArgs)).valueOrNull;
+    final didMove = updated != null &&
+        (updated.currentChapterIndex != prevChIdx ||
+            updated.currentVirtualIndex != prevVirtIdx);
+    if (didMove) {
+      setState(() {
+        _scrubReturnAnchor = prevAnchor;
+        _scrubReturnPageLabel = prevPageLabel;
       });
+      _scheduleReturnChipHide();
     }
   }
 
@@ -922,12 +943,13 @@ class _KadambariReaderScreenState extends ConsumerState<KadambariReaderScreen> {
                     onScrubChanged: (v) => _hudScrubNotifier.value = v,
                     onScrubCommitted: (v) async {
                       _hudScrubNotifier.value = null;
-                      await _jumpToVirtualPageFromScrubber(v.round(), state);
+                      await _jumpToBookRatioFromScrubber(v, state);
                     },
                     onReturnToOrigin: _scrubReturnAnchor == null
                         ? null
                         : () async {
                             final anchor = _scrubReturnAnchor!;
+                            _returnChipTimer?.cancel();
                             setState(() {
                               _scrubReturnAnchor = null;
                               _scrubReturnPageLabel = null;
@@ -975,7 +997,11 @@ class _KadambariReaderScreenState extends ConsumerState<KadambariReaderScreen> {
       case PageTurnMode.curl:
         return NotificationListener<ScrollNotification>(
           onNotification: (n) {
-            if (n is ScrollStartNotification && _hudVisible && mounted) {
+            if (n is ScrollStartNotification &&
+                n.dragDetails != null &&
+                !_isSyncingController &&
+                _hudVisible &&
+                mounted) {
               setState(() => _hudVisible = false);
             } else if (n is ScrollEndNotification) {
               unawaited(_flushDeferredPageRebase());
@@ -998,7 +1024,11 @@ class _KadambariReaderScreenState extends ConsumerState<KadambariReaderScreen> {
       case PageTurnMode.slide:
         return NotificationListener<ScrollNotification>(
           onNotification: (n) {
-            if (n is ScrollStartNotification && _hudVisible && mounted) {
+            if (n is ScrollStartNotification &&
+                n.dragDetails != null &&
+                !_isSyncingController &&
+                _hudVisible &&
+                mounted) {
               setState(() => _hudVisible = false);
             } else if (n is ScrollEndNotification) {
               unawaited(_flushDeferredPageRebase());
@@ -1206,7 +1236,11 @@ class _KadambariReaderScreenState extends ConsumerState<KadambariReaderScreen> {
   }) =>
       NotificationListener<ScrollNotification>(
         onNotification: (notification) {
-          if (notification is ScrollStartNotification && _hudVisible && mounted) {
+          if (notification is ScrollStartNotification &&
+              notification.dragDetails != null &&
+              !_isSyncingController &&
+              _hudVisible &&
+              mounted) {
             setState(() => _hudVisible = false);
           }
           if (_isSyncingController || _isRebasingScroll || frames.isEmpty) {
@@ -1558,7 +1592,7 @@ class _FloatingGlassHud extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final pages = state.virtualPages;
-    final maxIdx = math.max(0, pages.length - 1);
+    final canScrubBook = state.manifest.chapters.length > 1 || pages.length > 1;
     final bottomReserve = math.max(48.0, state.contentInsets.bottom - 2.0);
     final topActions = <Widget>[
       _hudIcon(
@@ -1590,10 +1624,11 @@ class _FloatingGlassHud extends StatelessWidget {
     return ValueListenableBuilder<double?>(
       valueListenable: scrubListenable,
       builder: (context, scrubValue, _) {
-        final activeIdx = (scrubValue ?? state.currentVirtualIndex.toDouble())
-            .round()
-            .clamp(0, maxIdx);
-        final previewRef = pages.isEmpty ? null : pages[activeIdx];
+        final sliderValue =
+            (scrubValue ?? state.bookScrubRatio).clamp(0.0, 1.0);
+        final scrubbingChapter = scrubValue == null
+            ? null
+            : state.resolveBookRatio(scrubValue).chapterIndex + 1;
         return Stack(
           children: [
             _HudGlassBar(
@@ -1645,16 +1680,15 @@ class _FloatingGlassHud extends StatelessWidget {
                 ],
               ),
             ),
-            if (visible && scrubValue != null && previewRef != null)
+            if (visible && scrubbingChapter != null)
               Positioned(
                 left: 16,
                 right: 16,
                 bottom: bottomReserve + 96,
                 child: IgnorePointer(
-                  child: KadambariConstrainedBody(
-                    maxWidth: 560,
-                    child: _ScrubExcerptBubble(
-                      previewRef: previewRef,
+                  child: Center(
+                    child: _ChapterScrubPill(
+                      chapterNumber: scrubbingChapter,
                       palette: palette,
                     ),
                   ),
@@ -1663,13 +1697,13 @@ class _FloatingGlassHud extends StatelessWidget {
             _HudGlassBar(
               visible: visible,
               isTop: false,
-              minHeight: pages.length > 1 ? 86 : 58,
+              minHeight: canScrubBook ? 86 : 58,
               palette: palette,
               padding: EdgeInsets.fromLTRB(12, 0, 12, bottomReserve),
               child: Column(
                 mainAxisAlignment: MainAxisAlignment.center,
                 children: [
-                  if (pages.length > 1)
+                  if (canScrubBook)
                     SizedBox(
                       height: 28,
                       child: SliderTheme(
@@ -1690,10 +1724,7 @@ class _FloatingGlassHud extends StatelessWidget {
                           textDirection: state.textDirection,
                           child: Slider(
                             key: const ValueKey('hud_page_scrubber'),
-                            value: (scrubValue ??
-                                    state.currentVirtualIndex.toDouble())
-                                .clamp(0.0, maxIdx.toDouble()),
-                            max: maxIdx.toDouble(),
+                            value: sliderValue,
                             onChanged: onScrubChanged,
                             onChangeEnd: onScrubCommitted,
                           ),
@@ -1777,72 +1808,38 @@ class _FloatingGlassHud extends StatelessWidget {
   }
 }
 
-class _ScrubExcerptBubble extends StatelessWidget {
-  const _ScrubExcerptBubble({
-    required this.previewRef,
+class _ChapterScrubPill extends StatelessWidget {
+  const _ChapterScrubPill({
+    required this.chapterNumber,
     required this.palette,
   });
 
-  final VirtualPageRef previewRef;
+  final int chapterNumber;
   final KadambariThemePalette palette;
 
   @override
   Widget build(BuildContext context) => Container(
-        padding: const EdgeInsets.all(14),
+        padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 9),
         decoration: BoxDecoration(
           color: palette.hudSurface.withValues(alpha: 0.98),
-          borderRadius: BorderRadius.circular(16),
-          border: Border.all(color: palette.accent.withValues(alpha: 0.35)),
+          borderRadius: BorderRadius.circular(999),
+          border: Border.all(color: palette.accent.withValues(alpha: 0.4)),
           boxShadow: [
             BoxShadow(
               color: Colors.black.withValues(alpha: 0.22),
-              blurRadius: 18,
+              blurRadius: 16,
               offset: const Offset(0, 6),
             ),
           ],
         ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: [
-                Expanded(
-                  child: Text(
-                    previewRef.entry.chapter.title,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      color: palette.accent,
-                      fontSize: 12,
-                      fontWeight: FontWeight.w700,
-                    ),
-                  ),
-                ),
-                const SizedBox(width: 8),
-                Text(
-                  'Page ${previewRef.slice.pageIndex + 1} / ${previewRef.entry.pages.length}',
-                  style: TextStyle(
-                    color: palette.foreground,
-                    fontSize: 12,
-                    fontWeight: FontWeight.w700,
-                  ),
-                ),
-              ],
-            ),
-            const SizedBox(height: 6),
-            Text(
-              buildPageSliceExcerpt(previewRef),
-              maxLines: 2,
-              overflow: TextOverflow.ellipsis,
-              style: TextStyle(
-                color: palette.mutedForeground,
-                fontSize: 12.5,
-                height: 1.4,
-              ),
-            ),
-          ],
+        child: Text(
+          'Chapter $chapterNumber',
+          style: TextStyle(
+            color: palette.accent,
+            fontSize: 13.5,
+            fontWeight: FontWeight.w700,
+            fontFeatures: KadambariResponsive.tabularFigures,
+          ),
         ),
       );
 }

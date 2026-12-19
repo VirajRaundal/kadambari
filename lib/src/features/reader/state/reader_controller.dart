@@ -168,6 +168,57 @@ class ReaderState {
     return math.max(1, (remainingWords / 235.0).ceil());
   }
 
+  int _chapterWeight(int wordCount) => math.max(1, wordCount);
+
+  int get _totalScrubWeight => manifest.chapters
+      .fold<int>(0, (sum, meta) => sum + _chapterWeight(meta.wordCount));
+
+  /// Normalized `[0.0, 1.0]` slider position spanning page 1 of chapter 1
+  /// (`0.0`) through the last page of the last chapter (`1.0`).
+  double get bookScrubRatio {
+    final chapters = manifest.chapters;
+    if (chapters.isEmpty) return 0.0;
+    final totalCh = chapters.length;
+    if (totalCh == 1 && currentChapterTotalPages <= 1) return 0.0;
+    final totalWeight = _totalScrubWeight;
+    if (totalWeight <= 0) return 0.0;
+    var before = 0;
+    for (final meta in chapters) {
+      if (meta.chapterIndex < currentChapterIndex) {
+        before += _chapterWeight(meta.wordCount);
+      }
+    }
+    final hereWeight = _chapterWeight(currentChapter.chapter.wordCount);
+    final localFrac = currentChapterTotalPages <= 1
+        ? (currentChapterIndex == totalCh - 1 ? 1.0 : 0.0)
+        : (currentChapterPageNumber - 1) / (currentChapterTotalPages - 1);
+    return ((before + hereWeight * localFrac) / totalWeight).clamp(0.0, 1.0);
+  }
+
+  /// Resolves normalized `[0.0, 1.0]` book slider ratio to chapter + fraction.
+  ({int chapterIndex, double chapterFraction}) resolveBookRatio(double ratio) {
+    final chapters = manifest.chapters;
+    if (chapters.isEmpty) return (chapterIndex: 0, chapterFraction: 0.0);
+    final clamped = ratio.clamp(0.0, 1.0);
+    if (clamped <= 0.0) return (chapterIndex: 0, chapterFraction: 0.0);
+    if (clamped >= 1.0) {
+      return (chapterIndex: chapters.length - 1, chapterFraction: 1.0);
+    }
+    final targetWeight = clamped * _totalScrubWeight;
+    var acc = 0.0;
+    for (var i = 0; i < chapters.length; i++) {
+      final w = _chapterWeight(chapters[i].wordCount).toDouble();
+      if (targetWeight <= acc + w || i == chapters.length - 1) {
+        return (
+          chapterIndex: i,
+          chapterFraction: ((targetWeight - acc) / w).clamp(0.0, 1.0),
+        );
+      }
+      acc += w;
+    }
+    return (chapterIndex: chapters.length - 1, chapterFraction: 1.0);
+  }
+
   double get bookProgressRatio {
     final totalWords = manifest.totalWords;
     if (totalWords <= 0) return 0.0;
@@ -462,6 +513,74 @@ class ReaderController
     state = AsyncData(updated);
     _scheduleSaveReadingPosition(updated);
     _schedulePrewarmAdjacent(chapterIdx);
+    return localIdx;
+  }
+
+  /// Jumps across the entire book for normalized slider ratio `[0.0, 1.0]`,
+  /// landing on page 1 at `0.0` and the final page of the last chapter at `1.0`.
+  Future<int> jumpToBookRatio(double ratio) async {
+    final current = state.valueOrNull;
+    if (current == null || current.manifest.chapters.isEmpty) return 0;
+
+    final clamped = ratio.clamp(0.0, 1.0);
+    final resolved = current.resolveBookRatio(clamped);
+    final maxCh = current.manifest.chapters.length - 1;
+    final targetCh = resolved.chapterIndex.clamp(0, maxCh);
+
+    final sameChapter = targetCh == current.currentChapterIndex;
+    late final ChapterWindowEntry entry;
+    if (sameChapter) {
+      entry = current.currentChapter;
+    } else {
+      final gen = ++_generation;
+      _prewarmTimer?.cancel();
+      entry = await _loadAndPaginateChapter(
+        bookId: current.manifest.bookId,
+        bookDir: current.bookDir,
+        manifest: current.manifest,
+        chapterIndex: targetCh,
+        typography: current.committedTypography,
+        viewportSize: current.viewportSize,
+        contentInsets: current.contentInsets,
+        generation: gen,
+      );
+      if (gen != _generation) return current.currentVirtualIndex;
+    }
+
+    final pageCount = math.max(1, entry.pages.length);
+    final localIdx = clamped <= 0.0
+        ? 0
+        : clamped >= 1.0
+            ? pageCount - 1
+            : (resolved.chapterFraction * (pageCount - 1))
+                .round()
+                .clamp(0, pageCount - 1);
+    final anchor = entry.pages[localIdx].firstAnchor;
+
+    if (sameChapter) {
+      final virtualIdx = (current.prevChapter?.pages.length ?? 0) + localIdx;
+      final updated = current.copyWith(
+        currentVirtualIndex: virtualIdx,
+        currentAnchor: anchor,
+      );
+      state = AsyncData(updated);
+      _scheduleSaveReadingPosition(updated);
+      return virtualIdx;
+    }
+
+    final virtualPages = _flattenWindow(null, entry, null);
+    final updated = current.copyWith(
+      currentChapterIndex: targetCh,
+      clearPrev: true,
+      currentChapter: entry,
+      clearNext: true,
+      virtualPages: virtualPages,
+      currentVirtualIndex: localIdx,
+      currentAnchor: anchor,
+    );
+    state = AsyncData(updated);
+    _scheduleSaveReadingPosition(updated);
+    _schedulePrewarmAdjacent(targetCh);
     return localIdx;
   }
 
