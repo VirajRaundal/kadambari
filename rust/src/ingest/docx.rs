@@ -838,6 +838,7 @@ fn build_chapters_from_blocks(
                     id,
                     level,
                     text,
+                    style: None,
                     source_map: Vec::new(),
                 });
             }
@@ -863,6 +864,7 @@ fn build_chapters_from_blocks(
                     text,
                     spans,
                     indent,
+                    style: None,
                     source_map: Vec::new(),
                 });
             }
@@ -874,6 +876,7 @@ fn build_chapters_from_blocks(
                     id,
                     text,
                     spans,
+                    style: None,
                     source_map: Vec::new(),
                 });
             }
@@ -935,6 +938,7 @@ fn build_chapters_from_blocks(
             text: "No readable paragraphs were found in this Word document.".to_string(),
             spans: Vec::new(),
             indent: false,
+            style: None,
             source_map: Vec::new(),
         }];
         let wc = count_blocks_words(&fallback_blocks);

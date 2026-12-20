@@ -3,6 +3,7 @@ import 'dart:collection';
 import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:kadambari/src/core/theme/reader_theme.dart';
+import 'package:kadambari/src/features/reader/pagination/hyphenator.dart';
 import 'package:kadambari/src/features/reader/pagination/models.dart';
 
 /// Result of a tap/pointer hit-test inside a paginated [PageSlice].
@@ -53,6 +54,7 @@ class TextPainterPool {
   final int maxPages;
   final LinkedHashMap<String, Set<String>> _pageLru = LinkedHashMap();
   final Map<String, TextPainter> _painters = {};
+  final Map<String, DisplayTextMap> _displayMaps = {};
   final Map<int, _ChapterLayoutRecipe> _recipes = {};
   int _disposedCount = 0;
 
@@ -98,6 +100,7 @@ class TextPainterPool {
     required int pageIndex,
     required int blockId,
     required TextPainter painter,
+    DisplayTextMap displayMap = DisplayTextMap.identity,
   }) {
     final bKey = _blockKey(chapterIndex, blockId);
     final old = _painters[bKey];
@@ -106,6 +109,7 @@ class TextPainterPool {
       _disposedCount++;
     }
     _painters[bKey] = painter;
+    _displayMaps[bKey] = displayMap;
 
     final pKey = _pageKey(chapterIndex, pageIndex);
     final set = _pageLru.remove(pKey) ?? <String>{};
@@ -144,6 +148,11 @@ class TextPainterPool {
     _evictOverflowPages();
   }
 
+  /// Returns the [DisplayTextMap] associated with `(chapterIndex, blockId)`,
+  /// or [DisplayTextMap.identity] if un-remapped.
+  DisplayTextMap acquireMap(int chapterIndex, int blockId) =>
+      _displayMaps[_blockKey(chapterIndex, blockId)] ?? DisplayTextMap.identity;
+
   /// Returns a laid-out [TextPainter] for `(chapterIndex, blockId)`, lazily
   /// building it from the registered chapter recipe if it was evicted.
   TextPainter acquire(int chapterIndex, int blockId) {
@@ -161,13 +170,14 @@ class TextPainterPool {
       );
     }
 
-    final tp = _layoutBlockTextPainter(
+    final (tp, map) = _layoutBlockTextPainter(
       block: block,
       settings: recipe.settings,
       viewportWidth: recipe.viewportWidth,
       textDirection: recipe.textDirection,
     );
     _painters[bKey] = tp;
+    _displayMaps[bKey] = map;
     return tp;
   }
 
@@ -179,6 +189,7 @@ class TextPainterPool {
     }
     final blockKeys = _painters.keys.where((k) => k.startsWith(prefix)).toList();
     for (final bKey in blockKeys) {
+      _displayMaps.remove(bKey);
       final tp = _painters.remove(bKey);
       if (tp != null) {
         tp.dispose();
@@ -193,6 +204,7 @@ class TextPainterPool {
       _disposedCount++;
     }
     _painters.clear();
+    _displayMaps.clear();
     _pageLru.clear();
     _recipes.clear();
   }
@@ -206,6 +218,7 @@ class TextPainterPool {
       for (final bKey in candidateBlocks) {
         final stillReferenced = _pageLru.values.any((s) => s.contains(bKey));
         if (!stillReferenced) {
+          _displayMaps.remove(bKey);
           final tp = _painters.remove(bKey);
           if (tp != null) {
             tp.dispose();
@@ -264,17 +277,20 @@ class ChapterPaginator {
 
     final sw = Stopwatch()..start();
     final pages = <PageSlice>[];
-    final prelaidPainters = <int, TextPainter>{};
+    final prelaidPainters = <int, (TextPainter, DisplayTextMap)>{};
 
-    TextPainter getOrLayoutPainter(SemanticBlock block) => prelaidPainters.putIfAbsent(
-        block.id,
-        () => _layoutBlockTextPainter(
-          block: block,
-          settings: settings,
-          viewportWidth: viewportWidth,
-          textDirection: textDirection,
-        ),
-      );
+    (TextPainter, DisplayTextMap) getOrLayoutEntry(SemanticBlock block) =>
+        prelaidPainters.putIfAbsent(
+          block.id,
+          () => _layoutBlockTextPainter(
+            block: block,
+            settings: settings,
+            viewportWidth: viewportWidth,
+            textDirection: textDirection,
+          ),
+        );
+
+    TextPainter getOrLayoutPainter(SemanticBlock block) => getOrLayoutEntry(block).$1;
 
     final currentElements = <PageElement>[];
     var cursorY = 0.0;
@@ -291,13 +307,14 @@ class ChapterPaginator {
       if (painterPool != null) {
         for (final el in currentElements) {
           if (el is TextBlockSlice) {
-            final tp = prelaidPainters[el.blockId];
-            if (tp != null) {
+            final entry = prelaidPainters[el.blockId];
+            if (entry != null) {
               painterPool!.putPagePainter(
                 chapterIndex: chapter.chapterIndex,
                 pageIndex: pageIndex,
                 blockId: el.blockId,
-                painter: tp,
+                painter: entry.$1,
+                displayMap: entry.$2,
               );
             }
           }
@@ -309,6 +326,12 @@ class ChapterPaginator {
 
     for (var i = 0; i < chapter.blocks.length; i++) {
       final block = chapter.blocks[i];
+      final nextBlock = i + 1 < chapter.blocks.length ? chapter.blocks[i + 1] : null;
+      final gapAfter = _spaceAfterBlock(block, nextBlock, settings);
+      final gapBefore = cursorY > 0.0 ? _spaceBeforeBlock(block, settings) : 0.0;
+      if (gapBefore > 0.0) {
+        cursorY += gapBefore;
+      }
 
       if (block is HybridFigureBlock || block is SceneBreakBlock) {
         final height = _visualBlockHeight(block);
@@ -325,23 +348,22 @@ class ChapterPaginator {
             block: block,
           ),
         );
-        cursorY += height + settings.paragraphSpacing;
+        cursorY += height + gapAfter;
       } else {
-        final tp = getOrLayoutPainter(block);
+        final (tp, displayMap) = getOrLayoutEntry(block);
         final lines = tp.computeLineMetrics();
         final textLen = _blockTextLength(block);
         final insetLeft = _insetLeftForBlock(block, settings);
 
         // Heading keep-with-next (>= 2 lines of the following block).
-        if (block is HeadingBlock && i + 1 < chapter.blocks.length) {
-          final nextBlock = chapter.blocks[i + 1];
+        if (block is HeadingBlock && nextBlock != null) {
           final nextMinHeight = _keepWithNextMinHeight(
             nextBlock,
             getOrLayoutPainter,
           );
           final headingHeight = tp.height;
           if (cursorY > 0.0 &&
-              cursorY + headingHeight + settings.paragraphSpacing + nextMinHeight >
+              cursorY + headingHeight + gapAfter + nextMinHeight >
                   contentHeight + 0.01) {
             flushPage();
           }
@@ -365,7 +387,7 @@ class ChapterPaginator {
               lineCount: 0,
             ),
           );
-          cursorY += h + settings.paragraphSpacing;
+          cursorY += h + gapAfter;
         } else {
           var lineStart = 0;
           while (lineStart < lines.length) {
@@ -411,9 +433,10 @@ class ChapterPaginator {
 
             final clipBottom = _lineBottom(lines, fitEnd - 1, tp.height);
             final sliceHeight = (clipBottom - clipTop).clamp(0.0, contentHeight);
-            final startUtf16 = _lineStartUtf16(tp, lines, lineStart, textLen);
+            final startUtf16 =
+                _lineStartUtf16(tp, lines, lineStart, textLen, displayMap);
             final endUtf16 =
-                _lineEndUtf16(tp, lines, fitEnd, textLen, startUtf16);
+                _lineEndUtf16(tp, lines, fitEnd, textLen, startUtf16, displayMap);
 
             currentElements.add(
               TextBlockSlice(
@@ -435,7 +458,7 @@ class ChapterPaginator {
             if (lineStart < lines.length) {
               flushPage();
             } else {
-              cursorY += settings.paragraphSpacing;
+              cursorY += gapAfter;
             }
           }
         }
@@ -456,8 +479,8 @@ class ChapterPaginator {
 
     // If no TextPainterPool owns the laid-out TextPainters, dispose temporaries.
     if (painterPool == null) {
-      for (final tp in prelaidPainters.values) {
-        tp.dispose();
+      for (final entry in prelaidPainters.values) {
+        entry.$1.dispose();
       }
     }
 
@@ -555,11 +578,12 @@ PageHitTestResult? hitTestPageSlice({
 
     if (el is TextBlockSlice) {
       final tp = painterPool.acquire(chapter.chapterIndex, el.blockId);
+      final map = painterPool.acquireMap(chapter.chapterIndex, el.blockId);
       final dx = (localPosition.dx - el.insetLeft).clamp(0.0, tp.width);
       final dy =
           (localPosition.dy - el.yOffset + el.clipTop).clamp(0.0, tp.height);
       final pos = tp.getPositionForOffset(Offset(dx, dy));
-      final offset = pos.offset.clamp(el.startUtf16, el.endUtf16);
+      final offset = map.toRaw(pos.offset).clamp(el.startUtf16, el.endUtf16);
 
       String? resolvedFootnoteId;
       final block = blocksById[el.blockId];
@@ -669,7 +693,7 @@ class _AnchorPreviewViewportState extends State<AnchorPreviewViewport> {
         continue;
       }
 
-      final tp = _layoutBlockTextPainter(
+      final (tp, map) = _layoutBlockTextPainter(
         block: block,
         settings: widget.settings,
         viewportWidth: widget.width,
@@ -681,13 +705,12 @@ class _AnchorPreviewViewportState extends State<AnchorPreviewViewport> {
       if (i == startIdx && widget.lockedAnchor.utf16Offset > 0) {
         final lines = tp.computeLineMetrics();
         if (lines.isNotEmpty) {
+          final rawOff = widget.lockedAnchor.utf16Offset.clamp(
+            0,
+            _blockTextLength(block),
+          );
           final caretOffset = tp.getOffsetForCaret(
-            TextPosition(
-              offset: widget.lockedAnchor.utf16Offset.clamp(
-                0,
-                _blockTextLength(block),
-              ),
-            ),
+            TextPosition(offset: map.toDisplay(rawOff)),
             Rect.zero,
           );
           final targetLine = lines.indexWhere(
@@ -775,7 +798,68 @@ class _AnchorPreviewPainter extends CustomPainter {
   }
 }
 
-TextPainter _layoutBlockTextPainter({
+BlockStyleDto? _blockStyleOf(SemanticBlock block) => switch (block) {
+    HeadingBlock(:final style) => style,
+    ParagraphBlock(:final style) => style,
+    BlockquoteBlock(:final style) => style,
+    _ => null,
+  };
+
+TextAlign _resolveBlockAlign(SemanticBlock block, TypographySettings settings) {
+  final justifiedOrStart = settings.textAlign == TextAlign.justify
+      ? TextAlign.justify
+      : TextAlign.start;
+  final cssAlign = _blockStyleOf(block)?.align;
+  if (cssAlign != null) {
+    return switch (cssAlign) {
+      BlockAlign.center => TextAlign.center,
+      BlockAlign.end => TextAlign.end,
+      BlockAlign.start => TextAlign.start,
+      BlockAlign.justify => justifiedOrStart,
+    };
+  }
+  return switch (block) {
+    ParagraphBlock() => justifiedOrStart,
+    BlockquoteBlock() => justifiedOrStart,
+    _ => TextAlign.start,
+  };
+}
+
+double _spaceBeforeBlock(SemanticBlock block, TypographySettings settings) {
+  final beforeEm = _blockStyleOf(block)?.spaceBeforeEm;
+  if (beforeEm == null || beforeEm <= 0.0) return 0.0;
+  return (beforeEm * settings.fontSize * 0.65).clamp(0.0, 36.0);
+}
+
+bool _isKindleProseParagraph(SemanticBlock? block) =>
+    block is ParagraphBlock &&
+    block.indent &&
+    block.style?.align != BlockAlign.center &&
+    block.style?.align != BlockAlign.end &&
+    block.style?.bold != true &&
+    (block.style?.fontScale ?? 1.0) < 1.15 &&
+    block.text.length >= 60;
+
+double _spaceAfterBlock(
+  SemanticBlock block,
+  SemanticBlock? nextBlock,
+  TypographySettings settings,
+) {
+  final afterEm = _blockStyleOf(block)?.spaceAfterEm;
+  if (afterEm != null) {
+    return (afterEm * settings.fontSize * 0.72).clamp(0.0, 44.0);
+  }
+  if (block is HeadingBlock) {
+    return settings.paragraphSpacing * 1.10;
+  }
+  if (_isKindleProseParagraph(block) && _isKindleProseParagraph(nextBlock)) {
+    // Classic Kindle tight spacing between indented body paragraphs.
+    return math.min(3.5, settings.paragraphSpacing * 0.24);
+  }
+  return settings.paragraphSpacing;
+}
+
+(TextPainter, DisplayTextMap) _layoutBlockTextPainter({
   required SemanticBlock block,
   required TypographySettings settings,
   required double viewportWidth,
@@ -785,21 +869,36 @@ TextPainter _layoutBlockTextPainter({
   final maxWidth =
       (viewportWidth - (insetLeft * 2)).clamp(40.0, double.infinity);
   final effectiveDir = block is CodeBlock ? TextDirection.ltr : textDirection;
-  final resolvedStartOrJustify = settings.textAlign == TextAlign.justify
-      ? TextAlign.justify
-      : TextAlign.start;
-  final align = switch (block) {
-    ParagraphBlock() => resolvedStartOrJustify,
-    BlockquoteBlock() => resolvedStartOrJustify,
-    _ => TextAlign.start,
-  };
+  final align = _resolveBlockAlign(block, settings);
+  final shouldIndent = _isKindleProseParagraph(block);
+  final shouldHyphenate = settings.hyphenationEnabled &&
+      align == TextAlign.justify &&
+      (block is ParagraphBlock || block is BlockquoteBlock);
+
+  final displayMap = (shouldIndent || shouldHyphenate)
+      ? DisplayTextMap.build(
+          rawText: block.plainText,
+          hyphenate: shouldHyphenate,
+          leadingIndent: shouldIndent,
+        )
+      : DisplayTextMap.identity;
+
   final tp = TextPainter(
-    text: buildBlockTextSpan(block, settings),
+    text: buildBlockTextSpan(block, settings, displayMap: displayMap),
     textAlign: align,
     textDirection: effectiveDir,
   );
+  if (displayMap.leadingShift > 0) {
+    tp.setPlaceholderDimensions([
+      PlaceholderDimensions(
+        size: Size(settings.fontSize * 1.4, 1.0),
+        alignment: PlaceholderAlignment.baseline,
+        baseline: TextBaseline.alphabetic,
+      ),
+    ]);
+  }
   tp.layout(maxWidth: maxWidth);
-  return tp;
+  return (tp, displayMap);
 }
 
 double _insetLeftForBlock(SemanticBlock block, TypographySettings settings) => switch (block) {
@@ -832,12 +931,14 @@ int _lineStartUtf16(
   List<LineMetrics> lines,
   int lineIndex,
   int textLen,
+  DisplayTextMap displayMap,
 ) {
   if (lineIndex <= 0 || textLen == 0) return 0;
   final m = lines[lineIndex];
   final midY = m.baseline - (m.ascent * 0.35);
   final leadingX = tp.textDirection == TextDirection.rtl ? tp.width : 0.0;
-  return tp.getPositionForOffset(Offset(leadingX, midY)).offset.clamp(0, textLen);
+  final raw = displayMap.toRaw(tp.getPositionForOffset(Offset(leadingX, midY)).offset);
+  return raw.clamp(0, textLen);
 }
 
 int _lineEndUtf16(
@@ -846,9 +947,10 @@ int _lineEndUtf16(
   int exclusiveEndIndex,
   int textLen,
   int minStart,
+  DisplayTextMap displayMap,
 ) {
   if (exclusiveEndIndex >= lines.length) return textLen;
-  return _lineStartUtf16(tp, lines, exclusiveEndIndex, textLen)
+  return _lineStartUtf16(tp, lines, exclusiveEndIndex, textLen, displayMap)
       .clamp(minStart, textLen);
 }
 

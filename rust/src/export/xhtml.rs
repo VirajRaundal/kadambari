@@ -302,6 +302,7 @@ mod tests {
                 text: text.to_string(),
                 spans,
                 indent: true,
+                style: None,
                 source_map: Vec::new(),
             }],
             footnotes,

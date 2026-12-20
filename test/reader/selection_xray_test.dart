@@ -162,8 +162,9 @@ void main() {
 
       expect(targetSlice, isNotNull);
       final tp = pool.acquire(0, 2);
+      final map = pool.acquireMap(0, 2);
       final caret = tp.getOffsetForCaret(
-        TextPosition(offset: targetStart + 2),
+        TextPosition(offset: map.toDisplay(targetStart + 2)),
         Rect.zero,
       );
       final localPos = Offset(

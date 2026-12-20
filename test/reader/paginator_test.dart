@@ -371,7 +371,11 @@ void main() {
       final slice = pages.first;
       final el = slice.elements.whereType<TextBlockSlice>().single;
       final tp = pool.acquire(0, 10);
-      final caret = tp.getOffsetForCaret(const TextPosition(offset: 29), Rect.zero);
+      final map = pool.acquireMap(0, 10);
+      final caret = tp.getOffsetForCaret(
+        TextPosition(offset: map.toDisplay(29)),
+        Rect.zero,
+      );
 
       final hit = hitTestPageSlice(
         slice: slice,

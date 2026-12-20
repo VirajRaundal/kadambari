@@ -913,6 +913,7 @@ impl BlockAccumulator {
                 id,
                 level: 1,
                 text: trimmed,
+                style: None,
                 source_map: self.source_map,
             },
             LineRole::Prose => SemanticBlock::Paragraph {
@@ -920,12 +921,14 @@ impl BlockAccumulator {
                 text: trimmed,
                 spans: self.spans,
                 indent: self.indent,
+                style: None,
                 source_map: self.source_map,
             },
             LineRole::Blockquote => SemanticBlock::Blockquote {
                 id,
                 text: trimmed,
                 spans: self.spans,
+                style: None,
                 source_map: self.source_map,
             },
             LineRole::Code => SemanticBlock::CodeBlock {

@@ -1,11 +1,12 @@
+use super::css::{parse_css_color, ComputedStyle, DomNode, Stylesheet};
 use super::{
     count_blocks_words, decode_xml_entity, ext_from_media_or_path, extract_image_dimensions,
     normalize_zip_path, sanitize_title, ExtractedAsset, IngestedBook, RichTextBuilder,
 };
 use crate::lang::detect_language_and_rtl;
 use crate::model::{
-    BookManifest, BookSourceFormat, ChapterDoc, ChapterMeta, FootnotePayload, HybridKind,
-    NormRect, ReflowConfig, SemanticBlock, SpanStyle, SplitStrategyUsed, TocNode,
+    BlockAlign, BookManifest, BookSourceFormat, ChapterDoc, ChapterMeta, FootnotePayload,
+    HybridKind, NormRect, ReflowConfig, SemanticBlock, SpanStyle, SplitStrategyUsed, TocNode,
 };
 use crate::pipeline::chapters::CompiledBook;
 use anyhow::{bail, Context, Result};
@@ -76,6 +77,7 @@ pub fn parse_epub_book(book_id: &str, path: &Path, fallback_title: &str) -> Resu
 
     let mut assets: Vec<ExtractedAsset> = Vec::new();
     let mut extracted_asset_paths: HashMap<String, String> = HashMap::new();
+    let mut css_cache: HashMap<String, String> = HashMap::new();
     let mut next_img_idx: u32 = 1;
     let mut cover_rel_path = extract_cover_image(&mut zip, &opf, &mut assets);
     let mut xhtml_rtl_hint = opf.spine_rtl;
@@ -104,6 +106,7 @@ pub fn parse_epub_book(book_id: &str, path: &Path, fallback_title: &str) -> Resu
             doc_dir: &doc_dir,
             chapter_idx,
             extracted_asset_paths: &mut extracted_asset_paths,
+            css_cache: &mut css_cache,
             assets: &mut assets,
             next_img_idx: &mut next_img_idx,
             cover_rel_path: &mut cover_rel_path,
@@ -150,6 +153,7 @@ pub fn parse_epub_book(book_id: &str, path: &Path, fallback_title: &str) -> Resu
             text: "No readable text blocks were found in this EPUB archive.".to_string(),
             spans: Vec::new(),
             indent: false,
+            style: None,
             source_map: Vec::new(),
         }];
         let word_count = count_blocks_words(&placeholder_blocks);
@@ -671,6 +675,7 @@ struct XhtmlParseCtx<'a> {
     doc_dir: &'a str,
     chapter_idx: u32,
     extracted_asset_paths: &'a mut HashMap<String, String>,
+    css_cache: &'a mut HashMap<String, String>,
     assets: &'a mut Vec<ExtractedAsset>,
     next_img_idx: &'a mut u32,
     cover_rel_path: &'a mut Option<String>,
@@ -729,6 +734,7 @@ struct ActiveBlock {
     kind: BlockKind,
     builder: RichTextBuilder,
     pending_anchors: Vec<String>,
+    computed: ComputedStyle,
 }
 
 struct ActiveFootnote {
@@ -739,6 +745,9 @@ struct ActiveFootnote {
 
 struct XhtmlState<'a, 'b> {
     ctx: &'a mut XhtmlParseCtx<'b>,
+    stylesheet: Stylesheet,
+    dom_stack: Vec<DomNode>,
+    span_style_stack: Vec<(bool, bool)>,
     blocks: Vec<SemanticBlock>,
     footnotes: HashMap<String, FootnotePayload>,
     anchor_ids: Vec<(String, u32)>,
@@ -759,6 +768,62 @@ struct XhtmlState<'a, 'b> {
 }
 
 impl<'a, 'b> XhtmlState<'a, 'b> {
+    fn current_computed(&self) -> ComputedStyle {
+        self.dom_stack
+            .last()
+            .map(|n| n.style.clone())
+            .unwrap_or_default()
+    }
+
+    fn push_dom_node(&mut self, e: &BytesStart<'_>, tag: &str) {
+        let classes = attr_val(e, "class")
+            .map(|c| {
+                c.split_whitespace()
+                    .map(|s| s.to_ascii_lowercase())
+                    .collect()
+            })
+            .unwrap_or_default();
+        let id = attr_val(e, "id").map(|s| s.to_ascii_lowercase());
+        let inline_attr = attr_val(e, "style");
+
+        self.dom_stack.push(DomNode {
+            tag: tag.to_string(),
+            classes,
+            id,
+            style: ComputedStyle::default(),
+        });
+        let mut computed = self
+            .stylesheet
+            .compute_style(&self.dom_stack, inline_attr.as_deref());
+        if tag == "center" {
+            computed.align = Some(BlockAlign::Center);
+        } else if let Some(align_attr) = attr_val(e, "align") {
+            match align_attr.trim().to_ascii_lowercase().as_str() {
+                "center" => computed.align = Some(BlockAlign::Center),
+                "left" | "start" => computed.align = Some(BlockAlign::Start),
+                "right" | "end" => computed.align = Some(BlockAlign::End),
+                "justify" => computed.align = Some(BlockAlign::Justify),
+                _ => {}
+            }
+        }
+        if tag == "font" {
+            if let Some(color_attr) = attr_val(e, "color") {
+                if let Some(argb) = parse_css_color(&color_attr) {
+                    computed.color = Some(argb);
+                }
+            }
+        }
+        if let Some(top) = self.dom_stack.last_mut() {
+            top.style = computed;
+        }
+    }
+
+    fn pop_dom_node(&mut self, tag: &str) {
+        if let Some(idx) = self.dom_stack.iter().rposition(|n| n.tag == tag) {
+            self.dom_stack.truncate(idx);
+        }
+    }
+
     fn flush(&mut self) {
         flush_active_block(
             &mut self.active_block,
@@ -771,10 +836,12 @@ impl<'a, 'b> XhtmlState<'a, 'b> {
 
     fn start_block(&mut self, kind: BlockKind, preserve_ws: bool) {
         self.flush();
+        let computed = self.current_computed();
         self.active_block = Some(ActiveBlock {
             kind,
             builder: RichTextBuilder::new(preserve_ws),
             pending_anchors: std::mem::take(&mut self.pending_anchors),
+            computed,
         });
     }
 
@@ -834,6 +901,7 @@ impl<'a, 'b> XhtmlState<'a, 'b> {
             self.fn_depth = 1;
             return;
         }
+        self.push_dom_node(e, &tag);
         self.dispatch_start_tag(e, &tag);
     }
 
@@ -888,9 +956,23 @@ impl<'a, 'b> XhtmlState<'a, 'b> {
                 }
                 self.table_row_cells += 1;
             }
-            "div" | "section" | "article" | "header" | "figure" | "figcaption" => self.flush(),
+            "div" | "section" | "article" | "header" | "figure" | "figcaption" | "center" => {
+                self.flush();
+            }
             "strong" | "b" => self.inline.bold = self.inline.bold.saturating_add(1),
             "em" | "i" => self.inline.italic = self.inline.italic.saturating_add(1),
+            "span" => {
+                let s = self.current_computed();
+                let add_b = s.bold == Some(true) && self.active_block.is_some();
+                let add_i = s.italic == Some(true) && self.active_block.is_some();
+                if add_b {
+                    self.inline.bold = self.inline.bold.saturating_add(1);
+                }
+                if add_i {
+                    self.inline.italic = self.inline.italic.saturating_add(1);
+                }
+                self.span_style_stack.push((add_b, add_i));
+            }
             "code" | "tt" | "kbd" => self.inline.code = self.inline.code.saturating_add(1),
             "sup" => self.inline.sup = self.inline.sup.saturating_add(1),
             "a" => {
@@ -968,7 +1050,7 @@ impl<'a, 'b> XhtmlState<'a, 'b> {
         let tag = String::from_utf8_lossy(local_tag).to_ascii_lowercase();
         match tag.as_str() {
             "h1" | "h2" | "h3" | "h4" | "h5" | "h6" | "p" | "blockquote" | "pre" | "li"
-            | "div" | "section" | "article" | "figcaption" | "body" => self.flush(),
+            | "div" | "section" | "article" | "figcaption" | "center" | "body" => self.flush(),
             "ul" | "ol" => {
                 self.list_stack.pop();
             }
@@ -978,6 +1060,16 @@ impl<'a, 'b> XhtmlState<'a, 'b> {
             }
             "strong" | "b" => self.inline.bold = self.inline.bold.saturating_sub(1),
             "em" | "i" => self.inline.italic = self.inline.italic.saturating_sub(1),
+            "span" => {
+                if let Some((rem_b, rem_i)) = self.span_style_stack.pop() {
+                    if rem_b {
+                        self.inline.bold = self.inline.bold.saturating_sub(1);
+                    }
+                    if rem_i {
+                        self.inline.italic = self.inline.italic.saturating_sub(1);
+                    }
+                }
+            }
             "code" | "tt" | "kbd" => self.inline.code = self.inline.code.saturating_sub(1),
             "sup" => self.inline.sup = self.inline.sup.saturating_sub(1),
             "a" if self.link_stack.pop() == Some(true) => {
@@ -985,13 +1077,94 @@ impl<'a, 'b> XhtmlState<'a, 'b> {
             }
             _ => {}
         }
+        self.pop_dom_node(&tag);
     }
 }
 
+fn load_chapter_stylesheet(xhtml: &str, ctx: &mut XhtmlParseCtx<'_>) -> Stylesheet {
+    let mut reader = Reader::from_str(xhtml);
+    let mut in_style = false;
+    let mut style_buf = String::new();
+    let mut pending_hrefs: Vec<String> = Vec::new();
+    let mut inline_styles: Vec<String> = Vec::new();
+
+    loop {
+        match reader.read_event() {
+            Ok(Event::Start(e)) => {
+                let tag = e.local_name().as_ref().to_ascii_lowercase();
+                if tag == "style" {
+                    in_style = true;
+                    style_buf.clear();
+                } else if tag == "link" {
+                    if let Some(href) = extract_stylesheet_href(&e) {
+                        pending_hrefs.push(href);
+                    }
+                }
+            }
+            Ok(Event::Empty(e)) => {
+                if e.local_name().as_ref().eq_ignore_ascii_case("link") {
+                    if let Some(href) = extract_stylesheet_href(&e) {
+                        pending_hrefs.push(href);
+                    }
+                }
+            }
+            Ok(Event::Text(t)) if in_style => style_buf.push_str(&t),
+            Ok(Event::CData(c)) if in_style => {
+                style_buf.push_str(c.as_ref());
+            }
+            Ok(Event::End(e)) if in_style && e.local_name().as_ref().eq_ignore_ascii_case("style") => {
+                in_style = false;
+                if !style_buf.trim().is_empty() {
+                    inline_styles.push(std::mem::take(&mut style_buf));
+                }
+                style_buf.clear();
+            }
+            Ok(Event::Eof) | Err(_) => break,
+            _ => {}
+        }
+    }
+
+    let mut full = Stylesheet::default();
+    for href in pending_hrefs {
+        let zip_path = normalize_zip_path(ctx.doc_dir, &href);
+        let css_text = if let Some(cached) = ctx.css_cache.get(&zip_path) {
+            cached.clone()
+        } else {
+            let loaded = read_zip_string(ctx.zip, &zip_path).unwrap_or_default();
+            ctx.css_cache.insert(zip_path, loaded.clone());
+            loaded
+        };
+        if !css_text.trim().is_empty() {
+            full.parse_and_append(&css_text);
+        }
+    }
+    for css in inline_styles {
+        full.parse_and_append(&css);
+    }
+    full
+}
+
+fn extract_stylesheet_href(e: &BytesStart<'_>) -> Option<String> {
+    let rel = attr_val(e, "rel")?.to_ascii_lowercase();
+    if !rel.contains("stylesheet") {
+        return None;
+    }
+    let href = attr_val(e, "href")?;
+    let clean = href.split('#').next().unwrap_or(&href).trim();
+    if clean.is_empty() || clean.starts_with("http://") || clean.starts_with("https://") {
+        return None;
+    }
+    Some(clean.to_string())
+}
+
 fn parse_xhtml_chapter(xhtml: &str, ctx: &mut XhtmlParseCtx<'_>) -> ParsedXhtmlChapter {
+    let stylesheet = load_chapter_stylesheet(xhtml, ctx);
     let in_body = !xhtml.contains("<body") && !xhtml.contains("<BODY");
     let mut state = XhtmlState {
         ctx,
+        stylesheet,
+        dom_stack: Vec::new(),
+        span_style_stack: Vec::new(),
         blocks: Vec::new(),
         footnotes: HashMap::new(),
         anchor_ids: Vec::new(),
@@ -1017,9 +1190,11 @@ fn parse_xhtml_chapter(xhtml: &str, ctx: &mut XhtmlParseCtx<'_>) -> ParsedXhtmlC
             Ok(Event::Start(e)) => state.on_start(&e),
             Ok(Event::Empty(e)) => state.on_empty(&e),
             Ok(Event::Text(t)) if state.in_body && state.skip_depth == 0 => {
+                let computed = state.current_computed();
                 handle_text_chunk(
                     &t,
                     &state.inline,
+                    &computed,
                     &mut state.active_footnote,
                     &mut state.active_block,
                     &mut state.pending_anchors,
@@ -1028,9 +1203,11 @@ fn parse_xhtml_chapter(xhtml: &str, ctx: &mut XhtmlParseCtx<'_>) -> ParsedXhtmlC
             Ok(Event::GeneralRef(r)) if state.in_body && state.skip_depth == 0 => {
                 let mut s = String::new();
                 push_general_ref(&r, &mut s);
+                let computed = state.current_computed();
                 handle_text_chunk(
                     &s,
                     &state.inline,
+                    &computed,
                     &mut state.active_footnote,
                     &mut state.active_block,
                     &mut state.pending_anchors,
@@ -1055,6 +1232,7 @@ fn parse_xhtml_chapter(xhtml: &str, ctx: &mut XhtmlParseCtx<'_>) -> ParsedXhtmlC
 fn handle_text_chunk(
     raw: &str,
     inline: &InlineFlags,
+    computed: &ComputedStyle,
     active_footnote: &mut Option<ActiveFootnote>,
     active_block: &mut Option<ActiveBlock>,
     pending_anchors: &mut Vec<String>,
@@ -1071,6 +1249,7 @@ fn handle_text_chunk(
             kind: BlockKind::Paragraph,
             builder: RichTextBuilder::new(false),
             pending_anchors: std::mem::take(pending_anchors),
+            computed: computed.clone(),
         });
     }
     if let Some(blk) = active_block.as_mut() {
@@ -1100,6 +1279,15 @@ fn flush_active_block(
         anchor_ids.push((frag, id));
     }
 
+    let style = blk.computed.to_block_style();
+    let is_display_like = matches!(
+        blk.computed.align,
+        Some(BlockAlign::Center | BlockAlign::End)
+    ) || blk.computed.bold == Some(true)
+        || blk.computed.font_scale.is_some_and(|s| s >= 1.15)
+        || blk.computed.color.is_some();
+    let default_indent = blk.computed.text_indent.unwrap_or(!is_display_like);
+
     let block = match blk.kind {
         BlockKind::Heading(level) => {
             if first_heading.is_none() {
@@ -1109,6 +1297,7 @@ fn flush_active_block(
                 id,
                 level,
                 text,
+                style,
                 source_map: Vec::new(),
             }
         }
@@ -1116,6 +1305,7 @@ fn flush_active_block(
             id,
             text,
             spans,
+            style,
             source_map: Vec::new(),
         },
         BlockKind::Code => SemanticBlock::CodeBlock {
@@ -1141,6 +1331,7 @@ fn flush_active_block(
                 text,
                 spans,
                 indent: false,
+                style,
                 source_map: Vec::new(),
             }
         }
@@ -1148,7 +1339,8 @@ fn flush_active_block(
             id,
             text,
             spans,
-            indent: true,
+            indent: default_indent,
+            style,
             source_map: Vec::new(),
         },
     };
@@ -1456,6 +1648,82 @@ mod tests {
         };
         assert_eq!(asset_rel_path.as_deref(), Some("assets/img_0001.png"));
         assert_eq!(caption.as_deref(), Some("Illustration"));
+
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn preserves_epub_css_alignment_color_size_and_indent() {
+        use std::io::Write;
+        use zip::write::SimpleFileOptions;
+
+        let dir = std::env::temp_dir().join(format!("kadambari_epub_css_{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let epub_path = dir.join("styled.epub");
+        {
+            let file = File::create(&epub_path).unwrap();
+            let mut zw = zip::ZipWriter::new(file);
+            let opts = SimpleFileOptions::default();
+
+            zw.start_file("META-INF/container.xml", opts).unwrap();
+            zw.write_all(
+                br#"<?xml version="1.0"?><container version="1.0" xmlns="urn:oasis:names:tc:opendocument:xmlns:container"><rootfiles><rootfile full-path="OEBPS/content.opf" media-type="application/oebps-package+xml"/></rootfiles></container>"#,
+            ).unwrap();
+            zw.start_file("OEBPS/content.opf", opts).unwrap();
+            zw.write_all(
+                br#"<?xml version="1.0"?><package xmlns="http://www.idpf.org/2007/opf" version="3.0"><metadata xmlns:dc="http://purl.org/dc/elements/1.1/"><dc:title>Rama</dc:title><dc:language>en</dc:language></metadata><manifest><item id="css" href="styles/book.css" media-type="text/css"/><item id="ch1" href="text/ch1.xhtml" media-type="application/xhtml+xml"/></manifest><spine><itemref idref="ch1"/></spine></package>"#,
+            ).unwrap();
+            zw.start_file("OEBPS/styles/book.css", opts).unwrap();
+            zw.write_all(
+                br#"
+                p.title { text-align: center; font-size: 1.8em; font-weight: bold; color: #cc2222; margin-top: 1.5em; margin-bottom: 1em; }
+                p.author { text-align: center; font-weight: bold; }
+                p.prose { text-align: justify; text-indent: 1.5em; }
+                "#,
+            ).unwrap();
+            zw.start_file("OEBPS/text/ch1.xhtml", opts).unwrap();
+            zw.write_all(
+                br#"<html><head><link rel="stylesheet" href="../styles/book.css"/><style>.sub { text-align: center; }</style></head><body>
+                <p class="author">Arthur C. Clarke</p>
+                <p class="title">Rendezvous with Rama</p>
+                <p class="sub">1</p>
+                <p class="prose">Sooner or later, it was bound to happen.</p>
+                </body></html>"#,
+            ).unwrap();
+            zw.finish().unwrap();
+        }
+
+        let parsed = parse_epub_book("b-css", &epub_path, "Fallback").unwrap();
+        let blocks = &parsed.compiled.chapters[0].blocks;
+        assert_eq!(blocks.len(), 4);
+
+        let SemanticBlock::Paragraph { style: author_s, indent: author_ind, .. } = &blocks[0] else {
+            panic!("expected author paragraph");
+        };
+        assert_eq!(author_s.as_ref().and_then(|s| s.align), Some(BlockAlign::Center));
+        assert_eq!(author_s.as_ref().and_then(|s| s.bold), Some(true));
+        assert!(!author_ind);
+
+        let SemanticBlock::Paragraph { style: title_s, indent: title_ind, .. } = &blocks[1] else {
+            panic!("expected title paragraph");
+        };
+        let ts = title_s.as_ref().unwrap();
+        assert_eq!(ts.align, Some(BlockAlign::Center));
+        assert_eq!(ts.bold, Some(true));
+        assert_eq!(ts.color, Some(0xFFCC_2222));
+        assert!((ts.font_scale.unwrap() - 1.8).abs() < 0.01);
+        assert_eq!(ts.space_before_em, Some(1.5));
+        assert!(!title_ind);
+
+        let SemanticBlock::Paragraph { style: sub_s, .. } = &blocks[2] else {
+            panic!("expected sub paragraph");
+        };
+        assert_eq!(sub_s.as_ref().and_then(|s| s.align), Some(BlockAlign::Center));
+
+        let SemanticBlock::Paragraph { indent: prose_ind, .. } = &blocks[3] else {
+            panic!("expected prose paragraph");
+        };
+        assert!(prose_ind);
 
         let _ = std::fs::remove_dir_all(&dir);
     }

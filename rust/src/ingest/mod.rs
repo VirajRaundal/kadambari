@@ -1,3 +1,4 @@
+pub mod css;
 pub mod doc;
 pub mod docx;
 pub mod epub;
@@ -496,6 +497,16 @@ impl ChapterAccumulator {
     }
 
     pub fn push_heading(&mut self, level: u8, text: String, split_before: bool) {
+        self.push_heading_styled(level, text, None, split_before);
+    }
+
+    pub fn push_heading_styled(
+        &mut self,
+        level: u8,
+        text: String,
+        style: Option<crate::model::BlockStyle>,
+        split_before: bool,
+    ) {
         if level <= 2 && split_before {
             self.flush(None);
             self.part_counter = 1;
@@ -509,6 +520,7 @@ impl ChapterAccumulator {
             id,
             level,
             text,
+            style,
             source_map: Vec::new(),
         });
     }
@@ -518,6 +530,16 @@ impl ChapterAccumulator {
         text: String,
         spans: Vec<InlineSpan>,
         indent: bool,
+    ) {
+        self.push_paragraph_styled(text, spans, indent, None);
+    }
+
+    pub fn push_paragraph_styled(
+        &mut self,
+        text: String,
+        spans: Vec<InlineSpan>,
+        indent: bool,
+        style: Option<crate::model::BlockStyle>,
     ) {
         let words = text.split_whitespace().count() as u32;
         if self.cur_words >= self.max_words_per_chapter {
@@ -532,6 +554,7 @@ impl ChapterAccumulator {
             text,
             spans,
             indent,
+            style,
             source_map: Vec::new(),
         });
     }

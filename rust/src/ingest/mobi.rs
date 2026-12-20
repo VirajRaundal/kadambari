@@ -1,10 +1,12 @@
+use super::css::{parse_css_color, ComputedStyle, DomNode, Stylesheet};
 use super::txt::{decode_cp1252, ingest_plain_text};
 use super::{
     decode_xml_entity, ext_from_media_or_path, extract_image_dimensions, sanitize_title,
     ChapterAccumulator, ExtractedAsset, IngestedBook, RichTextBuilder,
 };
 use crate::model::{
-    BookSourceFormat, HybridKind, InlineSpan, NormRect, SemanticBlock, SpanStyle,
+    BlockAlign, BlockStyle, BookSourceFormat, HybridKind, InlineSpan, NormRect, SemanticBlock,
+    SpanStyle,
 };
 use anyhow::{bail, Context, Result};
 use std::collections::HashMap;
@@ -474,9 +476,9 @@ fn read_u64_be_bits(src: &[u8], bit_pos: usize) -> u64 {
 enum MobiParsedElement {
     PageBreak,
     SceneBreak,
-    Heading { level: u8, text: String },
-    Paragraph { text: String, spans: Vec<InlineSpan>, indent: bool },
-    Blockquote { text: String, spans: Vec<InlineSpan> },
+    Heading { level: u8, text: String, style: Option<BlockStyle> },
+    Paragraph { text: String, spans: Vec<InlineSpan>, indent: bool, style: Option<BlockStyle> },
+    Blockquote { text: String, spans: Vec<InlineSpan>, style: Option<BlockStyle> },
     Code { text: String },
     Image { recindex: u32 },
 }
@@ -496,20 +498,21 @@ fn build_mobi_chapters(
     for el in scan_mobi_html(html) {
         match el {
             MobiParsedElement::PageBreak => acc.page_break(),
-            MobiParsedElement::Heading { level, text } => {
+            MobiParsedElement::Heading { level, text, style } => {
                 let split = acc.has_body_content();
-                acc.push_heading(level, text, split);
+                acc.push_heading_styled(level, text, style, split);
             }
-            MobiParsedElement::Paragraph { text, spans, indent } => {
-                acc.push_paragraph(text, spans, indent);
+            MobiParsedElement::Paragraph { text, spans, indent, style } => {
+                acc.push_paragraph_styled(text, spans, indent, style);
             }
-            MobiParsedElement::Blockquote { text, spans } => {
+            MobiParsedElement::Blockquote { text, spans, style } => {
                 let words = text.split_whitespace().count() as u32;
                 acc.push_block(
                     SemanticBlock::Blockquote {
                         id: 0,
                         text,
                         spans,
+                        style,
                         source_map: Vec::new(),
                     },
                     words,
@@ -591,16 +594,21 @@ impl InlineFlags {
     }
 }
 
-/// Lenient HTML 3.2/4 + Mobipocket `<mbp:*>` scanner handling unclosed `<p>`, `<br>`, `<img>`.
+/// Lenient HTML 3.2/4 + Mobipocket `<mbp:*>` scanner handling unclosed `<p>`, `<br>`, `<img>`,
+/// inline `<style>`, `<center>`, `align`, `class`, `style`, and `<font color>`.
 fn scan_mobi_html(html: &str) -> Vec<MobiParsedElement> {
     let mut elements = Vec::new();
     let mut flags = InlineFlags::default();
     let mut skip_depth = 0usize;
-    let mut container: Option<ActiveContainer> = None;
+    let mut in_style = false;
+    let mut style_buf = String::new();
+    let mut stylesheet = Stylesheet::default();
+    let mut dom_stack: Vec<DomNode> = Vec::new();
+    let mut container: Option<(ActiveContainer, ComputedStyle)> = None;
     let mut builder = RichTextBuilder::new(false);
 
     let flush_active =
-        |container: &mut Option<ActiveContainer>,
+        |container: &mut Option<(ActiveContainer, ComputedStyle)>,
          builder: &mut RichTextBuilder,
          elements: &mut Vec<MobiParsedElement>| {
             let cur = container.take();
@@ -609,12 +617,22 @@ fn scan_mobi_html(html: &str) -> Vec<MobiParsedElement> {
             if text.trim().is_empty() {
                 return;
             }
-            match cur.unwrap_or(ActiveContainer::Paragraph) {
+            let (kind, computed) =
+                cur.unwrap_or((ActiveContainer::Paragraph, ComputedStyle::default()));
+            let style = computed.to_block_style();
+            let is_display_like = matches!(
+                computed.align,
+                Some(BlockAlign::Center | BlockAlign::End)
+            ) || computed.bold == Some(true)
+                || computed.font_scale.is_some_and(|s| s >= 1.15)
+                || computed.color.is_some();
+            let indent = computed.text_indent.unwrap_or(!is_display_like);
+            match kind {
                 ActiveContainer::Heading(level) => {
-                    elements.push(MobiParsedElement::Heading { level, text });
+                    elements.push(MobiParsedElement::Heading { level, text, style });
                 }
                 ActiveContainer::Blockquote => {
-                    elements.push(MobiParsedElement::Blockquote { text, spans });
+                    elements.push(MobiParsedElement::Blockquote { text, spans, style });
                 }
                 ActiveContainer::Code => {
                     elements.push(MobiParsedElement::Code { text });
@@ -623,7 +641,8 @@ fn scan_mobi_html(html: &str) -> Vec<MobiParsedElement> {
                     elements.push(MobiParsedElement::Paragraph {
                         text,
                         spans,
-                        indent: true,
+                        indent,
+                        style,
                     });
                 }
             }
@@ -643,6 +662,7 @@ fn scan_mobi_html(html: &str) -> Vec<MobiParsedElement> {
                 continue;
             }
             let is_closing = raw_tag.starts_with('/');
+            let is_self_closing = raw_tag.ends_with('/');
             let inner = raw_tag.trim_start_matches('/').trim_end_matches('/').trim();
             let tag_name = inner
                 .split(|c: char| c.is_whitespace() || c == '/')
@@ -651,7 +671,16 @@ fn scan_mobi_html(html: &str) -> Vec<MobiParsedElement> {
                 .to_ascii_lowercase();
 
             if is_closing {
-                if matches!(tag_name.as_str(), "head" | "style" | "script" | "title") {
+                if tag_name == "style" && in_style {
+                    in_style = false;
+                    if !style_buf.trim().is_empty() {
+                        stylesheet.parse_and_append(&style_buf);
+                    }
+                    style_buf.clear();
+                    skip_depth = skip_depth.saturating_sub(1);
+                    continue;
+                }
+                if matches!(tag_name.as_str(), "head" | "script" | "title") {
                     skip_depth = skip_depth.saturating_sub(1);
                     continue;
                 }
@@ -664,17 +693,39 @@ fn scan_mobi_html(html: &str) -> Vec<MobiParsedElement> {
                     "code" | "tt" | "kbd" => flags.mono = false,
                     "sup" => flags.sup = false,
                     "h1" | "h2" | "h3" | "h4" | "h5" | "h6" | "p" | "div" | "blockquote"
-                    | "pre" | "li" => flush_active(&mut container, &mut builder, &mut elements),
+                    | "pre" | "li" | "center" => {
+                        flush_active(&mut container, &mut builder, &mut elements);
+                    }
                     _ => {}
                 }
+                if let Some(idx) = dom_stack.iter().rposition(|n| n.tag == tag_name) {
+                    dom_stack.truncate(idx);
+                }
             } else {
-                if matches!(tag_name.as_str(), "head" | "style" | "script" | "title") {
+                if tag_name == "style" {
+                    in_style = true;
+                    style_buf.clear();
+                    skip_depth += 1;
+                    continue;
+                }
+                if matches!(tag_name.as_str(), "head" | "script" | "title") {
                     skip_depth += 1;
                     continue;
                 }
                 if skip_depth > 0 {
                     continue;
                 }
+
+                let is_void = is_self_closing
+                    || matches!(tag_name.as_str(), "br" | "hr" | "img" | "mbp:pagebreak");
+                let computed = compute_mobi_tag_style(
+                    &stylesheet,
+                    &mut dom_stack,
+                    &tag_name,
+                    inner,
+                    is_void,
+                );
+
                 match tag_name.as_str() {
                     "mbp:pagebreak" => {
                         flush_active(&mut container, &mut builder, &mut elements);
@@ -694,20 +745,20 @@ fn scan_mobi_html(html: &str) -> Vec<MobiParsedElement> {
                     "h1" | "h2" | "h3" | "h4" | "h5" | "h6" => {
                         flush_active(&mut container, &mut builder, &mut elements);
                         let lvl = tag_name[1..2].parse::<u8>().unwrap_or(2).min(4);
-                        container = Some(ActiveContainer::Heading(lvl));
+                        container = Some((ActiveContainer::Heading(lvl), computed));
                     }
                     "blockquote" => {
                         flush_active(&mut container, &mut builder, &mut elements);
-                        container = Some(ActiveContainer::Blockquote);
+                        container = Some((ActiveContainer::Blockquote, computed));
                     }
                     "pre" => {
                         flush_active(&mut container, &mut builder, &mut elements);
-                        container = Some(ActiveContainer::Code);
+                        container = Some((ActiveContainer::Code, computed));
                         builder = RichTextBuilder::new(true);
                     }
-                    "p" | "div" | "li" => {
+                    "p" | "div" | "li" | "center" => {
                         flush_active(&mut container, &mut builder, &mut elements);
-                        container = Some(ActiveContainer::Paragraph);
+                        container = Some((ActiveContainer::Paragraph, computed));
                     }
                     "b" | "strong" => flags.bold = true,
                     "i" | "em" | "cite" => flags.italic = true,
@@ -720,11 +771,16 @@ fn scan_mobi_html(html: &str) -> Vec<MobiParsedElement> {
             let rel_next = html[pos..].find('<').unwrap_or(html.len() - pos);
             let text_chunk = &html[pos..pos + rel_next];
             pos += rel_next;
+            if in_style {
+                style_buf.push_str(text_chunk);
+                continue;
+            }
             if skip_depth > 0 {
                 continue;
             }
             if container.is_none() && !text_chunk.trim().is_empty() {
-                container = Some(ActiveContainer::Paragraph);
+                let st = dom_stack.last().map(|n| n.style.clone()).unwrap_or_default();
+                container = Some((ActiveContainer::Paragraph, st));
             }
             let decoded = decode_html_entities(text_chunk);
             builder.push_str(&decoded, flags.span_style());
@@ -733,6 +789,78 @@ fn scan_mobi_html(html: &str) -> Vec<MobiParsedElement> {
 
     flush_active(&mut container, &mut builder, &mut elements);
     elements
+}
+
+fn compute_mobi_tag_style(
+    stylesheet: &Stylesheet,
+    dom_stack: &mut Vec<DomNode>,
+    tag_name: &str,
+    inner: &str,
+    is_void: bool,
+) -> ComputedStyle {
+    let classes = extract_html_attr(inner, "class")
+        .map(|c| c.split_whitespace().map(|s| s.to_ascii_lowercase()).collect())
+        .unwrap_or_default();
+    let id = extract_html_attr(inner, "id").map(|s| s.to_ascii_lowercase());
+    let inline_css = extract_html_attr(inner, "style");
+    dom_stack.push(DomNode {
+        tag: tag_name.to_string(),
+        classes,
+        id,
+        style: ComputedStyle::default(),
+    });
+    let mut st = stylesheet.compute_style(dom_stack, inline_css.as_deref());
+    if tag_name == "center" {
+        st.align = Some(BlockAlign::Center);
+    } else if let Some(al) = extract_html_attr(inner, "align") {
+        match al.trim().to_ascii_lowercase().as_str() {
+            "center" => st.align = Some(BlockAlign::Center),
+            "left" | "start" => st.align = Some(BlockAlign::Start),
+            "right" | "end" => st.align = Some(BlockAlign::End),
+            "justify" => st.align = Some(BlockAlign::Justify),
+            _ => {}
+        }
+    }
+    if tag_name == "font" {
+        if let Some(col) = extract_html_attr(inner, "color").and_then(|c| parse_css_color(&c)) {
+            st.color = Some(col);
+        }
+    }
+    if let Some(top) = dom_stack.last_mut() {
+        top.style = st.clone();
+    }
+    if is_void {
+        dom_stack.pop();
+    }
+    st
+}
+
+fn extract_html_attr(tag_inner: &str, name: &str) -> Option<String> {
+    let lower = tag_inner.to_ascii_lowercase();
+    let needle = format!("{name}=");
+    let mut search_from = 0;
+    while let Some(rel) = lower[search_from..].find(&needle) {
+        let idx = search_from + rel;
+        let prev_ok = idx == 0 || tag_inner.as_bytes()[idx - 1].is_ascii_whitespace();
+        if !prev_ok {
+            search_from = idx + needle.len();
+            continue;
+        }
+        let after = tag_inner[idx + needle.len()..].trim_start();
+        let first = after.chars().next()?;
+        if first == '"' || first == '\'' {
+            let rest = &after[1..];
+            let end = rest.find(first)?;
+            return Some(rest[..end].to_string());
+        }
+        return Some(
+            after
+                .chars()
+                .take_while(|c| !c.is_ascii_whitespace())
+                .collect(),
+        );
+    }
+    None
 }
 
 fn extract_img_recindex(tag_inner: &str) -> Option<u32> {

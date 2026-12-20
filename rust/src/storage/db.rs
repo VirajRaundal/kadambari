@@ -612,6 +612,7 @@ mod tests {
                     .to_string(),
                 spans: Vec::new(),
                 indent: false,
+                style: None,
                 source_map: vec![SourceAnchor {
                     page: 0,
                     rect: NormRect::full_page(),

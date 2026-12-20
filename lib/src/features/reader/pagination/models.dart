@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:kadambari/src/core/theme/reader_theme.dart';
+import 'package:kadambari/src/features/reader/pagination/hyphenator.dart';
 import 'package:kadambari/src/features/reflow_studio/models/reflow_config_dto.dart';
 
 @immutable
@@ -201,6 +202,72 @@ enum HybridKindDto {
       };
 }
 
+enum BlockAlign {
+  start,
+  center,
+  end,
+  justify;
+
+  static BlockAlign? fromWire(Object? wire) => switch (wire) {
+        'start' => BlockAlign.start,
+        'center' => BlockAlign.center,
+        'end' => BlockAlign.end,
+        'justify' => BlockAlign.justify,
+        _ => null,
+      };
+}
+
+/// Optional CSS/HTML styling metadata parsed from EPUB/MOBI books.
+@immutable
+class BlockStyleDto {
+  const BlockStyleDto({
+    this.align,
+    this.fontScale,
+    this.bold,
+    this.italic,
+    this.colorArgb,
+    this.spaceBeforeEm,
+    this.spaceAfterEm,
+  });
+
+  static BlockStyleDto? fromJson(Object? raw) {
+    if (raw is! Map<String, dynamic>) return null;
+    final align = BlockAlign.fromWire(raw['align']);
+    final fontScale = (raw['font_scale'] as num?)?.toDouble();
+    final bold = raw['bold'] as bool?;
+    final italic = raw['italic'] as bool?;
+    final colorArgb = (raw['color'] as num?)?.toInt();
+    final spaceBeforeEm = (raw['space_before_em'] as num?)?.toDouble();
+    final spaceAfterEm = (raw['space_after_em'] as num?)?.toDouble();
+    if (align == null &&
+        fontScale == null &&
+        bold == null &&
+        italic == null &&
+        colorArgb == null &&
+        spaceBeforeEm == null &&
+        spaceAfterEm == null) {
+      return null;
+    }
+    return BlockStyleDto(
+      align: align,
+      fontScale: fontScale,
+      bold: bold,
+      italic: italic,
+      colorArgb: colorArgb,
+      spaceBeforeEm: spaceBeforeEm,
+      spaceAfterEm: spaceAfterEm,
+    );
+  }
+
+  final BlockAlign? align;
+  final double? fontScale;
+  final bool? bold;
+  final bool? italic;
+  final int? colorArgb;
+  final double? spaceBeforeEm;
+  final double? spaceAfterEm;
+}
+
 @immutable
 sealed class SemanticBlock {
 
@@ -208,12 +275,14 @@ sealed class SemanticBlock {
     final type = json['type'] as String;
     final id = (json['id'] as num).toInt();
     final sourceMap = _parseJsonList(json['source_map'], SourceAnchorDto.fromJson);
+    final style = BlockStyleDto.fromJson(json['style']);
 
     return switch (type) {
       'heading' => HeadingBlock(
           id: id,
           level: (json['level'] as num).toInt(),
           text: json['text'] as String,
+          style: style,
           sourceMap: sourceMap,
         ),
       'paragraph' => ParagraphBlock(
@@ -221,12 +290,14 @@ sealed class SemanticBlock {
           text: json['text'] as String,
           spans: _parseJsonList(json['spans'], InlineSpanDto.fromJson),
           indent: json['indent'] as bool? ?? false,
+          style: style,
           sourceMap: sourceMap,
         ),
       'blockquote' => BlockquoteBlock(
           id: id,
           text: json['text'] as String,
           spans: _parseJsonList(json['spans'], InlineSpanDto.fromJson),
+          style: style,
           sourceMap: sourceMap,
         ),
       'code_block' => CodeBlock(
@@ -291,12 +362,14 @@ final class HeadingBlock extends SemanticBlock {
     required this.id,
     required this.level,
     required this.text,
+    this.style,
     this.sourceMap = const [],
   });
   @override
   final int id;
   final int level;
   final String text;
+  final BlockStyleDto? style;
   @override
   final List<SourceAnchorDto> sourceMap;
 }
@@ -308,6 +381,7 @@ final class ParagraphBlock extends SemanticBlock {
     required this.text,
     this.spans = const [],
     this.indent = false,
+    this.style,
     this.sourceMap = const [],
   });
   @override
@@ -315,6 +389,7 @@ final class ParagraphBlock extends SemanticBlock {
   final String text;
   final List<InlineSpanDto> spans;
   final bool indent;
+  final BlockStyleDto? style;
   @override
   final List<SourceAnchorDto> sourceMap;
 }
@@ -325,12 +400,14 @@ final class BlockquoteBlock extends SemanticBlock {
     required this.id,
     required this.text,
     this.spans = const [],
+    this.style,
     this.sourceMap = const [],
   });
   @override
   final int id;
   final String text;
   final List<InlineSpanDto> spans;
+  final BlockStyleDto? style;
   @override
   final List<SourceAnchorDto> sourceMap;
 }
@@ -888,53 +965,101 @@ class HighlightRange {
       Object.hash(annotationId, blockId, startUtf16, endUtf16, color);
 }
 
+/// Resolves a book-supplied CSS color while ensuring legibility against the
+/// active reader theme background (preserving saturated hues like red titles).
+Color resolveBookTextColor(int? argb, KadambariThemePalette palette) {
+  if (argb == null) return palette.foreground;
+  final raw = Color(argb | 0xFF000000);
+  final bg = palette.background;
+  final bgLum = bg.computeLuminance();
+  final fgLum = raw.computeLuminance();
+  final contrast = (bgLum > fgLum)
+      ? (bgLum + 0.05) / (fgLum + 0.05)
+      : (fgLum + 0.05) / (bgLum + 0.05);
+  if (contrast >= 3.2) return raw;
+
+  final hsl = HSLColor.fromColor(raw);
+  // Neutral dark ink on dark theme (or white ink on light theme) -> use theme foreground.
+  if (hsl.saturation < 0.18) return palette.foreground;
+
+  // Saturated color (e.g. dark red chapter title on OLED black): keep hue & lift/darken lightness.
+  final isDarkBg = bgLum < 0.25;
+  var light = hsl.lightness;
+  for (var step = 0; step < 12; step++) {
+    light = isDarkBg ? (light + 0.06).clamp(0.0, 0.85) : (light - 0.06).clamp(0.15, 1.0);
+    final candidate = hsl.withLightness(light).toColor();
+    final cLum = candidate.computeLuminance();
+    final cContrast = (bgLum > cLum)
+        ? (bgLum + 0.05) / (cLum + 0.05)
+        : (cLum + 0.05) / (bgLum + 0.05);
+    if (cContrast >= 3.8) return candidate;
+  }
+  return palette.foreground;
+}
+
 /// Builds a styled [TextSpan] whose UTF-16 code unit offsets align 1:1 with the
-/// source block text emitted by Rust (`InlineSpan.start` / `InlineSpan.end`).
+/// source block text emitted by Rust (`InlineSpan.start` / `InlineSpan.end`),
+/// or with [displayMap] when soft-hyphenation / leading indent is applied.
 TextSpan buildBlockTextSpan(
   SemanticBlock block,
-  TypographySettings settings,
-) {
+  TypographySettings settings, {
+  DisplayTextMap displayMap = DisplayTextMap.identity,
+}) {
   final palette = settings.palette;
   switch (block) {
-    case HeadingBlock(:final level, :final text):
-      final scale = switch (level) {
+    case HeadingBlock(:final level, :final text, :final style):
+      final levelScale = switch (level) {
         <= 1 => 1.45,
         2 => 1.25,
         3 => 1.12,
         _ => 1.05,
       };
+      final scale = style?.fontScale != null
+          ? style!.fontScale!.clamp(0.85, 2.3)
+          : levelScale;
+      final weight = (style?.bold == false) ? FontWeight.w400 : FontWeight.w700;
+      final fontStyle = (style?.italic ?? false) ? FontStyle.italic : FontStyle.normal;
+      final displayText = displayMap.hasHyphens ? displayMap.displayText : text;
       return TextSpan(
-        text: text,
+        text: displayText,
         style: TextStyle(
           fontFamily: settings.fontFamily,
           fontFamilyFallback: kIndicAndRtlFontFallbacks,
           fontSize: settings.fontSize * scale,
-          fontWeight: FontWeight.w700,
+          fontWeight: weight,
+          fontStyle: fontStyle,
           height: (settings.lineHeight * 0.90).clamp(1.15, 1.8),
-          color: palette.foreground,
+          color: resolveBookTextColor(style?.colorArgb, palette),
         ),
       );
 
-    case ParagraphBlock(:final text, :final spans):
+    case ParagraphBlock(:final text, :final spans, :final style):
+      final scale = (style?.fontScale ?? 1.0).clamp(0.75, 2.3);
       final base = TextStyle(
         fontFamily: settings.fontFamily,
         fontFamilyFallback: kIndicAndRtlFontFallbacks,
-        fontSize: settings.fontSize,
-        height: settings.lineHeight,
-        color: palette.foreground,
+        fontSize: settings.fontSize * scale,
+        fontWeight: (style?.bold ?? false) ? FontWeight.w700 : FontWeight.w400,
+        fontStyle: (style?.italic ?? false) ? FontStyle.italic : FontStyle.normal,
+        height: scale >= 1.25 ? (settings.lineHeight * 0.88).clamp(1.15, 1.75) : settings.lineHeight,
+        color: resolveBookTextColor(style?.colorArgb, palette),
       );
-      return _buildRichTextSpan(text, spans, base, palette);
+      return _buildRichTextSpan(text, spans, base, palette, displayMap: displayMap);
 
-    case BlockquoteBlock(:final text, :final spans):
+    case BlockquoteBlock(:final text, :final spans, :final style):
+      final scale = (style?.fontScale ?? 0.94).clamp(0.75, 2.0);
       final base = TextStyle(
         fontFamily: settings.fontFamily,
         fontFamilyFallback: kIndicAndRtlFontFallbacks,
-        fontSize: settings.fontSize * 0.94,
+        fontSize: settings.fontSize * scale,
+        fontWeight: (style?.bold ?? false) ? FontWeight.w700 : FontWeight.w400,
         height: settings.lineHeight,
-        fontStyle: FontStyle.italic,
-        color: palette.mutedForeground,
+        fontStyle: style?.italic == false ? FontStyle.normal : FontStyle.italic,
+        color: style?.colorArgb != null
+            ? resolveBookTextColor(style!.colorArgb, palette)
+            : palette.mutedForeground,
       );
-      return _buildRichTextSpan(text, spans, base, palette);
+      return _buildRichTextSpan(text, spans, base, palette, displayMap: displayMap);
 
     case CodeBlock(:final text):
       return TextSpan(
@@ -976,13 +1101,30 @@ TextSpan buildBlockTextSpan(
 }
 
 TextSpan _buildRichTextSpan(
-  String text,
+  String rawText,
   List<InlineSpanDto> spans,
   TextStyle baseStyle,
-  KadambariThemePalette palette,
-) {
-  if (spans.isEmpty || text.isEmpty) {
-    return TextSpan(text: text, style: baseStyle);
+  KadambariThemePalette palette, {
+  DisplayTextMap displayMap = DisplayTextMap.identity,
+}) {
+  final text = displayMap.hasHyphens ? displayMap.displayText : rawText;
+  final hasIndent = displayMap.leadingShift > 0;
+
+  if (spans.isEmpty || rawText.isEmpty) {
+    if (!hasIndent) {
+      return TextSpan(text: text, style: baseStyle);
+    }
+    return TextSpan(
+      style: baseStyle,
+      children: [
+        const WidgetSpan(
+          alignment: PlaceholderAlignment.baseline,
+          baseline: TextBaseline.alphabetic,
+          child: SizedBox.shrink(),
+        ),
+        TextSpan(text: text),
+      ],
+    );
   }
 
   var alreadySorted = true;
@@ -996,28 +1138,41 @@ TextSpan _buildRichTextSpan(
       ? spans
       : (List<InlineSpanDto>.from(spans)
         ..sort((a, b) => a.start.compareTo(b.start)));
-  final children = <TextSpan>[];
+  final children = <InlineSpan>[];
+  if (hasIndent) {
+    children.add(
+      const WidgetSpan(
+        alignment: PlaceholderAlignment.baseline,
+        baseline: TextBaseline.alphabetic,
+        child: SizedBox.shrink(),
+      ),
+    );
+  }
   var cursor = 0;
 
   for (final span in sorted) {
-    final start = span.start.clamp(cursor, text.length);
-    final end = span.end.clamp(start, text.length);
-    if (start > cursor) {
-      children.add(TextSpan(text: text.substring(cursor, start)));
+    final rawStart = span.start.clamp(cursor, rawText.length);
+    final rawEnd = span.end.clamp(rawStart, rawText.length);
+    final dCursor = displayMap.toDisplay(cursor) - displayMap.leadingShift;
+    final dStart = displayMap.toDisplay(rawStart) - displayMap.leadingShift;
+    final dEnd = displayMap.toDisplay(rawEnd) - displayMap.leadingShift;
+    if (rawStart > cursor && dStart > dCursor) {
+      children.add(TextSpan(text: text.substring(dCursor, dStart)));
     }
-    if (end > start) {
+    if (rawEnd > rawStart && dEnd > dStart) {
       children.add(
         TextSpan(
-          text: text.substring(start, end),
+          text: text.substring(dStart, dEnd),
           style: _styleForSpan(span.style, baseStyle, palette),
         ),
       );
     }
-    cursor = end;
+    cursor = rawEnd;
   }
 
-  if (cursor < text.length) {
-    children.add(TextSpan(text: text.substring(cursor)));
+  if (cursor < rawText.length) {
+    final dCursor = displayMap.toDisplay(cursor) - displayMap.leadingShift;
+    children.add(TextSpan(text: text.substring(dCursor)));
   }
 
   return TextSpan(style: baseStyle, children: children);

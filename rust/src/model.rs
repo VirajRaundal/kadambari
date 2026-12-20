@@ -208,6 +208,46 @@ pub struct SourceAnchor {
     pub rect: NormRect,
 }
 
+#[derive(Serialize, Deserialize, Debug, Clone, Copy, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+pub enum BlockAlign {
+    Start,
+    Center,
+    End,
+    Justify,
+}
+
+#[derive(Serialize, Deserialize, Debug, Clone, Default, PartialEq)]
+pub struct BlockStyle {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub align: Option<BlockAlign>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub font_scale: Option<f32>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub bold: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub italic: Option<bool>,
+    /// ARGB 0xFFRRGGBB color parsed from book CSS / `<font color>`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub color: Option<u32>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub space_before_em: Option<f32>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub space_after_em: Option<f32>,
+}
+
+impl BlockStyle {
+    pub fn is_empty(&self) -> bool {
+        self.align.is_none()
+            && self.font_scale.is_none()
+            && self.bold.is_none()
+            && self.italic.is_none()
+            && self.color.is_none()
+            && self.space_before_em.is_none()
+            && self.space_after_em.is_none()
+    }
+}
+
 #[derive(Serialize, Deserialize, Debug, Clone, PartialEq)]
 #[serde(tag = "type", rename_all = "snake_case")]
 pub enum SemanticBlock {
@@ -215,6 +255,8 @@ pub enum SemanticBlock {
         id: u32,
         level: u8,
         text: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        style: Option<BlockStyle>,
         source_map: Vec<SourceAnchor>,
     },
     Paragraph {
@@ -222,12 +264,16 @@ pub enum SemanticBlock {
         text: String,
         spans: Vec<InlineSpan>,
         indent: bool,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        style: Option<BlockStyle>,
         source_map: Vec<SourceAnchor>,
     },
     Blockquote {
         id: u32,
         text: String,
         spans: Vec<InlineSpan>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        style: Option<BlockStyle>,
         source_map: Vec<SourceAnchor>,
     },
     CodeBlock {
@@ -313,12 +359,14 @@ impl SemanticBlock {
             Self::Paragraph {
                 id,
                 text,
+                style,
                 source_map,
                 ..
             }
             | Self::Blockquote {
                 id,
                 text,
+                style,
                 source_map,
                 ..
             } => {
@@ -326,6 +374,7 @@ impl SemanticBlock {
                     id: *id,
                     level,
                     text: std::mem::take(text),
+                    style: style.take(),
                     source_map: std::mem::take(source_map),
                 };
                 true

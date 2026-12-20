@@ -445,6 +445,7 @@ mod tests {
                     id: 1,
                     level: 1,
                     text: "Chapter 1".into(),
+                    style: None,
                     source_map: Vec::new(),
                 },
                 SemanticBlock::HybridFigure {

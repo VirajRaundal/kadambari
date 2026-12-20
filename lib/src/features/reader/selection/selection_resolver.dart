@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'dart:math' as math;
 import 'package:flutter/material.dart';
+import 'package:kadambari/src/features/reader/pagination/hyphenator.dart';
 import 'package:kadambari/src/features/reader/pagination/models.dart';
 import 'package:kadambari/src/features/reader/pagination/paginator.dart';
 
@@ -243,12 +244,13 @@ class SelectionResolver {
 
     if (chosen == null) return null;
     final tp = painterPool.acquire(chapter.chapterIndex, chosen.blockId);
+    final map = painterPool.acquireMap(chapter.chapterIndex, chosen.blockId);
     final dx = (localPosition.dx - chosen.insetLeft).clamp(0.0, tp.width);
     final clampedY = probeY.clamp(chosen.yOffset, chosen.yOffset + chosen.height);
     final dy = (clampedY - chosen.yOffset + chosen.clipTop)
         .clamp(0.0, tp.height);
     final pos = tp.getPositionForOffset(Offset(dx, dy));
-    final offset = pos.offset.clamp(chosen.startUtf16, chosen.endUtf16);
+    final offset = map.toRaw(pos.offset).clamp(chosen.startUtf16, chosen.endUtf16);
     return SelectionPoint(blockId: chosen.blockId, utf16Offset: offset);
   }
 
@@ -276,7 +278,6 @@ class SelectionResolver {
         );
     if (el == null) return null;
 
-    final tp = painterPool.acquire(chapter.chapterIndex, hit.blockId);
     final text = _extractBlockText(chapter, hit.blockId);
     if (text.isEmpty) return null;
 
@@ -285,10 +286,7 @@ class SelectionResolver {
       probeOffset = text.length - 1;
     }
 
-    var range = tp.getWordBoundary(TextPosition(offset: probeOffset));
-    if (range.start == range.end && probeOffset > el.startUtf16) {
-      range = tp.getWordBoundary(TextPosition(offset: probeOffset - 1));
-    }
+    final range = rawWordBoundary(text, probeOffset);
     final start = range.start.clamp(el.startUtf16, el.endUtf16);
     final end = range.end.clamp(start, el.endUtf16);
     if (end <= start) return null;
@@ -333,6 +331,7 @@ class SelectionResolver {
       if (end <= start) continue;
 
       final tp = painterPool.acquire(chapter.chapterIndex, el.blockId);
+      final map = painterPool.acquireMap(chapter.chapterIndex, el.blockId);
       final clipBounds = Rect.fromLTWH(
         el.insetLeft,
         el.yOffset,
@@ -340,7 +339,10 @@ class SelectionResolver {
         el.height,
       );
       final textBoxes = tp.getBoxesForSelection(
-        TextSelection(baseOffset: start, extentOffset: end),
+        TextSelection(
+          baseOffset: map.toDisplay(start),
+          extentOffset: map.toDisplay(end),
+        ),
       );
       final dx = el.insetLeft;
       final dy = el.yOffset - el.clipTop;

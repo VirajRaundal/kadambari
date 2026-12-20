@@ -86,6 +86,7 @@ pub fn compile_chapters_and_manifest(
                 text: "Preparing readable text for this PDF...\n\nIf this PDF is scanned, vector-outlined, or copy-protected, offline text recognition will extract readable pages automatically in the background. You can also two-finger tap anywhere to open X-Ray Source Peek and view the original PDF pages immediately.".to_string(),
                 spans: Vec::new(),
                 indent: false,
+                style: None,
                 source_map: Vec::new(),
             }],
             footnotes: HashMap::new(),
@@ -772,6 +773,7 @@ mod tests {
                 text: text.to_string(),
                 spans,
                 indent: false,
+                style: None,
                 source_map: vec![SourceAnchor {
                     page,
                     rect: NormRect::new_clamped(0.15, y0, 0.85, y0 + 0.03),
