@@ -30,7 +30,7 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('Kadambari'), findsOneWidget);
-    expect(find.text('Your offline shelf is empty'), findsOneWidget);
+    expect(find.text('Tap Import Book'), findsOneWidget);
 
     final container = ProviderScope.containerOf(
       tester.element(find.byType(KadambariApp)),

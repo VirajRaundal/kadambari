@@ -505,9 +505,7 @@ class _BookshelfLibraryScreenState
           _EmptyPlaceholderSliver(
             icon: Icons.menu_book_outlined,
             useBrandLogo: true,
-            title: 'Your offline shelf is empty',
-            subtitle:
-                'Tap Import Book or share PDF, Word, EPUB, TXT, or MOBI files.',
+            title: 'Tap Import Book',
             palette: palette,
           )
         else if (totalOtherGridCount == 0 &&
