@@ -1,6 +1,8 @@
+import 'dart:io';
+
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:kadambari/src/core/storage/asset_unpacker.dart';
 import 'package:kadambari/src/core/theme/reader_theme.dart';
 import 'package:kadambari/src/features/library/library_screen.dart';
 import 'package:kadambari/src/features/library/share_intent_wrapper.dart';
@@ -17,18 +19,34 @@ Future<void> main() async {
     await RustLib.init();
 
     final docsDir = await getApplicationDocumentsDirectory();
-    final unpackedFuture = OfflineAssetUnpacker.ensureUnpacked();
-    final savedAppearance = await TypographyNotifier.loadPersistedSettings();
-    final unpacked = await unpackedFuture;
+    final savedAppearanceFuture = TypographyNotifier.loadPersistedSettings();
+    final kdictFuture = rootBundle.load('assets/dictionaries/kadambari_en.kdict');
+    final fstFuture = rootBundle.load('assets/dictionaries/en_dehyphen.fst.zst');
+    final savedAppearance = await savedAppearanceFuture;
+    final kdictData = await kdictFuture;
+    final fstData = await fstFuture;
+
+    // Reclaim stale unpacked SQLite dictionary / FST copy left by older builds.
+    final supportDir = await getApplicationSupportDirectory();
+    final legacyDictDir = Directory(p.join(supportDir.path, 'dictionaries'));
+    if (legacyDictDir.existsSync()) {
+      await legacyDictDir.delete(recursive: true);
+    }
 
     await Future.wait([
       rust_lib.initLibraryDb(dbPath: p.join(docsDir.path, 'kadambari_library.db')),
-      if (unpacked.dictDbPath != null)
-        rust_dict.initOfflineDictionary(dictDbPath: unpacked.dictDbPath!),
-      if (unpacked.dehyphenFstPath != null)
-        rust_engine.initDehyphenDictionary(
-          fstZstPath: unpacked.dehyphenFstPath!,
+      rust_dict.initOfflineDictionaryBytes(
+        kdictBytes: kdictData.buffer.asUint8List(
+          kdictData.offsetInBytes,
+          kdictData.lengthInBytes,
         ),
+      ),
+      rust_engine.initDehyphenDictionaryBytes(
+        compressedBytes: fstData.buffer.asUint8List(
+          fstData.offsetInBytes,
+          fstData.lengthInBytes,
+        ),
+      ),
     ]);
 
     runApp(

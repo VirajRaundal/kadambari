@@ -435,12 +435,14 @@ void main() {
 
       // Smoke-check KadambariPagePainter construction
       final pool = TextPainterPool();
-      final pages = await ChapterPaginator(
-        settings: settings,
-        viewportWidth: 320,
-        viewportHeight: 400,
-        painterPool: pool,
-      ).paginateAll(chapter);
+      final pages = (await tester.runAsync(
+        () => ChapterPaginator(
+          settings: settings,
+          viewportWidth: 320,
+          viewportHeight: 400,
+          painterPool: pool,
+        ).paginateAll(chapter),
+      ))!;
       final painter = KadambariPagePainter(
         slice: pages.first,
         chapter: chapter,

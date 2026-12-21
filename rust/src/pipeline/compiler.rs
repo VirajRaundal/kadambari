@@ -42,17 +42,23 @@ pub fn get_dehyphen_dict() -> &'static dyn WordDictionary {
     &FstDictWrapper
 }
 
+pub fn load_dehyphen_fst_from_bytes(compressed: &[u8]) -> Result<()> {
+    if DEHYPHEN_FST.get().is_some() {
+        return Ok(());
+    }
+    let raw = zstd::decode_all(compressed).context("Failed zstd-decompressing FST dictionary")?;
+    let set = fst::Set::new(raw).context("Invalid FST set binary")?;
+    let _ = DEHYPHEN_FST.set(set);
+    Ok(())
+}
+
 pub fn load_dehyphen_fst_from_file(path: &Path) -> Result<()> {
     if DEHYPHEN_FST.get().is_some() {
         return Ok(());
     }
     let compressed = fs::read(path)
         .with_context(|| format!("Failed reading FST dictionary at {}", path.display()))?;
-    let raw = zstd::decode_all(compressed.as_slice())
-        .context("Failed zstd-decompressing FST dictionary")?;
-    let set = fst::Set::new(raw).context("Invalid FST set binary")?;
-    let _ = DEHYPHEN_FST.set(set);
-    Ok(())
+    load_dehyphen_fst_from_bytes(&compressed)
 }
 
 pub fn compile_geometry_to_bundle(

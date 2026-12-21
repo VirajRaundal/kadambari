@@ -8,8 +8,8 @@ use crate::ingest::{
 };
 use crate::model::{BookManifest, BookSourceFormat, CachedBookGeometry, ReflowConfig};
 use crate::pipeline::compiler::{
-    compile_geometry_to_bundle, get_dehyphen_dict, load_dehyphen_fst_from_file,
-    write_bundle_atomically,
+    compile_geometry_to_bundle, get_dehyphen_dict, load_dehyphen_fst_from_bytes,
+    load_dehyphen_fst_from_file, write_bundle_atomically,
 };
 use crate::pipeline::ocr_ingest::{synthesize_raw_page_from_ocr, OcrPageInput};
 use crate::pipeline::triage::should_queue_ocr;
@@ -74,6 +74,11 @@ pub struct RepairedBookTask {
 #[frb]
 pub fn init_dehyphen_dictionary(fst_zst_path: String) -> Result<()> {
     load_dehyphen_fst_from_file(Path::new(&fst_zst_path))
+}
+
+#[frb]
+pub fn init_dehyphen_dictionary_bytes(compressed_bytes: Vec<u8>) -> Result<()> {
+    load_dehyphen_fst_from_bytes(&compressed_bytes)
 }
 
 #[frb]

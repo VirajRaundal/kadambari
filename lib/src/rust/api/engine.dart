@@ -15,6 +15,11 @@ Future<void> initDehyphenDictionary({required String fstZstPath}) =>
     RustLib.instance.api
         .crateApiEngineInitDehyphenDictionary(fstZstPath: fstZstPath);
 
+Future<void> initDehyphenDictionaryBytes(
+        {required List<int> compressedBytes}) =>
+    RustLib.instance.api.crateApiEngineInitDehyphenDictionaryBytes(
+        compressedBytes: compressedBytes);
+
 Stream<ImportProgress> importBook(
         {required String filePath, required String booksRootDir}) =>
     RustLib.instance.api.crateApiEngineImportBook(

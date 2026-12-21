@@ -38,7 +38,7 @@ flutter_rust_bridge::frb_generated_boilerplate!(
     default_rust_auto_opaque = RustAutoOpaqueMoi,
 );
 pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_VERSION: &str = "2.12.0";
-pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_CONTENT_HASH: i32 = 968802820;
+pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_CONTENT_HASH: i32 = -856690469;
 
 // Section: executor
 
@@ -586,6 +586,43 @@ fn wire__crate__api__engine__init_dehyphen_dictionary_impl(
         },
     )
 }
+fn wire__crate__api__engine__init_dehyphen_dictionary_bytes_impl(
+    port_: flutter_rust_bridge::for_generated::MessagePort,
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_normal::<flutter_rust_bridge::for_generated::SseCodec, _, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "init_dehyphen_dictionary_bytes",
+            port: Some(port_),
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Normal,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer =
+                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            let api_compressed_bytes = <Vec<u8>>::sse_decode(&mut deserializer);
+            deserializer.end();
+            move |context| {
+                transform_result_sse::<_, flutter_rust_bridge::for_generated::anyhow::Error>(
+                    (move || {
+                        let output_ok = crate::api::engine::init_dehyphen_dictionary_bytes(
+                            api_compressed_bytes,
+                        )?;
+                        Ok(output_ok)
+                    })(),
+                )
+            }
+        },
+    )
+}
 fn wire__crate__api__library__init_library_db_impl(
     port_: flutter_rust_bridge::for_generated::MessagePort,
     ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
@@ -621,7 +658,7 @@ fn wire__crate__api__library__init_library_db_impl(
         },
     )
 }
-fn wire__crate__api__dictionary__init_offline_dictionary_impl(
+fn wire__crate__api__dictionary__init_offline_dictionary_bytes_impl(
     port_: flutter_rust_bridge::for_generated::MessagePort,
     ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
     rust_vec_len_: i32,
@@ -629,7 +666,7 @@ fn wire__crate__api__dictionary__init_offline_dictionary_impl(
 ) {
     FLUTTER_RUST_BRIDGE_HANDLER.wrap_normal::<flutter_rust_bridge::for_generated::SseCodec, _, _>(
         flutter_rust_bridge::for_generated::TaskInfo {
-            debug_name: "init_offline_dictionary",
+            debug_name: "init_offline_dictionary_bytes",
             port: Some(port_),
             mode: flutter_rust_bridge::for_generated::FfiCallMode::Normal,
         },
@@ -643,13 +680,13 @@ fn wire__crate__api__dictionary__init_offline_dictionary_impl(
             };
             let mut deserializer =
                 flutter_rust_bridge::for_generated::SseDeserializer::new(message);
-            let api_dict_db_path = <String>::sse_decode(&mut deserializer);
+            let api_kdict_bytes = <Vec<u8>>::sse_decode(&mut deserializer);
             deserializer.end();
             move |context| {
                 transform_result_sse::<_, flutter_rust_bridge::for_generated::anyhow::Error>(
                     (move || {
                         let output_ok =
-                            crate::api::dictionary::init_offline_dictionary(api_dict_db_path)?;
+                            crate::api::dictionary::init_offline_dictionary_bytes(api_kdict_bytes)?;
                         Ok(output_ok)
                     })(),
                 )
@@ -1225,45 +1262,6 @@ fn wire__crate__api__library__upsert_annotation_impl(
                 transform_result_sse::<_, flutter_rust_bridge::for_generated::anyhow::Error>(
                     (move || {
                         let output_ok = crate::api::library::upsert_annotation(api_input)?;
-                        Ok(output_ok)
-                    })(),
-                )
-            }
-        },
-    )
-}
-fn wire__crate__api__dictionary__write_zstd_asset_to_file_impl(
-    port_: flutter_rust_bridge::for_generated::MessagePort,
-    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
-    rust_vec_len_: i32,
-    data_len_: i32,
-) {
-    FLUTTER_RUST_BRIDGE_HANDLER.wrap_normal::<flutter_rust_bridge::for_generated::SseCodec, _, _>(
-        flutter_rust_bridge::for_generated::TaskInfo {
-            debug_name: "write_zstd_asset_to_file",
-            port: Some(port_),
-            mode: flutter_rust_bridge::for_generated::FfiCallMode::Normal,
-        },
-        move || {
-            let message = unsafe {
-                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
-                    ptr_,
-                    rust_vec_len_,
-                    data_len_,
-                )
-            };
-            let mut deserializer =
-                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
-            let api_compressed_bytes = <Vec<u8>>::sse_decode(&mut deserializer);
-            let api_out_path = <String>::sse_decode(&mut deserializer);
-            deserializer.end();
-            move |context| {
-                transform_result_sse::<_, flutter_rust_bridge::for_generated::anyhow::Error>(
-                    (move || {
-                        let output_ok = crate::api::dictionary::write_zstd_asset_to_file(
-                            api_compressed_bytes,
-                            api_out_path,
-                        )?;
                         Ok(output_ok)
                     })(),
                 )
@@ -1970,56 +1968,56 @@ fn pde_ffi_dispatcher_primary_impl(
             rust_vec_len,
             data_len,
         ),
-        15 => wire__crate__api__library__init_library_db_impl(port, ptr, rust_vec_len, data_len),
-        16 => wire__crate__api__dictionary__init_offline_dictionary_impl(
+        15 => wire__crate__api__engine__init_dehyphen_dictionary_bytes_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        17 => {
+        16 => wire__crate__api__library__init_library_db_impl(port, ptr, rust_vec_len, data_len),
+        17 => wire__crate__api__dictionary__init_offline_dictionary_bytes_impl(
+            port,
+            ptr,
+            rust_vec_len,
+            data_len,
+        ),
+        18 => {
             wire__crate__api__library__list_all_annotations_impl(port, ptr, rust_vec_len, data_len)
         }
-        18 => wire__crate__api__library__list_chapter_annotations_impl(
+        19 => wire__crate__api__library__list_chapter_annotations_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        19 => wire__crate__api__library__list_library_books_impl(port, ptr, rust_vec_len, data_len),
-        20 => {
+        20 => wire__crate__api__library__list_library_books_impl(port, ptr, rust_vec_len, data_len),
+        21 => {
             wire__crate__api__library__list_library_shelves_impl(port, ptr, rust_vec_len, data_len)
         }
-        21 => wire__crate__api__dictionary__lookup_offline_word_impl(
+        22 => wire__crate__api__dictionary__lookup_offline_word_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        22 => wire__crate__api__library__read_chapter_json_impl(port, ptr, rust_vec_len, data_len),
-        23 => {
+        23 => wire__crate__api__library__read_chapter_json_impl(port, ptr, rust_vec_len, data_len),
+        24 => {
             wire__crate__api__engine__recompile_book_reflow_impl(port, ptr, rust_vec_len, data_len)
         }
-        24 => wire__crate__api__library__rename_shelf_impl(port, ptr, rust_vec_len, data_len),
-        25 => wire__crate__api__library__reorder_shelves_impl(port, ptr, rust_vec_len, data_len),
-        26 => {
+        25 => wire__crate__api__library__rename_shelf_impl(port, ptr, rust_vec_len, data_len),
+        26 => wire__crate__api__library__reorder_shelves_impl(port, ptr, rust_vec_len, data_len),
+        27 => {
             wire__crate__api__engine__repair_library_bundles_impl(port, ptr, rust_vec_len, data_len)
         }
-        27 => {
+        28 => {
             wire__crate__api__library__save_reading_position_impl(port, ptr, rust_vec_len, data_len)
         }
-        28 => wire__crate__api__library__search_library_fts_impl(port, ptr, rust_vec_len, data_len),
-        29 => wire__crate__api__library__set_book_shelves_impl(port, ptr, rust_vec_len, data_len),
-        30 => {
+        29 => wire__crate__api__library__search_library_fts_impl(port, ptr, rust_vec_len, data_len),
+        30 => wire__crate__api__library__set_book_shelves_impl(port, ptr, rust_vec_len, data_len),
+        31 => {
             wire__crate__api__library__update_book_metadata_impl(port, ptr, rust_vec_len, data_len)
         }
-        31 => wire__crate__api__library__upsert_annotation_impl(port, ptr, rust_vec_len, data_len),
-        32 => wire__crate__api__dictionary__write_zstd_asset_to_file_impl(
-            port,
-            ptr,
-            rust_vec_len,
-            data_len,
-        ),
+        32 => wire__crate__api__library__upsert_annotation_impl(port, ptr, rust_vec_len, data_len),
         _ => unreachable!(),
     }
 }
