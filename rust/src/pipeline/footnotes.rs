@@ -1,8 +1,6 @@
 use crate::model::{FootnotePayload, SpanStyle};
 use crate::pipeline::stage0::PageLines;
-use regex::Regex;
 use std::collections::HashMap;
-use std::sync::OnceLock;
 
 /// Extracts bottom-of-page footnote clusters (font <= 0.85 * body_font_pt with a
 /// leading marker), removes those lines from `pages`, emits `FootnotePayload`s,
@@ -110,17 +108,41 @@ pub fn extract_and_link_footnotes(
 }
 
 fn parse_footnote_start(trimmed: &str) -> Option<(String, &str)> {
-    static FN_RE: OnceLock<Regex> = OnceLock::new();
-    let re = FN_RE.get_or_init(|| {
-        Regex::new(r"^[\(\[]?(\d{1,3}|[*†‡])[\)\].]?\s+(.+)$").unwrap()
-    });
-    let caps = re.captures(trimmed)?;
-    let marker = caps.get(1)?.as_str().to_string();
-    let rest = caps.get(2)?.as_str().trim();
+    let s = trimmed
+        .strip_prefix('(')
+        .or_else(|| trimmed.strip_prefix('['))
+        .unwrap_or(trimmed);
+    let mut chars = s.char_indices();
+    let (_, first) = chars.next()?;
+    let marker_end = if matches!(first, '*' | '†' | '‡') {
+        first.len_utf8()
+    } else if first.is_ascii_digit() {
+        let mut count = 1usize;
+        let mut end = first.len_utf8();
+        for (idx, ch) in chars {
+            if ch.is_ascii_digit() && count < 3 {
+                count += 1;
+                end = idx + ch.len_utf8();
+            } else {
+                break;
+            }
+        }
+        end
+    } else {
+        return None;
+    };
+    let marker = &s[..marker_end];
+    let after = s[marker_end..]
+        .strip_prefix(')')
+        .or_else(|| s[marker_end..].strip_prefix(']'))
+        .or_else(|| s[marker_end..].strip_prefix('.'))
+        .unwrap_or(&s[marker_end..]);
+    let rest_raw = after.strip_prefix(|c: char| c.is_whitespace())?;
+    let rest = rest_raw.trim();
     if rest.len() < 4 {
         return None;
     }
-    Some((marker, rest))
+    Some((marker.to_string(), rest))
 }
 
 #[cfg(test)]

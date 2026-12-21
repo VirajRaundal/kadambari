@@ -1,9 +1,7 @@
 use crate::model::{
     HybridKind, NormRect, RawHorizontalRule, RawPage, RawPathObj, RawTextSpan, WordDictionary,
 };
-use regex::Regex;
 use std::collections::HashSet;
-use std::sync::OnceLock;
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct HybridRegion {
@@ -530,9 +528,22 @@ fn count_distinct_baselines(spans: &[&RawTextSpan]) -> usize {
 }
 
 fn is_eq_number_span(sp: &RawTextSpan) -> bool {
-    static EQ_NUM_RE: OnceLock<Regex> = OnceLock::new();
-    let re = EQ_NUM_RE.get_or_init(|| Regex::new(r"^[\(\[]\d+(?:\.\d+)*[\)\]]$").unwrap());
-    sp.rect.x1 >= 0.65 && re.is_match(sp.text.trim())
+    sp.rect.x1 >= 0.65 && matches_eq_number(sp.text.trim())
+}
+
+/// Matches `^[\(\[]\d+(?:\.\d+)*[\)\]]$`.
+fn matches_eq_number(s: &str) -> bool {
+    let Some(inner) = s
+        .strip_prefix('(')
+        .and_then(|t| t.strip_suffix(')'))
+        .or_else(|| s.strip_prefix('[').and_then(|t| t.strip_suffix(']')))
+    else {
+        return false;
+    };
+    !inner.is_empty()
+        && inner
+            .split('.')
+            .all(|seg| !seg.is_empty() && seg.bytes().all(|b| b.is_ascii_digit()))
 }
 
 fn has_eq_number(spans: &[&RawTextSpan]) -> bool {
@@ -737,17 +748,32 @@ fn looks_like_natural_prose(texts: &[&str], min_words: usize) -> bool {
     alpha_ratio >= 0.75 && (0.20..=0.60).contains(&vowel_ratio)
 }
 
-fn pair_captions(spans: &[RawTextSpan], claimed: &mut [bool], regions: &mut [HybridRegion]) {
-    static CAPTION_RE: OnceLock<Regex> = OnceLock::new();
-    let re = CAPTION_RE.get_or_init(|| {
-        Regex::new(r"(?i)^(?:Fig\.?|Figure|Table|Tab\.?|Chart|Diagram|Plate|Scheme|Listing)\s+(?:\d+|[A-Z]\.\d+)")
-            .unwrap()
-    });
+/// Matches `(?i)^(?:Fig\.?|Figure|Table|Tab\.?|Chart|Diagram|Plate|Scheme|Listing)\s+(?:\d+|[A-Z]\.\d+)`.
+fn matches_caption_prefix(s: &str) -> bool {
+    const PREFIXES: &[&str] = &[
+        "figure", "fig.", "fig", "table", "tab.", "tab", "chart", "diagram", "plate", "scheme",
+        "listing",
+    ];
+    let Some(pos) = s.find(|c: char| c.is_whitespace()) else {
+        return false;
+    };
+    let head = s[..pos].to_ascii_lowercase();
+    if !PREFIXES.contains(&head.as_str()) {
+        return false;
+    }
+    let tail = s[pos..].trim_start();
+    let tb = tail.as_bytes();
+    if tb.first().is_some_and(u8::is_ascii_digit) {
+        return true;
+    }
+    tb.len() >= 3 && tb[0].is_ascii_alphabetic() && tb[1] == b'.' && tb[2].is_ascii_digit()
+}
 
+fn pair_captions(spans: &[RawTextSpan], claimed: &mut [bool], regions: &mut [HybridRegion]) {
     for region in regions {
         let mut best_start: Option<(usize, f32)> = None;
         for (i, sp) in spans.iter().enumerate() {
-            if claimed[i] || sp.is_invisible || !re.is_match(sp.text.trim()) {
+            if claimed[i] || sp.is_invisible || !matches_caption_prefix(sp.text.trim()) {
                 continue;
             }
             let horiz_overlap =

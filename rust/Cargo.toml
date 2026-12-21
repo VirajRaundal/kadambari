@@ -38,15 +38,13 @@ zstd = "0.13"
 rusqlite = { version = "0.32", features = ["bundled", "modern_sqlite"] }
 
 # Text Reflow, De-Hyphenation & Hashing
-regex = { version = "1.11", default-features = false, features = ["std", "perf", "unicode-case", "unicode-perl"] }
 fst = "0.4"
 uuid = { version = "1.11", features = ["v7"] }
 sha2 = "0.10"
 
-# Pure-Rust ZIP, XML & Date/Time (image only linked for desktop CLI builds)
+# Pure-Rust ZIP & XML (image only linked for desktop CLI builds)
 zip = { version = "2.2", default-features = false, features = ["deflate"] }
 quick-xml = { version = "0.42", default-features = false }
-chrono = { version = "0.4", default-features = false, features = ["clock"] }
 
 # Optional Desktop Tooling Dependencies (excluded from mobile builds)
 clap = { version = "4.5", features = ["derive"], optional = true }
@@ -69,7 +67,7 @@ needless_pass_by_value = "warn"
 trivially_copy_pass_by_ref = "warn"
 
 [profile.release]
-opt-level = 3
+opt-level = "z"
 lto = true
 codegen-units = 1
 strip = "symbols"

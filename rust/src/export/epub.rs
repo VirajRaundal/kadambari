@@ -349,7 +349,7 @@ fn render_content_opf(
     images: &[PreparedImage],
     cover_id: Option<&str>,
 ) -> String {
-    let modified = chrono::Utc::now().format("%Y-%m-%dT%H:%M:%SZ");
+    let modified = super::utc_now_iso8601();
     let mut out = String::new();
     let _ = write!(
         out,

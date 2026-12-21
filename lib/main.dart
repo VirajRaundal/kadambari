@@ -1,13 +1,9 @@
-import 'dart:async';
-
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:kadambari/src/core/storage/asset_unpacker.dart';
 import 'package:kadambari/src/core/theme/reader_theme.dart';
 import 'package:kadambari/src/features/library/library_screen.dart';
-import 'package:kadambari/src/features/library/ocr_coordinator.dart';
 import 'package:kadambari/src/features/library/share_intent_wrapper.dart';
-import 'package:kadambari/src/features/library/state/library_controller.dart';
 import 'package:kadambari/src/rust/api/dictionary.dart' as rust_dict;
 import 'package:kadambari/src/rust/api/engine.dart' as rust_engine;
 import 'package:kadambari/src/rust/api/library.dart' as rust_lib;
@@ -39,21 +35,6 @@ Future<void> main() async {
       ProviderScope(
         overrides: [
           typographyProvider.overrideWith(() => TypographyNotifier(savedAppearance)),
-          pendingOcrHookProvider.overrideWith((ref) {
-            final coordinator = ref.read(ocrCoordinatorProvider);
-            return (bookId, booksRootDir, pages) {
-              unawaited(
-                coordinator.runProgressiveOcr(
-                  bookId: bookId,
-                  booksRootDir: booksRootDir,
-                  pendingOcrPages: pages,
-                  onBatchCommitted: () => unawaited(
-                    ref.read(libraryControllerProvider.notifier).refreshBooks(),
-                  ),
-                ),
-              );
-            };
-          }),
         ],
         child: const KadambariApp(),
       ),

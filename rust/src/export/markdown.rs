@@ -37,7 +37,7 @@ pub fn export_book_highlights_markdown(
     chapter_titles: &HashMap<u32, String>,
     options: &MarkdownExportOptions,
 ) -> String {
-    let exported_at = chrono::Utc::now().format("%Y-%m-%dT%H:%M:%SZ");
+    let exported_at = super::utc_now_iso8601();
     let mut out = String::new();
 
     if options.include_frontmatter {
